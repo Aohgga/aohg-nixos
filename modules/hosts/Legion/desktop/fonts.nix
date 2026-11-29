@@ -151,7 +151,7 @@
                 </fontconfig>
               '')
             ];
-            defaultFonts = lib.mkForce {
+            defaultFonts = {
               emoji = [ "Noto Color Emoji" ];
               monospace = [
                 "Terminess Nerd Font"

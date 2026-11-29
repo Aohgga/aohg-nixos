@@ -1,10 +1,10 @@
-{ den, lib, ... }:
+{ den, ... }:
 {
   den.aspects.MechFonts = {
     nixos = { ... }:
       {
         fonts = {
-          fontconfig.defaultFonts = lib.mkForce {
+          fontconfig.defaultFonts = {
             emoji = [ "Noto Color Emoji" ];
             monospace = [ "Maple Mono NL NF CN" ];
             sansSerif = [

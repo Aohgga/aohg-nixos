@@ -17,12 +17,6 @@
         ];
         fontconfig = {
           enable = true;
-          defaultFonts = {
-            sansSerif = [ "Noto Sans CJK SC" ];
-            serif = [ "Noto Serif CJK SC" ];
-            monospace = [ "Maple Mono NL NF CN" ];
-            emoji = [ "Noto Color Emoji" ];
-          };
           hinting.enable = false;
           subpixel = {
             rgba = "rgb";
