@@ -1,4 +1,54 @@
-{ den, ... }:
+{ den, lib, ... }:
+let
+  # 子命令的唯一来源：usage、bash 补全、fish 补全都由它生成
+  ops = [
+    {
+      name = "switch";
+      desc = "构建并切换到新配置（默认）";
+    }
+    {
+      name = "boot";
+      desc = "构建并设为下次启动";
+    }
+    {
+      name = "test";
+      desc = "构建并临时激活";
+    }
+    {
+      name = "build";
+      desc = "只构建";
+    }
+    {
+      name = "dry-activate";
+      desc = "只模拟激活";
+    }
+    {
+      name = "update";
+      desc = "更新 flake.lock";
+    }
+    {
+      name = "check";
+      desc = "检查配置能否求值";
+    }
+    {
+      name = "write-flake";
+      desc = "从模块重新生成 flake.nix";
+    }
+    {
+      name = "help";
+      desc = "显示本帮助";
+    }
+  ];
+
+  # 名字列宽 14，与原来的 usage 对齐一致
+  usageLine = o: "  ${o.name}${lib.strings.replicate (14 - builtins.stringLength o.name) " "}${o.desc}";
+  usageBlock = builtins.concatStringsSep "\n" (map usageLine ops);
+
+  subcommands = builtins.concatStringsSep " " (map (o: o.name) ops);
+  fishCompletions = builtins.concatStringsSep "\n" (
+    map (o: "complete -c nrs -f -n '__fish_use_subcommand' -a ${o.name} -d '${o.desc}'") ops
+  );
+in
 {
   den.aspects.nrs = {
     nixos = { pkgs, ... }: {
@@ -19,15 +69,7 @@
             用法: nrs [操作] [额外参数...]
 
             操作:
-              switch        构建并切换到新配置（默认）
-              boot          构建并设为下次启动
-              test          构建并临时激活
-              build         只构建
-              dry-activate  只模拟激活
-              update        更新 flake.lock
-              check         检查配置能否求值
-              write-flake   从模块重新生成 flake.nix
-              help          显示本帮助
+            ${usageBlock}
 
             环境变量:
               NRS_FLAKE     配置目录，默认 $HOME/.config/aohg-nixos
@@ -83,21 +125,11 @@
       ];
 
       programs.bash.interactiveShellInit = ''
-        complete -W "switch boot test build dry-activate update check write-flake help" nrs
+        complete -W "${subcommands}" nrs
       '';
     };
     homeManager = {
-      xdg.dataFile."fish/vendor_completions.d/nrs.fish".text = ''
-        complete -c nrs -f -n '__fish_use_subcommand' -a switch -d '构建并切换到新配置（默认）'
-        complete -c nrs -f -n '__fish_use_subcommand' -a boot -d '构建并设为下次启动'
-        complete -c nrs -f -n '__fish_use_subcommand' -a test -d '构建并临时激活'
-        complete -c nrs -f -n '__fish_use_subcommand' -a build -d '只构建'
-        complete -c nrs -f -n '__fish_use_subcommand' -a dry-activate -d '只模拟激活'
-        complete -c nrs -f -n '__fish_use_subcommand' -a update -d '更新 flake.lock'
-        complete -c nrs -f -n '__fish_use_subcommand' -a check -d '检查配置能否求值'
-        complete -c nrs -f -n '__fish_use_subcommand' -a write-flake -d '重新生成 flake.nix'
-        complete -c nrs -f -n '__fish_use_subcommand' -a help -d '显示帮助'
-      '';
+      xdg.dataFile."fish/vendor_completions.d/nrs.fish".text = fishCompletions + "\n";
     };
   };
 }
