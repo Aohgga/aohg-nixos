@@ -132,6 +132,29 @@
         "type": "github"
       }
     },
+    "glide": {
+      "inputs": {
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795533212,
+        "narHash": "sha256-IedtM0u78+RTjhzfcSnYhs0TeweUi+w45+fyN3zloFA=",
+        "owner": "glide-browser",
+        "repo": "glide.nix",
+        "rev": "24fe24feae87136f4e9a973380c2381fffa6aafb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "glide-browser",
+        "repo": "glide.nix",
+        "type": "github"
+      }
+    },
     "helium-flake": {
       "inputs": {
         "nixpkgs": [
@@ -478,6 +501,7 @@
         "deepseek-harness": "deepseek-harness",
         "flake-file": "flake-file",
         "flake-parts": "flake-parts_2",
+        "glide": "glide",
         "helium-flake": "helium-flake",
         "home-manager": "home-manager",
         "impermanence": "impermanence",
