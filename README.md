@@ -13,9 +13,10 @@ flake-file。两台机器都用 impermanence 管理系统状态：系统盘上�
 **aspect** 定义：一个 aspect 可以同时携带 nixos 和 homeManager 两份配置，所以一个功能
 只写一个文件。
 
-主机与用户由 `den.hosts` 声明；`features/profiles.nix` 把功能聚合为 `base` / `desktop` /
-`home` 三段，host aspect 用 `includes` 选择，用户专属功能放在 `home` 段。主机专属的
-用户配置用 qualified aspect（`den.aspects."aohg@Mech"` 这种名字）。
+主机与用户由 `den.hosts` 声明；`features/profiles.nix` 把全部功能聚合成一个 `common`，
+由用户 aspect include。用户侧 include 让双 class aspect 两边同时生效：homeManager 进
+home-manager，nixos 内容经 user→host transition 进 host。host 只 include 单机硬件与
+专属功能；主机专属的用户配置用 qualified aspect（`den.aspects."aohg@Mech"` 这种名字）。
 
 `flake.nix` 由 flake-file 从各模块的 `flake-file.inputs` 收集生成，不要手改。
 
@@ -29,7 +30,7 @@ modules/
 ├── defaults.nix         stateVersion、schema、host includes 默认值
 ├── hosts.nix            host/user 实体和全局 user aspect
 ├── features/            多台机器通用的功能
-│   ├── profiles.nix     base / desktop / home 三段聚合（组合根）
+│   ├── profiles.nix     common 聚合（组合根）
 │   ├── apps/            应用，按领域细分
 │   │   ├── browser/     浏览器
 │   │   ├── cli/         命令行工具
@@ -77,13 +78,13 @@ homeManager 配置、包、持久化条目都写在同一个 aspect 里：
 }
 ```
 
-组合分三层：
+组合分两处：
 
 | 位置 | 角色 |
 | --- | --- |
 | `features/<层>/<类>/` | 功能 aspect 定义（`den.aspects.<name>`），三层从底到顶 `system` → `desktop` → `apps` |
-| `features/profiles.nix` | 组合根：把 aspect 聚合成 `base` / `desktop` / `home` |
-| `hosts/<Host>/` | 部署目标：host aspect（`den.aspects.<Host>`）用 `includes` 选功能；`home.nix` 放 qualified 用户 aspect |
+| `features/profiles.nix` | 组合根：把全部功能聚合成 `common`，由用户 aspect include |
+| `hosts/<Host>/` | 部署目标：host aspect（`den.aspects.<Host>`）只 include 单机硬件与专属功能；`home.nix` 放 qualified 用户 aspect |
 
 依赖方向是单向的：右边的层可以读左边层定义的选项，反过来不行。唯一例外是
 `local.persistence`——它是所有层都能登记的注册表。`hosts/<Host>/hardware/` 位于最底层，
@@ -132,8 +133,8 @@ flake-parts 模块收集：
 然后在三处登记这台机器：
 
 1. `modules/hosts.nix`：加 `den.hosts.x86_64-linux.<Name>.users.aohg = { };`
-2. `modules/hosts/<Name>/default.nix`：写 host aspect，`includes` 选择功能和本机硬件
-   aspect（照抄 `hosts/Legion/default.nix` 的结构）
+2. `modules/hosts/<Name>/default.nix`：写 host aspect，`includes` 只列本机硬件 aspect 和
+   单机专属功能（照抄 `hosts/Legion/default.nix` 的结构）
 3. `modules/hosts/<Name>/home.nix`：写 `den.aspects."aohg@<Name>"`，放本机专属的用户包
 
 首次安装：

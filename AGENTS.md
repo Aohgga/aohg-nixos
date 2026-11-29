@@ -10,24 +10,29 @@
   的配置，因此一个功能只写一个文件。
 - 主机与用户由 `den.hosts.<system>.<Host>.users.<user>` 声明，Den 据此生成
   `nixosConfigurations`（没有 `machine.nix` 之类的生成器）。
-- 组合分三层：
-  - `features/profiles.nix` 把功能 aspect 聚合为 `base` / `desktop` / `home`；
-  - host aspect（`hosts/<Host>/default.nix`）用 `includes` 选择功能；
+- 组合分两处：
+  - `features/profiles.nix` 把全部功能 aspect 聚合成一个 `common`，由用户 aspect include；
+  - host aspect（`hosts/<Host>/default.nix`）只 include 单机硬件与专属功能；
   - 全局用户配置是 `den.aspects.<user>`（`modules/hosts.nix`），主机专属用户配置用
     qualified aspect `den.aspects."<user>@<Host>"`（`hosts/<Host>/home.nix`）。
-- **Den 语义**：host aspect 里的 `homeManager` 内容不会转发给 users；主机的用户配置
-  必须用 qualified aspect 或 `provides.to-users`。双 class aspect（同时有 nixos 和
-  homeManager）放在 user 侧 include，其 nixos 内容经 user→host transition 进入 host；
-  该行为由 `modules/defaults.nix` 的 `den.batteries.user-aspects` 显式声明。
+- **Den 语义**：功能 aspect 一律从 user 侧 include（`common`），双 class aspect 的
+  homeManager 内容进 home-manager，nixos 内容经 user→host transition 进入 host；该行为
+  由 `modules/defaults.nix` 的 `den.batteries.user-aspects` 显式声明。host aspect 里的
+  `homeManager` 内容不会转发给 users，主机的用户配置必须用 qualified aspect。
+- 单段聚合依赖「一个用户」：多用户时每个用户都会带一遍 host 配置，列表类选项会重复。
+  加第二个用户之前，先把纯 nixos 的 aspect 拆回 host include。
 - `flake.nix` 是 `flake-file` 生成的产物，不要手改；生成入口是
   `inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules)`。
 - 模块需要的 flake input 在模块里用 `flake-file.inputs.<name>` 声明；基础 inputs 在
   `modules/flake-file.nix`。改完运行 `nix run .#write-flake` 重新生成 `flake.nix`。
 - `modules/dendritic.nix` 接入 Den 的 dendritic flake 模块（它和 flake-file 的
   dendritic 模块成对 import，缺一不可），并声明 `den` 这个 input。
-- `modules/defaults.nix` 放 Den 的全局默认：stateVersion、user classes、host includes。
-- home-manager 的 NixOS 模块由 `features/system/core/home-manager.nix` 以
-  `nixosModules.default` 引入，不使用它的 flake 模块。
+- `modules/defaults.nix` 放 Den 的全局默认：stateVersion、hostName（`den.batteries.hostname`）、
+  user classes、host includes。hostName 由 `den.hosts.<name>` 派生，host aspect 不要手写
+  `networking.hostName`。
+- home-manager 的 NixOS 模块由 Den 的 `homeManager` class 自动接入：`den.schema.user.classes`
+  含 `homeManager` 即可，`features/system/core/home-manager.nix` 只设置 `home-manager.*`
+  选项，不写 `imports = [ inputs.home-manager.nixosModules.* ]`。
 
 ## 目录职责
 
@@ -35,7 +40,7 @@
 | --- | --- |
 | 与机器无关、多台机器都能用 | `modules/features/`（`apps` / `desktop` / `system` 三层，每层再按领域分类） |
 | 只对某台机器成立（硬件、GPU、分区、持久化、专属包/服务） | `modules/hosts/<Host>/`（镜像 features 的目录名） |
-| 多台机器共用的组合 | `modules/features/profiles.nix` |
+| 多台机器共用的功能聚合 | `modules/features/profiles.nix`（`den.aspects.common`） |
 | host/user 实体声明 | `modules/hosts.nix` |
 | Den 的全局默认（schema、stateVersion） | `modules/defaults.nix` |
 | Den 与 flake-file 的集成 | `modules/dendritic.nix` |
@@ -137,13 +142,13 @@ local.persistence = {
 - 本仓库的自定义选项统一放在 `local.*` 下（`local.primaryUser`、`local.persistence`），
   前缀表示“本仓库的策略”，不要用作者名或用户名，避免和登录名混淆。
 - 增加功能：在 `modules/features/<层>/<类>/<name>.nix` 里定义 `den.aspects.<name>`；
-  要全局启用，就在 `modules/features/profiles.nix` 对应段（`base` / `desktop` / `home`）
-  加一行 include。
+  要启用就在 `modules/features/profiles.nix` 的 `common` 里按层/类分组加一行 include。
+  只有单机专属的东西才写进 `hosts/<Host>/default.nix` 的 includes。
 - 增加新 input：在模块里声明 `flake-file.inputs.<name>`，然后运行
   `nix run .#write-flake` 重新生成 `flake.nix`；不要手改 `flake.nix`。
 - 增加新主机：在 `modules/hosts.nix` 加 `den.hosts.x86_64-linux.<Name>.users.aohg = { };`，
-  创建 `modules/hosts/<Name>/default.nix`（`den.aspects.<Name>`，用 `includes` 选功能）
-  和 `modules/hosts/<Name>/home.nix`（`den.aspects."aohg@<Name>"`）。
+  创建 `modules/hosts/<Name>/default.nix`（`den.aspects.<Name>`，`includes` 只列本机
+  硬件与专属功能）和 `modules/hosts/<Name>/home.nix`（`den.aspects."aohg@<Name>"`）。
 - 主机专属的用户配置只能放在 qualified aspect（`den.aspects."<user>@<Host>"`）或
   `provides.to-users` 里；写进 host aspect 的 `homeManager` class 不会生效。
 - 双 class aspect（比如 theme、umbriel、input-method）放在 `home` 段，由 user include；
@@ -306,10 +311,14 @@ nix build .#nixosConfigurations.Legion.config.system.build.toplevel
 - 在 `features/profiles.nix` 重排 includes 时漏掉 aspect → 包闭包会缺少内容；检查
   `nix eval .#nixosConfigurations.Mech.config.home-manager.users.aohg.home.packages` 和
   systemPackages 是否完整。
-- 把双 class aspect 同时放进 host 的 includes 和 user 的 home 段 → 其 nixos 内容会被
-  定义两次（列表类选项重复）。
+- 把双 class aspect 同时放进 host 和 user 侧 → 其 nixos 内容会被定义两次（列表类选项
+  重复）。功能全部走 user 侧的 `common`，host 不要再 include 同一批 aspect。
 - host aspect 的 `homeManager` class 不会进用户配置：主机专属的用户包必须写在
   qualified aspect 里。
+- `den.schema.user.classes` 用 `lib.mkDefault` 会覆盖 schema 自带的默认值 `[ "user" ]`：
+  漏掉 `"user"` 时 user class 的内容不会投递到 host，也没有报错。
+- hostName 用 `den.batteries.hostname` 从 `den.hosts.<name>` 派生；手写
+  `networking.hostName` 会和它竞争，改名时容易忘。
 - `nixfmt` 会把整个仓库重排，没有得到允许不要全量运行；`nix fmt` 由人决定。
 - `config/umbriel/` 是纯数据，不会被 import-tree 收集，修改它不会产生新 aspect。
 - `umbriel-portals.conf` 放在 `modules/features/desktop/display/umbriel.nix`，使用
