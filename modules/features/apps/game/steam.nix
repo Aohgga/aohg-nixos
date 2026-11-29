@@ -15,7 +15,7 @@
       enable = true;
       gamescopeSession.enable = false;
       # Millennium 通过 LD_PRELOAD 注入，不改 Steam 文件，更新不会被还原
-      package = pkgs.millennium-steam;
+      #package = pkgs.millennium-steam;
       protontricks.enable = true;
     };
 
