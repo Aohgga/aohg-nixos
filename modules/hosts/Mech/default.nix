@@ -1,34 +1,31 @@
-{ self, ... }:
+# Mech host aspect：host 专属 nixos 功能由这里 include。
+{ den, ... }:
 {
-  flake.modules.nixos.Mech =
-    { config, ... }:
-    {
-      imports = [
-        self.modules.nixos.base
+  den.aspects.Mech = {
+    includes = [
+      den.aspects.base
 
-        self.modules.nixos.MechAudio
-        self.modules.nixos.MechBluetooth
-        self.modules.nixos.MechBoot
-        self.modules.nixos.MechFilesystem
-        self.modules.nixos.MechFonts
-        self.modules.nixos.MechGraphics
-        self.modules.nixos.MechGreeter
-        self.modules.nixos.MechHardware
-        self.modules.nixos.MechImpermanence
-        self.modules.nixos.MechLact
-        self.modules.nixos.MechReimsVgpu
+      den.aspects.MechAudio
+      den.aspects.MechBluetooth
+      den.aspects.MechBoot
+      den.aspects.MechFilesystem
+      den.aspects.MechFonts
+      den.aspects.MechGraphics
+      den.aspects.MechGreeter
+      den.aspects.MechHardware
+      den.aspects.MechImpermanence
+      den.aspects.MechLact
 
-        self.modules.nixos.desktop
+      den.aspects.desktop
 
-        self.modules.nixos.flatpak
-        self.modules.nixos.virtualisation
-      ];
-      networking.hostName = "Mech";
-      system.stateVersion = "26.11";
-      home-manager.users = {
-        "${config.local.primaryUser.name}" = {
-          imports = [ self.modules.homeManager.Mech ];
-        };
+      den.aspects.flatpak
+      den.aspects.virtualisation
+    ];
+
+    nixos = { ... }:
+      {
+        networking.hostName = "Mech";
+        system.stateVersion = "26.11";
       };
-    };
+  };
 }

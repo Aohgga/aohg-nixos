@@ -1,36 +1,32 @@
-{ self, ... }:
+# Legion host aspect：host 专属 nixos 功能由这里 include。
+{ den, ... }:
 {
-  flake.modules.nixos.Legion =
-    { config, ... }:
-    {
-      imports = [
-        self.modules.nixos.base
+  den.aspects.Legion = {
+    includes = [
+      den.aspects.base
 
-        self.modules.nixos.LegionAudio
-        self.modules.nixos.LegionBluetooth
-        self.modules.nixos.LegionBoot
-        self.modules.nixos.LegionFonts
-        self.modules.nixos.LegionGraphics
-        self.modules.nixos.LegionGreeter
-        self.modules.nixos.LegionHardware
-        self.modules.nixos.LegionImpermanence
-        self.modules.nixos.LegionJellyfin
-        self.modules.nixos.LegionSwayimg
+      den.aspects.LegionAudio
+      den.aspects.LegionBluetooth
+      den.aspects.LegionBoot
+      den.aspects.LegionGraphics
+      den.aspects.LegionGreeter
+      den.aspects.LegionHardware
+      den.aspects.LegionImpermanence
+      den.aspects.LegionJellyfin
+      den.aspects.LegionSwayimg
 
-        self.modules.nixos.desktop
+      den.aspects.desktop
 
-        self.modules.nixos.steam
+      den.aspects.steam
 
-        # 键盘控制指针：触控板难用时用
-        self.modules.nixos.wl-kbptr
-        self.modules.nixos.ydotool
-      ];
-      networking.hostName = "Legion";
-      system.stateVersion = "26.05";
-      home-manager.users = {
-        "${config.local.primaryUser.name}" = {
-          imports = [ self.modules.homeManager.Legion ];
-        };
+      # 键盘控制指针：触控板难用时用
+      den.aspects.ydotool
+    ];
+
+    nixos = { ... }:
+      {
+        networking.hostName = "Legion";
+        system.stateVersion = "26.05";
       };
-    };
+  };
 }

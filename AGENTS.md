@@ -4,20 +4,30 @@
 
 ## 仓库模型
 
-- 使用 Dendritic Pattern + flake-parts：`modules/` 下每个 `.nix` 都是 flake-parts 模块，
-  `import-tree` 会自动把它们收集为 `flake.modules.<class>.<name>`。
-- `flake.nix` 是 `flake-file` 生成的产物，不要手改；`outputs` 在 `outputs.nix`。
-- 模块需要的 flake input 在模块里用 `flake-file.inputs.<name>` 声明；改完运行
-  `nix run .#write-flake` 重新生成 `flake.nix`。
-- 组合模块依靠 `flake.modules`：主机和聚合器用 `imports` 引用，不要直接 `import ./文件`。
-- `modules/flake-file.nix` 引入 `flake-file` 的 flake 模块并声明基础 inputs
-  （flake-file、flake-parts、import-tree、nixpkgs）。
-- `modules/flake-parts.nix` 引入 flake-parts 的 `flakeModules.modules`（提供
-  `flake.modules` 输出）；它本身不写系统配置。
+- 使用 [Den](https://den.denful.dev)（aspect-oriented、context-driven）+ flake-parts：
+  `modules/` 下每个 `.nix` 都是 flake-parts 模块，`import-tree` 会自动收集。
+- 功能用 `den.aspects.<name>` 定义：一个 aspect 同时携带 nixos / homeManager 等 class
+  的配置，因此一个功能只写一个文件。
+- 主机与用户由 `den.hosts.<system>.<Host>.users.<user>` 声明，Den 据此生成
+  `nixosConfigurations`（没有 `machine.nix` 之类的生成器）。
+- 组合分三层：
+  - `features/profiles.nix` 把功能 aspect 聚合为 `base` / `desktop` / `home`；
+  - host aspect（`hosts/<Host>/default.nix`）用 `includes` 选择功能；
+  - 全局用户配置是 `den.aspects.<user>`（`modules/hosts.nix`），主机专属用户配置用
+    qualified aspect `den.aspects."<user>@<Host>"`（`hosts/<Host>/home.nix`）。
+- **Den 语义**：host aspect 里的 `homeManager` 内容不会转发给 users；主机的用户配置
+  必须用 qualified aspect 或 `provides.to-users`。双 class aspect（同时有 nixos 和
+  homeManager）放在 user 侧 include，其 nixos 内容经 user→host transition 进入 host；
+  该行为由 `modules/defaults.nix` 的 `den.batteries.user-aspects` 显式声明。
+- `flake.nix` 是 `flake-file` 生成的产物，不要手改；生成入口是
+  `inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules)`。
+- 模块需要的 flake input 在模块里用 `flake-file.inputs.<name>` 声明；基础 inputs 在
+  `modules/flake-file.nix`。改完运行 `nix run .#write-flake` 重新生成 `flake.nix`。
+- `modules/dendritic.nix` 接入 Den 的 dendritic flake 模块（它和 flake-file 的
+  dendritic 模块成对 import，缺一不可），并声明 `den` 这个 input。
+- `modules/defaults.nix` 放 Den 的全局默认：stateVersion、user classes、host includes。
 - home-manager 的 NixOS 模块由 `features/system/core/home-manager.nix` 以
   `nixosModules.default` 引入，不使用它的 flake 模块。
-- `flake.modules` 来自 flake-parts 官方 extras（`flakeModules.modules`）；
-  `nix flake check` 报 `unknown flake output 'modules'` 属于正常提示。
 
 ## 目录职责
 
@@ -25,20 +35,21 @@
 | --- | --- |
 | 与机器无关、多台机器都能用 | `modules/features/`（`apps` / `desktop` / `system` 三层，每层再按领域分类） |
 | 只对某台机器成立（硬件、GPU、分区、持久化、专属包/服务） | `modules/hosts/<Host>/`（镜像 features 的目录名） |
-| 多台机器共用的组合 | `modules/profiles.nix` |
-| flake-parts 与 home-manager 的 flake 集成 | `modules/flake-parts.nix` |
+| 多台机器共用的组合 | `modules/features/profiles.nix` |
+| host/user 实体声明 | `modules/hosts.nix` |
+| Den 的全局默认（schema、stateVersion） | `modules/defaults.nix` |
+| Den 与 flake-file 的集成 | `modules/dendritic.nix` |
 | flake input 声明 | 模块里的 `flake-file.inputs`；基础 inputs 在 `modules/flake-file.nix` |
-| flake 的输出入口 | `outputs.nix`；`flake.nix` 由 flake-file 生成，不要手改 |
+| flake 输出 | 无手写入口；`flake.nix` 由 flake-file 生成 |
 | 持久化注册 | homeManager 应用用 `home.persistence`；nixos 应用用 `local.persistence`；base 在 `features/system/storage/persistence.nix` |
 | 纯数据（不是模块，比如 umbriel 配置） | `config/` |
 | agenix 密文 | `secrets/` |
 | agenix CLI 规则 | `agenix-rules.nix`（必须放在根目录） |
 
 `modules/hosts/<Host>/hardware/hardware-configuration.nix` 放 `nixos-generate-config`
-生成的内容，外面包一层 `flake.modules.nixos.<Host>Hardware`（`import-tree` 要求
-`modules/` 下的文件都是 flake-parts 模块，裸 NixOS 模块缺少 `modulesPath` 会求值失败）；
-手写的硬件配置放在同目录（`audio.nix`、`bluetooth.nix`、`graphics.nix`、`reims-vgpu.nix`），
-启动相关放在 `<Host>/system/boot.nix`。
+生成的内容，外面包 `den.aspects.<Host>Hardware` 的 nixos class（`import-tree` 要求
+`modules/` 下的文件都是 flake-parts 模块）；手写的硬件配置放在同目录（`audio.nix`、
+`bluetooth.nix`、`graphics.nix`、`reims-vgpu.nix`），启动相关放在 `<Host>/system/boot.nix`。
 
 ## 配置边界
 
@@ -93,7 +104,8 @@ local.persistence = {
 `local.persistence.homeRoot` 是 home 持久化根目录，默认 `/persistent`，Mech 覆盖为
 `/persist-home`。单文件必须用 symlink（`home.persistence` 显式写 `method = "symlink"`，
 `local.persistence.home.files` 默认就是 symlink），否则 bind mount 下 KConfig/QSaveFile
-的 rename 会返回 EBUSY。
+的 rename 会返回 EBUSY。注意新版 impermanence 只保留 `files` 的 `method`，
+`directories` 的 `method` 已移除（目录走真 bind mount）。
 
 `features/system/storage/persistence.nix` 持有 `baseFiles` / `baseDirectories` /
 `baseSystemDirectories`：没有应用模块认领的路径放在那里。新增应用时不要往这些列表里
@@ -103,16 +115,18 @@ local.persistence = {
 
 - 目录使用小写 kebab-case；只有 `modules/hosts/<Host>/` 使用 PascalCase，并且必须等于
   `networking.hostName`。
-- 文件名使用小写 kebab-case、单数；**文件路径不决定模块名**，模块名来自文件内容里的
-  `flake.modules.<class>.<name>`：
-  - `features/system/network/networking.nix` → `flake.modules.nixos.networking`
-  - `features/apps/term/fish.nix` → `flake.modules.homeManager.fish`
-  - `hosts/Mech/system/filesystem.nix` → `flake.modules.nixos.MechFilesystem`
-  - `hosts/Mech/default.nix` → `flake.modules.nixos.Mech`（入口）
+- 文件名使用小写 kebab-case、单数；**文件路径不影响 aspect 名**，aspect 名来自文件
+  内容里的 `den.aspects.<name>`：
+  - `features/system/network/networking.nix` → `den.aspects.networking`
+  - `features/apps/term/fish.nix` → `den.aspects.fish`
+  - `hosts/Mech/system/filesystem.nix` → `den.aspects.MechFilesystem`
+  - `hosts/Mech/default.nix` → `den.aspects.Mech`（host 入口）
+- 一个文件里同时有 nixos 和 homeManager 配置时，合成一个 aspect 的两个 class，不要拆成
+  两个文件；只有确实无关的功能才拆开。
 - `features/` 分三层，每层再有二级分类：`apps/<领域>/`、`desktop/<类别>/`、
   `system/<类别>/`。`hosts/<Host>/` 镜像同一套目录名（`apps/`、`desktop/`、
   `hardware/`、`system/`），另外在 host 根放 `default.nix`（NixOS 入口）和
-  `home.nix`（homeManager 入口）。
+  `home.nix`（用户入口）。
 - 单个模块不要使用 `xxx/default.nix`；只有目录本身是入口时才使用 `default.nix`。
 - 分类目录只有一个文件时，不必急着合并：领域含义明确的分类（如 `apps/editor`、
   `apps/file`、`system/boot`、`system/locale`、`system/tools`）可以保留，方便以后
@@ -122,19 +136,21 @@ local.persistence = {
 
 - 本仓库的自定义选项统一放在 `local.*` 下（`local.primaryUser`、`local.persistence`），
   前缀表示“本仓库的策略”，不要用作者名或用户名，避免和登录名混淆。
-- 增加公共特性：在 `modules/features/<层>/<类>/<name>.nix` 中定义
-  `flake.modules.nixos.<name>` 或 `flake.modules.homeManager.<name>`；要全局启用，就在
-  `modules/profiles.nix` 的对应层加一行。
+- 增加功能：在 `modules/features/<层>/<类>/<name>.nix` 里定义 `den.aspects.<name>`；
+  要全局启用，就在 `modules/features/profiles.nix` 对应段（`base` / `desktop` / `home`）
+  加一行 include。
 - 增加新 input：在模块里声明 `flake-file.inputs.<name>`，然后运行
   `nix run .#write-flake` 重新生成 `flake.nix`；不要手改 `flake.nix`。
-- 增加新主机：创建 `modules/hosts/<Name>/default.nix`，定义 `flake.modules.nixos.<Name>`；
-  `machine.nix` 会自动发现（目录名 = 模块名，并且必须有 `default.nix`）。
-- 主机专属的用户配置：`flake.modules.homeManager.<Host>`。
-- 用户名只在 `features/system/core/user.nix` 的 `local.primaryUser.name` 默认值里写一次；主机需要不同的
-  用户名就覆盖 `local.primaryUser.name`，`home.username`、home 路径、service 账户和持久化都从它派生。
-  改名时 `local.primaryUser.uid` 必须保持不变，否则已有文件的属主会错位。
-- 一个文件定义多个模块时，按 class 排序：**NixOS 在前、homeManager 在后**，同类按名字
-  排序。
+- 增加新主机：在 `modules/hosts.nix` 加 `den.hosts.x86_64-linux.<Name>.users.aohg = { };`，
+  创建 `modules/hosts/<Name>/default.nix`（`den.aspects.<Name>`，用 `includes` 选功能）
+  和 `modules/hosts/<Name>/home.nix`（`den.aspects."aohg@<Name>"`）。
+- 主机专属的用户配置只能放在 qualified aspect（`den.aspects."<user>@<Host>"`）或
+  `provides.to-users` 里；写进 host aspect 的 `homeManager` class 不会生效。
+- 双 class aspect（比如 theme、umbriel、input-method）放在 `home` 段，由 user include；
+  它的 nixos 内容会经 transition 进入 host，不要同时在 host 的 `includes` 里再放一次，
+  否则列表类选项会重复。
+- 一个文件定义多个 aspect 时，按 class 排序：**nixos 在前、homeManager 在后**，同类按
+  名字排序。
 - 新文件如果没有执行 `git add`，flake 就看不到；构建前请先 `git add`。
 
 ## 排序规则
@@ -164,8 +180,8 @@ local.persistence = {
 `enable` 永远放在第一位。没有 `enable` 的（比如 `hardware.nvidia`）按“实现 → 核心
 开关 → 子功能 → 边角”排序。
 
-聚合器（`profiles.nix`、`hosts/*/default.nix`）的 `imports` 按源码目录分类分组，组与组
-之间空一行，组首写一行 `# 层/类` 形式的分类注释。
+聚合器（`features/profiles.nix`、`hosts/<Host>/default.nix`）的 `includes` 按对应
+aspect 的源码目录分类分组，组与组之间空一行，组首写一行 `# 层/类` 形式的分类注释。
 
 ### 2. 应用自己的配置——按字母
 
@@ -198,7 +214,7 @@ local.persistence = {
 - 普通代码里，只有解释不明显的约束、已知的坑、外部耦合时才写，一般 1–2 行。
 - 不要写：文件头、模块内部的分组/分区标题（比如 `# 系统基础`）、编号步骤、复述代码、
   格式约定、设计取舍的长篇论证。约定写在本文件，决策写在提交信息里。聚合器的
-  `imports` 是例外，见“排序规则”。
+  `includes` 是例外，见“排序规则”。
 - 反例：`# 设置用户名`、`# 系统级持久化`、`# 按字母序排列`。
   正例：`# 用 !include 而不是 nix.settings.access-tokens：...`。
 
@@ -212,8 +228,8 @@ local.persistence = {
 
 ## hardware / fileSystems 与 impermanence
 
-- `hardware-configuration.nix` 放生成的内容，外面包 `flake.modules.nixos.<Host>Hardware`；
-  手写项移到其他文件。
+- `hardware-configuration.nix` 放生成的内容，外面包 `den.aspects.<Host>Hardware` 的
+  nixos class；手写项移到其他文件。
 - `fileSystems` 是跨模块合并的 attrset：不同路径不会冲突；同一路径重复定义必须用
   `lib.mkForce` 明确覆盖（Legion 的 `/` 就是 hardware 里的 xfs 被 impermanence 用
   `lib.mkForce` 覆盖成 tmpfs）。
@@ -244,7 +260,8 @@ nix build .#nixosConfigurations.Legion.config.system.build.toplevel
 判断是否只是排版改动：
 
 - 纯顺序/注释调整应该保持 **system store path 不变**；如果变了，说明有语义变化，
-  需要检查。
+  需要检查。可以用 `nix eval --raw .#nixosConfigurations.Mech.config.system.build.toplevel.drvPath`
+  前后对比。
 - 涉及持久化时，比较两台机器 `home.persistence` 与 `environment.persistence` 的并集，
   确认没有意外增删。
 - 包集合用 `nix store diff-closures <旧> <新>` 确认没有增删。
@@ -269,11 +286,11 @@ nix build .#nixosConfigurations.Legion.config.system.build.toplevel
 
 - 用精确、易懂的书面表达，不要为了短而压缩；也不要用“要留的”“规矩”这类过于口语
   的说法。
-- 术语要准确：比如 `modules/flake-parts.nix` 是“把 flake-parts 和 home-manager 接入
-  flake”，不是笼统的“启动文件”。
+- 术语要准确：比如 `modules/dendritic.nix` 是“把 Den 的 dendritic flake 模块接入”，
+  不是笼统的“启动文件”。
 - 新增规则前先检查是否和已有规则冲突（例如“按字母排序”和“不要重排现有文件”）；有
   冲突就写清楚适用条件。
-- 目录结构、模块名、持久化范围变化时，同步更新 README 的目录树和 AGENTS 的对应条目。
+- 目录结构、aspect 名、持久化范围变化时，同步更新 README 的目录树和 AGENTS 的对应条目。
 - 文档改动只改相关段落，不要顺手重排全文；改完用 `git diff` 检查。
 
 ## 常见坑
@@ -285,11 +302,16 @@ nix build .#nixosConfigurations.Legion.config.system.build.toplevel
 - 忘记执行 `git add`：`error: Path '...' is not tracked by Git`。
 - 移动模块文件会让文件内的相对路径失效：`../../../secrets/*.age` 和
   `import ../../../config/umbriel` 都按目录层级写，移动后要同步加或减 `../`。
-  （模块名由文件内容决定，路径变化本身不影响引用。）
-- 在 `profiles.nix` 重排 imports 时漏掉模块 → 包闭包会缺少内容（曾经发生过，丢了
-  audio/bluetooth/tuning）。
+  （aspect 名由文件内容决定，路径变化本身不影响引用。）
+- 在 `features/profiles.nix` 重排 includes 时漏掉 aspect → 包闭包会缺少内容；检查
+  `nix eval .#nixosConfigurations.Mech.config.home-manager.users.aohg.home.packages` 和
+  systemPackages 是否完整。
+- 把双 class aspect 同时放进 host 的 includes 和 user 的 home 段 → 其 nixos 内容会被
+  定义两次（列表类选项重复）。
+- host aspect 的 `homeManager` class 不会进用户配置：主机专属的用户包必须写在
+  qualified aspect 里。
 - `nixfmt` 会把整个仓库重排，没有得到允许不要全量运行；`nix fmt` 由人决定。
-- `config/umbriel/` 是纯数据，不会被 import-tree 收集，修改它不会产生新模块。
+- `config/umbriel/` 是纯数据，不会被 import-tree 收集，修改它不会产生新 aspect。
 - `umbriel-portals.conf` 放在 `modules/features/desktop/display/umbriel.nix`，使用
   `xdg.configFile` 手写；不要使用 `xdg.portal.config`，它会多装一套 portal 栈并改写
   环境变量，却只生成同一个文件。

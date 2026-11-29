@@ -1,8 +1,11 @@
+{ den, ... }:
 {
-  flake.modules.nixos.fstrim = {
-    services.fstrim = {
-      enable = true;
-      interval = "weekly";
+  den.aspects.fstrim = {
+    nixos = {
+      services.fstrim = {
+        enable = true;
+        interval = "weekly";
+      };
     };
   };
 }

@@ -1,16 +1,23 @@
 # aohg-nixos
 
-我的 NixOS 配置，使用 Dendritic Pattern + flake-parts。两台机器都用 impermanence 管理
-系统状态：系统盘上的改动在重启后不会保留，需要保留的文件或文件夹放在单独的分区里。
+我的 NixOS 配置，使用 [Den](https://den.denful.dev)（aspect 组织）+ flake-parts +
+flake-file。两台机器都用 impermanence 管理系统状态：系统盘上的改动在重启后不会保留，
+需要保留的文件或文件夹放在单独的分区里。
 
 - **Mech**：根目录和 home 是 btrfs 子卷，每次开机把旧子卷改名归档，再新建一份空的；
   需要保留的内容放在 `/persistent` 和 `/persist-home`。
 - **Legion**：根目录和 home 直接挂在内存里（tmpfs），重启后清空；
   需要保留的内容放在 XFS 分区的 `/persistent`。
 
-`modules/` 下每个 `.nix` 都是 flake-parts 模块，`import-tree` 会自动把它们收集为
-`flake.modules`；`flake.nix` 由 flake-file 从各模块的 `flake-file.inputs` 生成，
-输出入口在 `outputs.nix`。
+`modules/` 下每个 `.nix` 都是 flake-parts 模块，`import-tree` 会自动收集。功能用 Den 的
+**aspect** 定义：一个 aspect 可以同时携带 nixos 和 homeManager 两份配置，所以一个功能
+只写一个文件。
+
+主机与用户由 `den.hosts` 声明；`features/profiles.nix` 把功能聚合为 `base` / `desktop` /
+`home` 三段，host aspect 用 `includes` 选择，用户专属功能放在 `home` 段。主机专属的
+用户配置用 qualified aspect（`den.aspects."aohg@Mech"` 这种名字）。
+
+`flake.nix` 由 flake-file 从各模块的 `flake-file.inputs` 收集生成，不要手改。
 
 修改之前请先读 [AGENTS.md](./AGENTS.md)：目录职责、命名、排序、密文、验证和提交的
 规则都在那里。
@@ -18,9 +25,11 @@
 ```
 modules/
 ├── flake-file.nix       引入 flake-file 并声明基础 inputs
-├── flake-parts.nix      引入 flake-parts 的 flake.modules 输出
-├── profiles.nix         跨主机组合（nixos.base / nixos.desktop / homeManager.base）
-├── features/            多台机器通用的模块
+├── dendritic.nix        接入 Den 的 dendritic flake 模块，声明 den input
+├── defaults.nix         stateVersion、schema、host includes 默认值
+├── hosts.nix            host/user 实体和全局 user aspect
+├── features/            多台机器通用的功能
+│   ├── profiles.nix     base / desktop / home 三段聚合（组合根）
 │   ├── apps/            应用，按领域细分
 │   │   ├── browser/     浏览器
 │   │   ├── cli/         命令行工具
@@ -29,10 +38,11 @@ modules/
 │   │   ├── game/        游戏平台
 │   │   ├── media/       播放器、音乐、看图
 │   │   ├── net/         下载与局域网传输
+│   │   ├── office/      办公
 │   │   └── term/        终端与终端工具
 │   ├── desktop/         桌面层
 │   │   ├── display/     登录管理器、合成器
-│   │   ├── input/       输入法
+│   │   ├── input/       输入法、指针
 │   │   └── theme/       主题、字体
 │   └── system/          系统层
 │       ├── boot/        启动
@@ -44,8 +54,7 @@ modules/
 │       ├── storage/     持久化、日志、fstrim
 │       └── tools/       维护命令（nrs）
 └── hosts/               只属于某台机器的配置
-    ├── machine.nix      扫描 hosts/* 自动生成 nixosConfigurations
-    ├── Mech/            default.nix、home.nix、apps/、desktop/、hardware/、system/
+    ├── Mech/            default.nix（host aspect）、home.nix（"aohg@Mech"）、apps/、desktop/、hardware/、system/
     └── Legion/          同上
 
 config/umbriel/          umbriel 的纯数据配置（不是模块，不会被 import-tree 收集）
@@ -54,23 +63,34 @@ secrets/*.age            agenix 密文，接收者写在 agenix-rules.nix
 
 ## 组织方式
 
-模块按**功能域**组织，不按 NixOS / Home Manager 分层切分——一个功能需要的 nixos
-模块、homeManager 模块、包、持久化条目都写在同一个 `.nix` 里。这种组织方式叫
-package-by-feature，也叫 vertical slicing；对应的反面是按技术层分包（layer-based），
-也就是 `modules/nixos/`、`modules/home-manager/` 那种分法。
+功能按**领域**组织，不按 NixOS / Home Manager 分层切分——一个功能需要的 nixos 配置、
+homeManager 配置、包、持久化条目都写在同一个 aspect 里：
+
+```nix
+{ den, ... }:
+{
+  den.aspects.kitty = {
+    homeManager = { pkgs, ... }: {
+      programs.kitty.enable = true;
+    };
+  };
+}
+```
+
+组合分三层：
 
 | 位置 | 角色 |
 | --- | --- |
-| `features/<层>/<类>/` | 功能域分类，三层从底到顶 `system` → `desktop` → `apps` |
-| `hosts/<Host>/` | 部署目标分类（deployment-based），镜像 features 的目录名，放本机覆盖 |
-| `profiles.nix` | 组合根（composition root），把模块拼成 `base` / `desktop` |
+| `features/<层>/<类>/` | 功能 aspect 定义（`den.aspects.<name>`），三层从底到顶 `system` → `desktop` → `apps` |
+| `features/profiles.nix` | 组合根：把 aspect 聚合成 `base` / `desktop` / `home` |
+| `hosts/<Host>/` | 部署目标：host aspect（`den.aspects.<Host>`）用 `includes` 选功能；`home.nix` 放 qualified 用户 aspect |
 
 依赖方向是单向的：右边的层可以读左边层定义的选项，反过来不行。唯一例外是
 `local.persistence`——它是所有层都能登记的注册表。`hosts/<Host>/hardware/` 位于最底层，
 只描述这台机器是什么（硬件扫描结果、GPU、声卡、蓝牙），不承载通用策略。
 
-文件放在哪个目录**不影响模块名**：模块名来自文件内容里的
-`flake.modules.<class>.<name>`，移动文件不需要改任何 `imports`。
+文件放在哪个目录**不影响 aspect 名**：aspect 名来自文件内容里的 `den.aspects.<name>`，
+移动文件不需要改任何 `includes`。
 
 常用命令：
 
@@ -95,19 +115,27 @@ mkdir -p modules/hosts/<Name>/hardware modules/hosts/<Name>/system
 ```
 
 把生成文件的内容粘进 `modules/hosts/<Name>/hardware/hardware-configuration.nix`，外面包一层
-`flake.modules.nixos.<Name>Hardware`——`modules/` 下的文件都会被 `import-tree` 当
-flake-parts 模块，裸 NixOS 模块会求值失败：
+`den.aspects.<Name>Hardware` 的 nixos class——`modules/` 下的文件都会被 `import-tree` 当
+flake-parts 模块收集：
 
 ```nix
+{ ... }:
 {
-  flake.modules.nixos.<Name>Hardware = { config, lib, modulesPath, ... }: {
-    # /mnt/etc/nixos/hardware-configuration.nix 的内容
+  den.aspects.<Name>Hardware = {
+    nixos = { config, lib, modulesPath, ... }: {
+      # /mnt/etc/nixos/hardware-configuration.nix 的内容
+    };
   };
 }
 ```
 
-照 `hosts/Legion/default.nix` 的结构写 `hosts/<Name>/default.nix`，定义
-`flake.modules.nixos.<Name>` 并 import `<Name>Hardware`；`machine.nix` 会自动发现它。
+然后在三处登记这台机器：
+
+1. `modules/hosts.nix`：加 `den.hosts.x86_64-linux.<Name>.users.aohg = { };`
+2. `modules/hosts/<Name>/default.nix`：写 host aspect，`includes` 选择功能和本机硬件
+   aspect（照抄 `hosts/Legion/default.nix` 的结构）
+3. `modules/hosts/<Name>/home.nix`：写 `den.aspects."aohg@<Name>"`，放本机专属的用户包
+
 首次安装：
 
 ```sh
@@ -127,14 +155,8 @@ sudo nixos-rebuild list-generations     # 查看所有代际
 ### 改用户名
 
 用户名只在 `modules/features/system/core/user.nix` 的默认值里写一次，主机覆盖它。例如把
-`aohg` 改成 `alice`：
-
-```nix
-# modules/hosts/<Name>/default.nix
-local.primaryUser.name = "alice";
-```
-
-再把持久化目录从旧名迁到新名，`uid` 保持不变：
+`aohg` 改成 `alice`：先改 `den.hosts` 与 qualified aspect 的名字，再改
+`local.primaryUser.name` 的覆盖值，然后把持久化目录从旧名迁到新名，`uid` 保持不变：
 
 ```sh
 sudo mv /persist-home/home/aohg /persist-home/home/alice   # Mech：旧 → 新

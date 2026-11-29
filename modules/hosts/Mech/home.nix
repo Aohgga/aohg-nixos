@@ -1,13 +1,11 @@
-{ self, ... }:
+# Mech 的 aohg 用户配置：host 特定 HM 功能用 qualified aspect 注入。
+{ den, ... }:
 {
-  flake.modules.homeManager.Mech = {
-    imports = [
-      self.modules.homeManager.base
-      self.modules.homeManager.helium
-      self.modules.homeManager.MechJellyfinMpvShim
-      self.modules.homeManager.MechReimsVgpu
-      self.modules.homeManager.MechUmbriel
-      self.modules.homeManager.splayer-next
-    ];
-  };
+  den.aspects."aohg@Mech".includes = [
+    den.aspects.helium
+    den.aspects.MechJellyfinMpvShim
+    den.aspects.MechReimsVgpu
+    den.aspects.MechUmbriel
+    den.aspects.splayer-next
+  ];
 }
