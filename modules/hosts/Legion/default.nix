@@ -3,8 +3,6 @@
 {
   den.aspects.Legion = {
     includes = [
-      den.aspects.base
-
       den.aspects.LegionAudio
       den.aspects.LegionBluetooth
       den.aspects.LegionBoot
@@ -15,8 +13,6 @@
       den.aspects.LegionJellyfin
       den.aspects.LegionSwayimg
 
-      den.aspects.desktop
-
       den.aspects.steam
 
       # 键盘控制指针：触控板难用时用
@@ -25,7 +21,6 @@
 
     nixos = { ... }:
       {
-        networking.hostName = "Legion";
         system.stateVersion = "26.05";
       };
   };

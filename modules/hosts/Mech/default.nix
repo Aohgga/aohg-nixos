@@ -3,8 +3,6 @@
 {
   den.aspects.Mech = {
     includes = [
-      den.aspects.base
-
       den.aspects.MechAudio
       den.aspects.MechBluetooth
       den.aspects.MechBoot
@@ -16,15 +14,12 @@
       den.aspects.MechImpermanence
       den.aspects.MechLact
 
-      den.aspects.desktop
-
       den.aspects.flatpak
       den.aspects.virtualisation
     ];
 
     nixos = { ... }:
       {
-        networking.hostName = "Mech";
         system.stateVersion = "26.11";
       };
   };

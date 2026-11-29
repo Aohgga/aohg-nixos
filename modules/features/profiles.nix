@@ -1,26 +1,22 @@
-# Den 组装层：把功能 aspect 聚合为 base / desktop / home 三段。
-# Den 语义：host aspect 的 homeManager 内容不会进 users（见 Home Environments 指南），
-# 所以这里拆成三段：
-#   base   —— 纯 nixos 功能，由 host include
-#   desktop—— 纯 nixos 桌面部分，由 host include
-#   home   —— 用户侧（HM 为主 + 双 class aspect），由 den.aspects.aohg include；
-#             双 class aspect 的 nixos 内容经 user→host transition 进入 host。
+# 组合根：全部功能 aspect 聚合成 common，由 den.aspects.aohg（user）include。
+# user 侧 include 让双 class aspect 两边同时生效：homeManager 进 home-manager，
+# nixos 内容经 user→host transition 进 host。host 只 include 单机硬件与专属功能。
 { den, ... }:
 {
-  den.aspects.base = {
+  den.aspects.common = {
     includes = [
-      # system/storage
-      den.aspects.persistence
-      den.aspects.fstrim
-      den.aspects.journald
-
       # system/boot
       den.aspects.boot
 
-      # system/services
-      den.aspects.hardware-tuning
-      den.aspects.dsh
-      den.aspects.appimage
+      # system/core
+      den.aspects.environment
+      den.aspects.home-manager
+      den.aspects.nix
+      den.aspects.overlays
+      den.aspects.user
+
+      # system/locale
+      den.aspects.i18n
 
       # system/network
       den.aspects.networking
@@ -30,61 +26,63 @@
       den.aspects.agenix
       den.aspects.security
 
-      # system/core
-      den.aspects.environment
-      den.aspects.nix
-      den.aspects.overlays
-      den.aspects.home-manager
+      # system/services
+      den.aspects.appimage
+      den.aspects.dsh
+      den.aspects.hardware-tuning
 
-      # system/locale
-      den.aspects.i18n
+      # system/storage
+      den.aspects.fstrim
+      den.aspects.journald
+      den.aspects.persistence
+
+      # system/tools
+      den.aspects.nrs
+
+      # desktop/display
+      den.aspects.display-manager
+      den.aspects.umbriel
+
+      # desktop/input
+      den.aspects.input-method
 
       # desktop/theme
       den.aspects.fonts
-
-      # apps
-      den.aspects.gpu-screen-recorder
-      den.aspects.luciole
-      den.aspects.localsend
+      den.aspects.theme
 
       # apps/cli
+      den.aspects.cli
       den.aspects.vm-curator
-    ];
-  };
 
-  den.aspects.desktop = {
-    includes = [
-      # desktop/display
-      den.aspects.display-manager
-    ];
-  };
+      # apps/editor
+      den.aspects.editor
 
-  den.aspects.home = {
-    includes = [
-      # 用户侧功能（HM 为主）
+      # apps/file
+      den.aspects.luciole
+
+      # apps/game
+      den.aspects.prismlauncher
+
+      # apps/media
+      den.aspects.bilibili-tui
+      den.aspects.bookokrat
+      den.aspects.gpu-screen-recorder
+      den.aspects.mpv
+      den.aspects.musicfox
+      den.aspects.swayimg
+
+      # apps/net
+      den.aspects.localsend
+      den.aspects.qbittorrent
+
+      # apps/office
+      den.aspects.ely-office
+
+      # apps/term
       den.aspects.fish
       den.aspects.kitty
       den.aspects.ttyper
       den.aspects.yazi
-      den.aspects.bilibili-tui
-      den.aspects.bookokrat
-      den.aspects.mpv
-      den.aspects.musicfox
-      den.aspects.swayimg
-      den.aspects.cli
-      den.aspects.editor
-      den.aspects.prismlauncher
-      den.aspects.qbittorrent
-      den.aspects.ely-office
-
-      # system/core + system/tools（双 class）
-      den.aspects.user
-      den.aspects.nrs
-
-      # desktop（双 class：HM 部分进 user，nixos 部分经 transition 进 host）
-      den.aspects.umbriel
-      den.aspects.input-method
-      den.aspects.theme
     ];
   };
 }

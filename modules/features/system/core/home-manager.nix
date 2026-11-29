@@ -1,4 +1,4 @@
-{ inputs, den, ... }:
+{ den, ... }:
 {
   flake-file.inputs.home-manager = {
     url = "github:nix-community/home-manager";
@@ -7,7 +7,6 @@
 
   den.aspects.home-manager = {
     nixos = {
-      imports = [ inputs.home-manager.nixosModules.default ];
       home-manager = {
         useGlobalPkgs = true;
         useUserPackages = true;

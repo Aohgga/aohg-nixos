@@ -1,7 +1,7 @@
 { den, ... }:
 {
   den.aspects.user = {
-    nixos = { config, lib, pkgs, ... }:
+    nixos = { config, lib, ... }:
       let
         cfg = config.local.primaryUser;
       in
@@ -34,9 +34,6 @@
             file = ../../../../secrets/user-password.age;
           };
 
-          environment.shells = [ pkgs.fish ];
-          programs.fish.enable = true;
-
           users = {
             mutableUsers = false;
             users.${cfg.name} = {
@@ -44,7 +41,6 @@
               uid = cfg.uid;
               extraGroups = cfg.extraGroups;
               hashedPasswordFile = config.age.secrets."user-password".path;
-              shell = pkgs.fish;
               autoSubUidGidRange = true;
             };
           };

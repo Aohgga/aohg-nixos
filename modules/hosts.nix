@@ -6,5 +6,9 @@
   den.hosts.x86_64-linux.Mech.users.aohg = { };
   den.hosts.x86_64-linux.Legion.users.aohg = { };
 
-  den.aspects.aohg.includes = [ den.aspects.home ];
+  den.aspects.aohg.includes = [
+    den.aspects.common
+    # 登录 shell：同时设置 users.users.<name>.shell 与 programs.fish.enable
+    (den.batteries.user-shell "fish")
+  ];
 }
