@@ -53,24 +53,28 @@ echo "== 3. fish 登录 shell 无启动错误"
 err=$(fish -l -c 'true' 2>&1 >/dev/null)
 if [[ -z "$err" ]]; then ok "fish -l 无输出"; else bad "fish 启动有输出：$err"; fi
 
-echo "== 4. 持久化：已生效的挂载/链接 vs /persistent 内容"
+echo "== 4. 持久化：已生效的挂载/链接 vs 持久化根内容"
 # 不重新求值配置（完整求值要几分钟，且可能卡住）：已激活系统的 mount 表和
-# 指向 /persistent 的符号链接，就是"当前登记并生效"的集合。
-python3 - "$USER" <<'PYEOF' || fail=$((fail+1))
+# 指向持久化根的符号链接，就是"当前登记并生效"的集合。
+# home 的持久化根因机而异：Mech 是 btrfs 子卷 /persist-home，Legion 是 /persistent。
+PERSIST_HOME_ROOT="${PERSIST_HOME_ROOT:-$([[ "$HOST" == "Mech" ]] && echo /persist-home || echo /persistent)}"
+python3 - "$USER" "$PERSIST_HOME_ROOT" <<'PYEOF' || fail=$((fail+1))
 import subprocess, sys, pathlib
-user = sys.argv[1]
-base = pathlib.Path(f"/persistent/home/{user}")
+user, root = sys.argv[1], sys.argv[2]
+base = pathlib.Path(f"{root}/home/{user}")
 if not base.exists():
-    print("  warn /persistent 不存在，跳过"); sys.exit(0)
+    print(f"  warn {root} 不存在，跳过"); sys.exit(0)
 home = pathlib.Path(f"/home/{user}")
 regd = set()
-# bind mount 的 SOURCE 形如 /dev/...[<fsroot>]；用 FSROOT 判断它属于持久化 home。
+# bind mount 的 FSROOT 是持久化根内的路径；Mech 的 btrfs 子卷名
+# （home-persist）会出现在前缀里，Legion 则直接以 /home/<user> 开头，
+# 所以只要求 FSROOT 含有 /home/<user> 这一段。
 out = subprocess.run(["findmnt","-rn","-o","TARGET,FSROOT"], capture_output=True, text=True).stdout
 for line in out.splitlines():
     parts = line.split()
     if len(parts) < 2: continue
     target, fsroot = parts[0], parts[-1]
-    if target.startswith(str(home)) and fsroot.startswith(f"/home/{user}"):
+    if target.startswith(str(home)) and f"/home/{user}" in fsroot:
         regd.add(str(pathlib.Path(target).relative_to(home)))
 for l in home.rglob("*"):
     if l.is_symlink():
@@ -91,10 +95,10 @@ orphans = sorted(p for p in paths if not covered(p) and not container(p) and p n
 for k in sorted(p for p in paths if p in ALLOW):
     print("  note  历史残留（未登记，保留）：", k)
 if orphans:
-    print("  FAIL 未登记却存在于 /persistent：")
+    print(f"  FAIL 未登记却存在于 {root}：")
     for o in orphans: print("      ", o)
     sys.exit(1)
-print("  ok    /persistent 内容全部有登记")
+print(f"  ok    {root} 内容全部有登记")
 PYEOF
 
 echo "== 5. 家目录断链（排除 Steam 占位链接和浏览器 lock）"
