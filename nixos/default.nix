@@ -25,7 +25,6 @@
     # system/services
     ./system/services/appimage.nix
     ./system/services/dsh.nix
-    ./system/services/flatpak.nix
     ./system/services/hardware-tuning.nix
 
     # system/storage
