@@ -46,6 +46,11 @@ let
   );
 in
 {
+  # nrs update 依赖 tack；装在系统里也方便直接跑 tack 命令和它的补全。
+  # 用仓库钉住的 nixpkgs 里的版本，而不是 `nix run nixpkgs#tack`：flake registry
+  # 的 nixpkgs 更新滞后，那里可能是读不了当前 .tack 格式的旧版本。
+  programs.tack.enable = true;
+
   environment.systemPackages = [
     pkgs.nix-output-monitor
 
@@ -55,7 +60,10 @@ in
     # nrs [操作] [额外参数...]：把 nixos-rebuild 的日志交给 nom 渲染
     (pkgs.writeShellApplication {
       name = "nrs";
-      runtimeInputs = [ pkgs.nix-output-monitor ];
+      runtimeInputs = [
+        pkgs.nix-output-monitor
+        pkgs.tack
+      ];
       text = ''
         dir="''${NRS_DIR:-''$HOME/.config/aohg-nixos}"
         host="''${NRS_HOST:-$(hostname)}"
