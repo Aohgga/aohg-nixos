@@ -4,7 +4,7 @@
   fetchurl,
 }:
 
-stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation {
   pname = "unifontexmono";
   version = "unstable-c926e9a";
 
@@ -28,4 +28,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     license = lib.licenses.gpl2Plus;
     platforms = lib.platforms.linux;
   };
-})
+}

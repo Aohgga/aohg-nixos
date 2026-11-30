@@ -5,14 +5,14 @@
   python3,
 }:
 
-stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation {
   pname = "mpv-bilibiliAssert";
   version = "1";
 
   src = fetchFromGitHub {
     owner = "itKelis";
     repo  = "MPV-Play-BiliBili-Comments";
-    rev   = "main";
+    rev   = "77291aad6d882491d9773f201052b1ef9bae69d4";
     hash  = "sha256-gUHjQU7fZYih5wkRFeTToJQ3yJo43eEe0RxsI76VMm8=";
   };
 
@@ -43,4 +43,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     license = lib.licenses.gpl3Plus;
     platforms = lib.platforms.linux;
   };
-})
+}
