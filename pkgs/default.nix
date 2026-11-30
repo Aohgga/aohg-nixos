@@ -8,5 +8,5 @@ final: prev: {
   miku-cursors = final.callPackage ./miku-cursors { };
   unifontexmono = final.callPackage ./unifontexmono { };
   wqy-bitmap-song = final.callPackage ./wqy-bitmap-song { };
-  zen-browser = (import ./zen { pkgs = final; }).default;
+  zen-browser = final.callPackage ./zen/package.nix { };
 }
