@@ -4,6 +4,7 @@ final: prev: {
   glide-browser = final.wrapFirefox (final.callPackage ./glide { }) {
     pname = "glide-browser";
   };
+  go-musicfox = final.callPackage ./musicfox { };
   helium = final.callPackage ./helium { };
   miku-cursors = final.callPackage ./miku-cursors { };
   unifontexmono = final.callPackage ./unifontexmono { };
