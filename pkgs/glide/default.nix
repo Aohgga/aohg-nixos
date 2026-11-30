@@ -1,3 +1,4 @@
+# Glide 的 Linux x86_64 二进制包。
 {
   lib,
   stdenv,
@@ -16,17 +17,13 @@
   pipewire,
   adwaita-icon-theme,
   writeText,
-  patchelfUnstable, # have to use patchelfUnstable to support --no-clobber-old-sections
-  undmg,
-  nix-update-script,
-  applicationName ? "Glide",
-  policies ? { },
+  patchelfUnstable,
 }:
 
 let
   binaryName = "glide";
 
-  glidePolicies = (config.glide-browser.policies or { }) // policies;
+  glidePolicies = config.glide-browser.policies or { };
 
   policiesJson = writeText "glide-browser-policies.json" (
     builtins.toJSON { policies = glidePolicies; }
@@ -40,107 +37,59 @@ in
 stdenv.mkDerivation {
   inherit pname version;
 
-  src =
-    let
-      sources = {
-        "x86_64-linux" = fetchurl {
-          url = "https://github.com/glide-browser/glide/releases/download/${version}/glide.linux-x86_64.tar.xz";
-          sha256 = "sha256-hUtwR5VXqFoyki9mze7t4cWhunryr52BfKdUqq/fMPE=";
-        };
-        "aarch64-linux" = fetchurl {
-          url = "https://github.com/glide-browser/glide/releases/download/${version}/glide.linux-aarch64.tar.xz";
-          sha256 = "sha256-IBdN7nl9NMphUN2SIx9xUtwSJIDZDpNo4aVvaPsEHjU=";
-        };
-        "x86_64-darwin" = fetchurl {
-          url = "https://github.com/glide-browser/glide/releases/download/${version}/glide.macos-x86_64.dmg";
-          sha256 = "sha256-0i08XlCX/Ug2/oqJELA120GZsc/66SmXki29ZTZIOD8=";
-        };
-        "aarch64-darwin" = fetchurl {
-          url = "https://github.com/glide-browser/glide/releases/download/${version}/glide.macos-aarch64.dmg";
-          sha256 = "sha256-+K7T4gc37QjdCeYfKQQ924pvZn7CjI71RLXrqBNLQXE=";
-        };
-      };
-    in
-    sources.${stdenv.hostPlatform.system};
-
-  sourceRoot = lib.optional stdenv.hostPlatform.isDarwin ".";
+  src = fetchurl {
+    url = "https://github.com/glide-browser/glide/releases/download/${version}/glide.linux-x86_64.tar.xz";
+    sha256 = "sha256-hUtwR5VXqFoyki9mze7t4cWhunryr52BfKdUqq/fMPE=";
+  };
 
   nativeBuildInputs = [
-    wrapGAppsHook3
-  ]
-  ++ lib.optionals (!stdenv.hostPlatform.isDarwin) [
     autoPatchelfHook
     patchelfUnstable
-  ]
-  ++ lib.optionals stdenv.hostPlatform.isDarwin [
-    undmg
+    wrapGAppsHook3
   ];
 
-  buildInputs = lib.optionals (!stdenv.hostPlatform.isDarwin) [
-    gtk3
+  buildInputs = [
     adwaita-icon-theme
     alsa-lib
     dbus-glib
+    gtk3
     libxtst
   ];
 
   runtimeDependencies = [
     curl
-    pciutils
-  ]
-  ++ lib.optionals (!stdenv.hostPlatform.isDarwin) [
     libva.out
+    pciutils
   ];
 
-  appendRunpaths = lib.optionals (!stdenv.hostPlatform.isDarwin) [
-    "${pipewire}/lib"
-  ];
+  appendRunpaths = [ "${pipewire}/lib" ];
 
   # Firefox uses "relrhack" to manually process relocations from a fixed offset
   patchelfFlags = [ "--no-clobber-old-sections" ];
 
-  # don't break code signing
-  dontFixup = stdenv.hostPlatform.isDarwin;
-
   installPhase = ''
     runHook preInstall
-  ''
-  + (
-    if stdenv.hostPlatform.isDarwin then
-      ''
-        mkdir -p $out/Applications
-        mv Glide*.app "$out/Applications/${applicationName}.app"
-      ''
-    else
-      ''
-        mkdir -p $prefix/lib $out/bin
-        cp -r . $prefix/lib/glide-browser-bin-${version}
 
-        ln -s $prefix/lib/glide-browser-bin-${version}/glide $out/bin/${binaryName}
+    mkdir -p $prefix/lib $out/bin
+    cp -r . $prefix/lib/glide-browser-bin-${version}
 
-        # See: https://github.com/mozilla/policy-templates/blob/master/README.md
-        mkdir -p $out/lib/glide-browser-bin-${version}/distribution/
-        ln -s ${policiesJson} $out/lib/glide-browser-bin-${version}/distribution/policies.json
-      ''
-  )
-  + ''
+    ln -s $prefix/lib/glide-browser-bin-${version}/glide $out/bin/${binaryName}
+
+    # See: https://github.com/mozilla/policy-templates/blob/master/README.md
+    mkdir -p $out/lib/glide-browser-bin-${version}/distribution/
+    ln -s ${policiesJson} $out/lib/glide-browser-bin-${version}/distribution/policies.json
+
     runHook postInstall
   '';
 
   passthru = {
+    applicationName = "Glide";
     inherit binaryName;
-    inherit applicationName;
     libName = "glide-browser-bin-${version}";
     ffmpegPackage = ffmpeg_9;
     withFFmpeg = true;
     withGSSAPI = true;
     inherit gtk3;
-    updateScript = nix-update-script {
-      extraArgs = [
-        "--url"
-        "https://github.com/glide-browser/glide"
-      ];
-    };
   };
 
   meta = {
@@ -149,13 +98,7 @@ stdenv.mkDerivation {
     homepage = "https://glide-browser.app/";
     license = lib.licenses.mpl20;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-      "x86_64-darwin"
-      "aarch64-darwin"
-    ];
-    maintainers = with lib.maintainers; [ pyrox0 ];
-    mainProgram = "glide";
+    platforms = [ "x86_64-linux" ];
+    mainProgram = binaryName;
   };
 }
