@@ -77,14 +77,27 @@ in
         # 只有这四个包跟上游版本走，其余本地包按需手动改。
         local_pkgs=(glide go-musicfox helium zen-browser)
 
-        # nix-update 先查上游版本，没有新版本就直接退出，不下载源码、不动文件。
         bump_pkgs() {
-          local fail=0 p
+          local fail=0 changed=0 p out ver
+          echo "── 本地包 ──"
           for p in "$@"; do
-            (cd "$dir" && nix-update --quiet -f scripts/update-pkgs.nix "$p") ||
-              { echo "nrs: $p 更新失败" >&2; fail=1; }
+            if ! out=$(cd "$dir" && nix-update --quiet -f scripts/update-pkgs.nix "$p" 2>&1); then
+              echo "[✗] $p 更新失败" >&2
+              printf '%s\n' "$out" | sed 's/^/    /' >&2
+              fail=1
+            elif ver=$(printf '%s\n' "$out" | sed -n 's/^Not updating version, already //p') && [ -n "$ver" ]; then
+              echo "[✓] $p $ver（最新）"
+            elif ver=$(printf '%s\n' "$out" | sed -n 's/^Update \(.*\) in .*/\1/p') && [ -n "$ver" ]; then
+              echo "[↑] $p ''${ver/ -> / → }"
+              changed=1
+            else
+              echo "[?] $p 结果无法识别" >&2
+              printf '%s\n' "$out" | sed 's/^/    /' >&2
+            fi
           done
-          (cd "$dir" && git --no-pager diff --stat)
+          if [ "$changed" = 1 ]; then
+            (cd "$dir" && git --no-pager diff --stat)
+          fi
           return "$fail"
         }
 

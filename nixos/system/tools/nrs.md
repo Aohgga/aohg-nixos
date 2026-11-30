@@ -45,6 +45,18 @@ nrs bump                # 四个都检查
 nrs bump helium         # 只检查一个
 ```
 
+tack 的列表用一条 `── 本地包 ──` 横线隔开，然后一行一个包；没有新版本时只有 `[✓]`
+行，有新版本才打印 `[↑]` 和最终的 `git diff --stat`：
+
+```
+── 本地包 ──
+[✓] glide 0.1.66a（最新）
+[✓] go-musicfox 5.2.1（最新）
+[✓] helium 0.22.5.1（最新）
+[↑] zen-browser 1.25b → 1.26b
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
 `nix-update` 用 `-f scripts/update-pkgs.nix`：它会把 `-f` 指向的文件当函数调用，根目录
 的 `default.nix` 返回的是 attrset，不能直接用；入口里只放这四个包，`glide` 和
 `zen-browser` 取 unwrapped 的版本，否则 `meta.position` 落在 `wrapFirefox` 里，改不到
