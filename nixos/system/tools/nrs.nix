@@ -46,9 +46,8 @@ let
   );
 in
 {
-  # nrs update 依赖 tack；装在系统里也方便直接跑 tack 命令和它的补全。
-  # 用仓库钉住的 nixpkgs 里的版本，而不是 `nix run nixpkgs#tack`：flake registry
-  # 的 nixpkgs 更新滞后，那里可能是读不了当前 .tack 格式的旧版本。
+  # nrs update 直接用这里装的 tack（版本随钉住的 nixpkgs 走，可复现），
+  # 装在系统里也方便在命令行跑 tack 和它的补全。
   programs.tack.enable = true;
 
   environment.systemPackages = [
@@ -108,10 +107,10 @@ in
             fi
             ;;
           update)
-            # tack 是维护工具，用 registry 里最新的（仓库钉的 nixpkgs 里只有 0.1.1，
-            # 读不了现在的 .tack 格式）。TACK_NIX_CONF_TOKENS 让它复用 nix.conf 里的
-            # GitHub token（agenix 解出来的 /run/agenix/github-token）。
-            (cd "$dir" && TACK_NIX_CONF_TOKENS=1 nix run nixpkgs#tack -- update)
+            # 用 runtimeInputs 里的 tack（钉住的 nixpkgs 已带 2.0.0），不再走
+            # nix run nixpkgs#tack 的 registry 版本。TACK_NIX_CONF_TOKENS 复用
+            # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
+            (cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update)
             ;;
           check)
             (cd "$dir" && nix-instantiate default.nix \
