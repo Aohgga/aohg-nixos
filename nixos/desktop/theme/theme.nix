@@ -1,0 +1,63 @@
+{ inputs, config, pkgs, ... }:
+{
+  imports = [ inputs.qtengine.nixosModules.default ];
+  environment.pathsToLink = [ "/share" ];
+
+  # GTK 的窗口按钮布局原本由 home-manager 的 dconf.settings 写入用户库；
+  # 现在用 NixOS 的 dconf profile，登录后由 dconf 服务提供。
+  programs.dconf.profiles.user.databases = [
+    {
+      settings = {
+        "org/gnome/desktop/wm/preferences" = {
+          button-layout = "close,maximize,minimize,appmenu:";
+        };
+      };
+    }
+  ];
+
+  # Qt 的样式选择：home-manager 的 qt.enable 只设了 QT_STYLE_OVERRIDE 和插件路径，
+  # 这里用 NixOS 的 qt.enable 拿到插件路径，样式名单独写。
+  qt.enable = true;
+  environment.sessionVariables.QT_STYLE_OVERRIDE = "darkly";
+  environment.systemPackages = with pkgs; [
+    bibata-cursors
+    kdePackages.kde-gtk-config
+  ];
+
+  environment.sessionVariables.GTK3_MODULES = "${pkgs.kdePackages.kde-gtk-config}/lib/gtk-3.0/modules/libcolorreload-gtk-module.so";
+
+  programs.qtengine = {
+    enable = true;
+    config = {
+      theme = {
+        colorScheme = "${
+          config.users.users.${config.local.primaryUser.name}.home
+        }/.local/share/color-schemes/noctalia.colors";
+        iconTheme = "breeze-dark";
+        style = "darkly";
+        quickStyle = "org.kde.desktop";
+        font = {
+          family = "苹方-简";
+          size = 10;
+          weight = -1;
+        };
+        fontFixed = {
+          family = "Maple Mono NL NF CN";
+          size = 10;
+          weight = -1;
+        };
+      };
+      misc = {
+        singleClickActivate = false;
+        menusHaveIcons = true;
+        shortcutsForContextMenus = true;
+        # 文件对话框交给系统的 xdg-desktop-portal 实现。
+        dialogTheme = "xdgdesktopportal";
+        dialogButtonBoxLayout = 2;
+        keyboardScheme = 3;
+        uiEffects = 1;
+        toolButtonStyle = 3;
+      };
+    };
+  };
+}

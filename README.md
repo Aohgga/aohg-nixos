@@ -1,107 +1,123 @@
 # aohg-nixos
 
-我的 NixOS 配置，使用 [Den](https://den.denful.dev)（aspect 组织）+ flake-parts +
-flake-file。两台机器都用 impermanence 管理系统状态：系统盘上的改动在重启后不会保留，
-需要保留的文件或文件夹放在单独的分区里。
+我的 NixOS 配置。不是 flake：依赖用 tack 钉在 `.tack/`，入口是根目录的 `default.nix`；
+没有 flake-parts、import-tree 或 Den；home 侧用 hjem 取代了 home-manager。所有模块都是
+NixOS 模块，用 `imports` 列表组装。两台机器都用 impermanence 管理系统
+状态：系统盘上的改动在重启后不会保留，需要保留的文件或文件夹放在单独的分区里。
 
 - **Mech**：根目录和 home 是 btrfs 子卷，每次开机把旧子卷改名归档，再新建一份空的；
   需要保留的内容放在 `/persistent` 和 `/persist-home`。
 - **Legion**：根目录和 home 直接挂在内存里（tmpfs），重启后清空；
   需要保留的内容放在 XFS 分区的 `/persistent`。
 
-`modules/` 下每个 `.nix` 都是 flake-parts 模块，`import-tree` 会自动收集。功能用 Den 的
-**aspect** 定义：一个 aspect 可以同时携带 nixos 和 homeManager 两份配置，所以一个功能
-只写一个文件。
+NixOS 侧和 home 侧物理分开：`nixos/` 放系统配置，`home/` 放用户配置
+（hjem 用户模块）。一个功能如果两边都要配置，就写两个文件，文件名相同、分别放在
+两棵树下。用户模块在 `home/default.nix` 里通过 `hjem.users.<user>.imports`
+挂载，所以文件里直接写 `packages` / `xdg.config.files`，不写路径前缀。`nixos/default.nix`、`home/default.nix` 是通用组合根，`hosts/<Host>/default.nix` 是
+各机的入口。
 
-主机与用户由 `den.hosts` 声明；`features/profiles.nix` 把全部功能聚合成一个 `common`，
-由用户 aspect include。用户侧 include 让双 class aspect 两边同时生效：homeManager 进
-home-manager，nixos 内容经 user→host transition 进 host。host 只 include 单机硬件与
-专属功能；主机专属的用户配置用 qualified aspect（`den.aspects."aohg@Mech"` 这种名字）。
-
-`flake.nix` 由 flake-file 从各模块的 `flake-file.inputs` 收集生成，不要手改。
+依赖清单是 `.tack/pins.toml`，锁定结果是 `.tack/pins.lock.json`（`tack update` 维护）。
+`import ./.tack` 解出各依赖的 flake outputs，`default.nix` 把它交给 `outputs.nix`，
+后者只给出各机的 `nixosConfigurations`。
 
 修改之前请先读 [AGENTS.md](./AGENTS.md)：目录职责、命名、排序、密文、验证和提交的
 规则都在那里。
 
 ```
-modules/
-├── flake-file.nix       引入 flake-file 并声明基础 inputs
-├── dendritic.nix        接入 Den 的 dendritic flake 模块，声明 den input
-├── defaults.nix         stateVersion、schema、host includes 默认值
-├── hosts.nix            host/user 实体和全局 user aspect
-├── features/            多台机器通用的功能
-│   ├── profiles.nix     common 聚合（组合根）
-│   ├── apps/            应用，按领域细分
-│   │   ├── browser/     浏览器
-│   │   ├── cli/         命令行工具
-│   │   ├── editor/      编辑器
-│   │   ├── file/        文件管理器
-│   │   ├── game/        游戏平台
-│   │   ├── media/       播放器、音乐、看图
-│   │   ├── net/         下载与局域网传输
-│   │   ├── office/      办公
-│   │   └── term/        终端与终端工具
-│   ├── desktop/         桌面层
-│   │   ├── display/     登录管理器、合成器
-│   │   ├── input/       输入法、指针
-│   │   └── theme/       主题、字体
-│   └── system/          系统层
-│       ├── boot/        启动
-│       ├── core/        nix、环境、用户、home-manager 接入
-│       ├── locale/      本地化
-│       ├── network/     网络与代理
-│       ├── security/    agenix、加固
-│       ├── services/    常驻服务（flatpak、虚拟化、dsh、调优）
-│       ├── storage/     持久化、日志、fstrim
-│       └── tools/       维护命令（nrs）
-└── hosts/               只属于某台机器的配置
-    ├── Mech/            default.nix（host aspect）、home.nix（"aohg@Mech"）、apps/、desktop/、hardware/、system/
-    └── Legion/          同上
+default.nix             入口：import ./.tack，再交给 outputs.nix
+outputs.nix             nixosConfigurations
+.tack/                  pins.toml（依赖清单）、pins.lock.json（锁定）、生成的解析器
+nixos/                  与机器无关的系统配置
+├── default.nix         通用组合根（imports 列表）
+├── system/
+│   ├── boot/boot.nix
+│   ├── core/           environment hjem nix overlays user
+│   ├── locale/         i18n
+│   ├── network/        networking proxy
+│   ├── security/       agenix security
+│   ├── services/       appimage dsh flatpak hardware-tuning（virtualisation 暂未启用）
+│   ├── storage/        fstrim journald persistence
+│   └── tools/          nrs
+├── desktop/
+│   ├── display/        display-manager umbriel
+│   ├── input/          input-method wl-kbptr ydotool
+│   └── theme/          fonts theme
+└── apps/
+    ├── cli/            vm-curator
+    ├── file/           luciole
+    ├── game/           steam
+    ├── media/          gpu-screen-recorder mpv swayimg
+    └── net/            localsend
 
-config/umbriel/          umbriel 的纯数据配置（不是模块，不会被 import-tree 收集）
-secrets/*.age            agenix 密文，接收者写在 agenix-rules.nix
+home/                   与机器无关的用户配置（hjem 用户模块）
+├── default.nix         挂载点：hjem.users.<user>.imports + local.fonts.*
+├── core/user.nix       XDG 用户目录映射
+├── desktop/
+│   ├── display/        umbriel
+│   ├── input/          input-method wl-kbptr
+│   └── theme/          theme
+└── apps/
+    ├── browser/        glide helium zen-browser
+    ├── cli/            cli
+    ├── editor/         editor
+    ├── game/           prismlauncher
+    ├── media/          bilibili-tui mpv musicfox splayer-next swayimg
+    ├── net/            qbittorrent
+    ├── office/         bookokrat
+    └── term/           fish kitty ttyper yazi
+
+hosts/                  每台机器的入口与专属配置
+├── Mech/
+│   ├── default.nix     NixOS 入口：通用 + ./nixos/ + 挂载 ./home/ 入口
+│   ├── nixos/{system,desktop,apps,hardware}/
+│   └── home/{desktop,apps}/
+└── Legion/             同上
+
+config/umbriel/         umbriel 的纯数据配置（不是模块，不会被任何 imports 收集）
+secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 ```
 
 ## 组织方式
 
-功能按**领域**组织，不按 NixOS / Home Manager 分层切分——一个功能需要的 nixos 配置、
-homeManager 配置、包、持久化条目都写在同一个 aspect 里：
+功能按**领域**组织，不按系统 / 用户分层切分——一个功能需要的 NixOS 配置写在
+`nixos/<名字>.nix`，用户配置（hjem）写在 `home/<名字>.nix`：
 
 ```nix
-{ den, ... }:
+# home/kitty.nix
+{ pkgs, ... }:
 {
-  den.aspects.kitty = {
-    homeManager = { pkgs, ... }: {
-      programs.kitty.enable = true;
-    };
-  };
+  programs.kitty.enable = true;
 }
 ```
 
-组合分两处：
+组合只靠 imports 列表：
 
 | 位置 | 角色 |
 | --- | --- |
-| `features/<层>/<类>/` | 功能 aspect 定义（`den.aspects.<name>`），三层从底到顶 `system` → `desktop` → `apps` |
-| `features/profiles.nix` | 组合根：把全部功能聚合成 `common`，由用户 aspect include |
-| `hosts/<Host>/` | 部署目标：host aspect（`den.aspects.<Host>`）只 include 单机硬件与专属功能；`home.nix` 放 qualified 用户 aspect |
+| `nixos/default.nix` | 两台机器都引入的 NixOS 模块 |
+| `home/default.nix` | 用户模块的挂载点 + `local.fonts.*` 选项 |
+| `hosts/<Host>/default.nix` | 本机入口：通用模块 + 本机 system/ 模块 + 挂载本机 home 入口 |
+| `hosts/<Host>/home/default.nix` | 本机 home 入口（用户模块，由主机入口挂载） |
 
-依赖方向是单向的：右边的层可以读左边层定义的选项，反过来不行。唯一例外是
-`local.persistence`——它是所有层都能登记的注册表。`hosts/<Host>/hardware/` 位于最底层，
-只描述这台机器是什么（硬件扫描结果、GPU、声卡、蓝牙），不承载通用策略。
+只在某台机器上启用的通用功能（flatpak、steam、浏览器等）留在领域目录里，由该机的入口
+直接 import（`../../flatpak.nix`），不要复制一份进 host 目录。
 
-文件放在哪个目录**不影响 aspect 名**：aspect 名来自文件内容里的 `den.aspects.<name>`，
-移动文件不需要改任何 `includes`。
+依赖方向是单向的：home 模块（`hjem.users.<user>` 的读写）不参与系统选项；反过来
+NixOS 模块可以读 `config.hjem.users.<user>` 的值（比如 darklyrc 读 umbriel 的圆角）。
+
+持久化不跟应用走：需要保留的路径统一登记在 `nixos/system/storage/persistence.nix`，应用模块
+只负责装程序和写配置。
 
 常用命令：
 
 ```sh
-nix flake check --no-write-lock-file   # 只检查配置能否求值，不构建
-nix run .#write-flake                   # 改了 flake-file.inputs 后重新生成 flake.nix
-nix build .#nixosConfigurations.Mech.config.system.build.toplevel
-nix build .#nixosConfigurations.Legion.config.system.build.toplevel
+nix-instantiate default.nix -A nixosConfigurations.Mech.config.system.build.toplevel   # 只求值
+nix build -f default.nix nixosConfigurations.Mech.config.system.build.toplevel
+nix build -f default.nix nixosConfigurations.Legion.config.system.build.toplevel
 nrs                          # 切换本机配置；也可以接 boot / test / build / dry-activate
-nix fmt                      # 用 nixfmt 格式化；会重排整个仓库，按 AGENTS 的规则慎用
+nrs update                   # tack update，更新钉住的依赖
+bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化覆盖、断链、单元）
+nixfmt nixos/*.nix   # 格式化；会重排文件，按 AGENTS 的规则慎用
 ```
 
 ## 运维
@@ -112,36 +128,35 @@ nix fmt                      # 用 nixfmt 格式化；会重排整个仓库，�
 
 ```sh
 nixos-generate-config --root /mnt
-mkdir -p modules/hosts/<Name>/hardware modules/hosts/<Name>/system
+mkdir -p hosts/<Name>/system hosts/<Name>/home
 ```
 
-把生成文件的内容粘进 `modules/hosts/<Name>/hardware/hardware-configuration.nix`，外面包一层
-`den.aspects.<Name>Hardware` 的 nixos class——`modules/` 下的文件都会被 `import-tree` 当
-flake-parts 模块收集：
+把生成文件的内容粘进 `hosts/<Name>/system/hardware-configuration.nix`。它是普通的
+NixOS 模块，不需要额外包装：
 
 ```nix
-{ ... }:
+{ config, lib, modulesPath, ... }:
 {
-  den.aspects.<Name>Hardware = {
-    nixos = { config, lib, modulesPath, ... }: {
-      # /mnt/etc/nixos/hardware-configuration.nix 的内容
-    };
-  };
+  imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
+  # /mnt/etc/nixos/hardware-configuration.nix 的内容
 }
 ```
 
-然后在三处登记这台机器：
+然后登记这台机器：
 
-1. `modules/hosts.nix`：加 `den.hosts.x86_64-linux.<Name>.users.aohg = { };`
-2. `modules/hosts/<Name>/default.nix`：写 host aspect，`includes` 只列本机硬件 aspect 和
-   单机专属功能（照抄 `hosts/Legion/default.nix` 的结构）
-3. `modules/hosts/<Name>/home.nix`：写 `den.aspects."aohg@<Name>"`，放本机专属的用户包
+1. `outputs.nix`：在 `nixosConfigurations` 里加一行
+   `Name = mkHost ./hosts/Name/default.nix;`
+2. `hosts/<Name>/default.nix`：写 NixOS 入口，`imports` 里放
+   `../../nixos/default.nix`、`./system/*`、单机专属的通用模块和 `../../home/default.nix`，
+   用一行 `hjem.users.<user>.imports = [ ./home/default.nix ]` 挂本机 home 入口，并声明
+   `networking.hostName`、`system.stateVersion`（照抄 `hosts/Legion/default.nix`）
+3. `hosts/<Name>/home/default.nix`：写 home 入口（用户模块），`imports` 里放
+   本机 home 模块和需要在本机启用的 `../../home/apps/*.nix`
 
 首次安装：
 
 ```sh
-git add -A
-nixos-install --flake .#<Name>
+nixos-install --file default.nix --attr nixosConfigurations.<Name>
 ```
 
 ### 回滚
@@ -155,9 +170,9 @@ sudo nixos-rebuild list-generations     # 查看所有代际
 
 ### 改用户名
 
-用户名只在 `modules/features/system/core/user.nix` 的默认值里写一次，主机覆盖它。例如把
-`aohg` 改成 `alice`：先改 `den.hosts` 与 qualified aspect 的名字，再改
-`local.primaryUser.name` 的覆盖值，然后把持久化目录从旧名迁到新名，`uid` 保持不变：
+用户名只在 `nixos/system/core/user.nix` 的默认值里写一次，主机入口可以覆盖它。例如把
+`aohg` 改成 `alice`：先改 `local.primaryUser.name` 的默认值（或主机里的覆盖值），再把
+持久化目录从旧名迁到新名，`uid` 保持不变：
 
 ```sh
 sudo mv /persist-home/home/aohg /persist-home/home/alice   # Mech：旧 → 新
