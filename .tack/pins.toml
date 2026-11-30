@@ -79,6 +79,9 @@ url = "github:kem-a/AppManager"
 [inputs.deepseek-harness]
 url = "github:moraxyc/deepseek-harness.nix?rev=6a1f44ff33f6299614279332eaa3ded8b4cbe05c"
 
+[inputs.deepseek-harness.follows]
+nixpkgs = "nixpkgs"
+
 [inputs.glide]
 url = "github:glide-browser/glide.nix"
 
