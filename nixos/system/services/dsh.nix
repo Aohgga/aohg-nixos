@@ -35,17 +35,22 @@ in
     profile = config.programs.dsh.profiles.web.materializedName;
   };
 
-  # DSH_HOME 在 /home 下，服务还要调用用户的 nix、git 等工具，
-  # 所以放宽 ProtectHome、ProtectSystem、NoNewPrivileges。
+  # DSH_HOME/workspace 在 /home 下，ProtectHome 必须放开；其余隔离保留：
+  # ProtectSystem 收到 full，NoNewPrivileges 不放开，组只给设备/网络访问。
   systemd.services.dsh-web.serviceConfig = {
     ProtectHome = lib.mkForce false;
-    ProtectSystem = lib.mkForce false;
-    NoNewPrivileges = lib.mkForce false;
-    SupplementaryGroups = config.users.users.${userName}.extraGroups;
+    ProtectSystem = lib.mkForce "full";
+    NoNewPrivileges = lib.mkForce true;
+    SupplementaryGroups = [
+      "input"
+      "networkmanager"
+      "video"
+    ];
   };
   systemd.services.dsh-web.environment.PATH = lib.mkForce (
     lib.concatStringsSep ":" [
       "/run/wrappers/bin"
+      "${home}/.local/bin"
       "${home}/.nix-profile/bin"
       "${home}/.local/state/nix/profile/bin"
       "/etc/profiles/per-user/${userName}/bin"
