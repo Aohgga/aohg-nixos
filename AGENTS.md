@@ -65,6 +65,7 @@
 | 显示、输入法、主题 | `nixos/desktop/{display,input,theme}/` |
 | 具体应用 | `nixos/apps/<类目>/`、`home/apps/<类目>/` |
 | 本地维护的包 | `pkgs/`（overlay 在 `nixos/system/core/overlays.nix` 注入） |
+| 本地包的版本更新入口 | `scripts/update-pkgs.nix`（`nrs bump` 用它调 nix-update） |
 | 只对某台机器成立（硬件、GPU、分区、持久化、专属包/服务） | `hosts/<Host>/nixos/`、`hosts/<Host>/home/` |
 | 持久化路径（唯一来源） | `nixos/system/storage/persistence.nix` |
 | 通用 NixOS / home 组合根 | `nixos/default.nix`、`home/default.nix` |

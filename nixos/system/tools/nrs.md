@@ -28,9 +28,27 @@ nrs switch --show-trace
 
 | 命令 | 作用 |
 |---|---|
-| `nrs update` | 更新 `.tack` 里钉住的依赖（`nix run nixpkgs#tack -- update`） |
+| `nrs update` | 更新 `.tack` 里钉住的依赖，然后跑一次 `nrs bump` |
+| `nrs bump` | 检查本地包的上游版本，有新版本才更新版本号和哈希 |
 | `nrs check` | 只求值不构建（`nix-instantiate default.nix -A …toplevel`） |
 | `nrs help` | 显示用法 |
+
+### 本地包的版本
+
+只有 `glide`、`go-musicfox`、`helium`、`zen-browser` 跟着上游版本走，其余 `pkgs/`
+里的包按需手动改。`nrs bump` 对这四个依次跑 `nix-update`，它先查上游 releases，
+**没有新版本就直接退出，不下载源码、不碰文件**；有新版本才更新 `version`、`src` 的
+hash 和 `vendorHash`，改完打印 `git diff --stat`，不自动提交。
+
+```sh
+nrs bump                # 四个都检查
+nrs bump helium         # 只检查一个
+```
+
+`nix-update` 用 `-f scripts/update-pkgs.nix`：它会把 `-f` 指向的文件当函数调用，根目录
+的 `default.nix` 返回的是 attrset，不能直接用；入口里只放这四个包，`glide` 和
+`zen-browser` 取 unwrapped 的版本，否则 `meta.position` 落在 `wrapFirefox` 里，改不到
+本仓库的文件。
 
 ## 环境变量
 
@@ -78,8 +96,8 @@ nrs
 `nrs update` 会带上 `TACK_NIX_CONF_TOKENS=1`，让 tack 复用 nix.conf 里的 GitHub token
 （agenix 解出来的 `/run/agenix/github-token`），避免匿名 API 配额被打满。
 
-tack 本身取自 registry 的 nixpkgs（需要版本 ≥ 2，`.tack` 的格式是 2.x 写的）；仓库钉的
-nixpkgs 里只有 0.1.1，不能用它跑 update。
+tack 取自 `nrs` 的 `runtimeInputs`（钉住的 nixpkgs 里带的版本，需要 ≥ 2，`.tack` 的格式
+是 2.x 写的）。
 
 ## 补全
 

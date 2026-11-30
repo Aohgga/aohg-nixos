@@ -73,6 +73,7 @@ hosts/                  每台机器的入口与专属配置
 └── Legion/             同上
 
 pkgs/                   本地维护的包（nixpkgs overlay）
+scripts/                维护脚本：update-pkgs.nix（nrs bump 的入口）、verify.sh（激活后自检）
 config/umbriel/         umbriel 的纯数据配置（不是模块，不会被任何 imports 收集）
 secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 ```
@@ -115,7 +116,8 @@ nix-instantiate default.nix -A nixosConfigurations.Mech.config.system.build.topl
 nix build -f default.nix nixosConfigurations.Mech.config.system.build.toplevel
 nix build -f default.nix nixosConfigurations.Legion.config.system.build.toplevel
 nrs                          # 切换本机配置；也可以接 boot / test / build / dry-activate
-nrs update                   # tack update，更新钉住的依赖
+nrs update                   # tack update，并检查本地包的上游版本
+nrs bump                     # 只检查本地包，有新版本才改版本号和哈希
 bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化根、断链、单元）
 nixfmt nixos/*.nix   # 格式化；会重排文件，按 AGENTS 的规则慎用
 ```

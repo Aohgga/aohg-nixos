@@ -24,7 +24,11 @@ let
     }
     {
       name = "update";
-      desc = "更新 .tack 里钉住的依赖";
+      desc = "更新 .tack 依赖和四个本地包";
+    }
+    {
+      name = "bump";
+      desc = "只检查并更新本地包（glide/go-musicfox/helium/zen-browser）";
     }
     {
       name = "check";
@@ -60,13 +64,29 @@ in
     (pkgs.writeShellApplication {
       name = "nrs";
       runtimeInputs = [
+        pkgs.git
         pkgs.nix-output-monitor
+        pkgs.nix-update
         pkgs.tack
       ];
       text = ''
         dir="''${NRS_DIR:-''$HOME/.config/aohg-nixos}"
         host="''${NRS_HOST:-$(hostname)}"
         nom_on="''${NRS_NOM:-1}"
+
+        # 只有这四个包跟上游版本走，其余本地包按需手动改。
+        local_pkgs=(glide go-musicfox helium zen-browser)
+
+        # nix-update 先查上游版本，没有新版本就直接退出，不下载源码、不动文件。
+        bump_pkgs() {
+          local fail=0 p
+          for p in "$@"; do
+            (cd "$dir" && nix-update --quiet -f scripts/update-pkgs.nix "$p") ||
+              { echo "nrs: $p 更新失败" >&2; fail=1; }
+          done
+          (cd "$dir" && git --no-pager diff --stat)
+          return "$fail"
+        }
 
         usage() {
           cat <<'EOF'
@@ -85,6 +105,8 @@ in
           nrs boot               # 下次启动生效
           nrs build --print-out-paths
           nrs update             # 更新依赖
+          nrs bump               # 只检查本地包
+          nrs bump helium        # 只更新一个包
         EOF
         }
 
@@ -111,6 +133,14 @@ in
             # nix run nixpkgs#tack 的 registry 版本。TACK_NIX_CONF_TOKENS 复用
             # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
             (cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update)
+            bump_pkgs "''${local_pkgs[@]}"
+            ;;
+          bump)
+            if [ "$#" -gt 0 ]; then
+              bump_pkgs "$@"
+            else
+              bump_pkgs "''${local_pkgs[@]}"
+            fi
             ;;
           check)
             (cd "$dir" && nix-instantiate default.nix \

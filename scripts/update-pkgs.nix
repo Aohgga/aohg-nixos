@@ -1,0 +1,17 @@
+# nix-update 的入口：nix-update 会把 -f 指向的文件当函数调用，根目录的 default.nix
+# 返回的是 attrset，所以单独放一个只包含需要跟上游版本的包集合。
+# 取 unwrapped 的版本：glide 和 zen 的定位都在 wrapFirefox 里，指向 store，改不了。
+{ system ? builtins.currentSystem }:
+let
+  inputs = (import ../.tack) { };
+  pkgs = import inputs.nixpkgs {
+    inherit system;
+    overlays = [ (import ../pkgs) ];
+  };
+in
+{
+  glide = pkgs.callPackage ../pkgs/glide { };
+  go-musicfox = pkgs.go-musicfox;
+  helium = pkgs.helium;
+  zen-browser = (pkgs.callPackage ../pkgs/zen/package.nix { }).unwrapped;
+}
