@@ -1,5 +1,5 @@
 # 用户模块。
-{ inputs, pkgs, ... }:
+{ pkgs, ... }:
 {
-  packages = [ inputs.helium-flake.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+  packages = [ pkgs.helium ];
 }

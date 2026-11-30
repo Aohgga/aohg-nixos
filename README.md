@@ -72,6 +72,7 @@ hosts/                  每台机器的入口与专属配置
 │   └── home/{desktop,apps}/
 └── Legion/             同上
 
+pkgs/                   本地维护的包（nixpkgs overlay）
 config/umbriel/         umbriel 的纯数据配置（不是模块，不会被任何 imports 收集）
 secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 ```

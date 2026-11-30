@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ ... }:
 {
-  nixpkgs.overlays = [ inputs.aohg-pkgs.overlays.default ];
+  nixpkgs.overlays = [ (import ../../../pkgs) ];
 }

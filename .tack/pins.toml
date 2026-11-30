@@ -3,7 +3,7 @@
 # nix reads pins.lock.json
 # this file drives tack update
 
-# 迁移说明：deepseek-harness、luciole、noctalia、umbriel、zen-browser 用 ?rev= 钉在了
+# 迁移说明：deepseek-harness、luciole、noctalia、umbriel 用 ?rev= 钉在了
 # 迁移前 flake.lock 的提交上，避免这次换 pin 工具顺带升级。要更新它们就删掉 ?rev= 再
 # tack update。
 
@@ -67,12 +67,6 @@ url = "github:ryantm/agenix"
 [inputs.agenix.follows]
 nixpkgs = "nixpkgs"
 
-[inputs.aohg-pkgs]
-url = "github:Aohgga/aohg-pkgs"
-
-[inputs.aohg-pkgs.follows]
-nixpkgs = "nixpkgs"
-
 [inputs.app-manager]
 url = "github:kem-a/AppManager"
 
@@ -80,18 +74,6 @@ url = "github:kem-a/AppManager"
 url = "github:moraxyc/deepseek-harness.nix?rev=6a1f44ff33f6299614279332eaa3ded8b4cbe05c"
 
 [inputs.deepseek-harness.follows]
-nixpkgs = "nixpkgs"
-
-[inputs.glide]
-url = "github:glide-browser/glide.nix"
-
-[inputs.glide.follows]
-nixpkgs = "nixpkgs"
-
-[inputs.helium-flake]
-url = "github:oxcl/nix-flake-helium-browser"
-
-[inputs.helium-flake.follows]
 nixpkgs = "nixpkgs"
 
 [inputs.impermanence]
@@ -136,12 +118,6 @@ nixpkgs = "nixpkgs"
 
 [inputs.umbriel]
 url = "github:noctalia-dev/umbriel/cachix?rev=d4a03a2bd685f28602760ab6cf76d3ad5d2dbd1f"
-
-[inputs.zen-browser]
-url = "github:0xc000022070/zen-browser-flake?rev=ed08e41d9a627fa6cf1152533ce68bc396a9b984"
-
-[inputs.zen-browser.follows]
-nixpkgs = "nixpkgs"
 
 [inputs.hjem]
 url = "github:feel-co/hjem"

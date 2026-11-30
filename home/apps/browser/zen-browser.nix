@@ -1,5 +1,5 @@
 # 用户模块。
-{ inputs, pkgs, ... }:
+{ pkgs, ... }:
 {
-  packages = [ inputs.zen-browser.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+  packages = [ pkgs.zen-browser ];
 }

@@ -1,0 +1,12 @@
+# 本地维护的包，由 nixos/system/core/overlays.nix 注入 nixpkgs。
+final: prev: {
+  bilibili-mpv = final.callPackage ./bilibili-mpv { };
+  glide-browser = final.wrapFirefox (final.callPackage ./glide { }) {
+    pname = "glide-browser";
+  };
+  helium = final.callPackage ./helium { };
+  miku-cursors = final.callPackage ./miku-cursors { };
+  unifontexmono = final.callPackage ./unifontexmono { };
+  wqy-bitmap-song = final.callPackage ./wqy-bitmap-song { };
+  zen-browser = (import ./zen { pkgs = final; }).default;
+}
