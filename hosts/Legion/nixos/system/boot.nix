@@ -12,9 +12,6 @@
     install ideapad_laptop ${pkgs.coreutils}/bin/true
     install kvm_amd ${pkgs.coreutils}/bin/true
   '';
-  # legacy_580 跟不上 mainline：跟 LTS 内核，减少内核与驱动一起重编的次数。
-  boot.kernelPackages = pkgs.linuxPackages;
-
   boot.kernelModules = [
     "nvidia"
     "nvidia_modeset"

@@ -8,13 +8,16 @@
           <?xml version="1.0"?>
           <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
           <fontconfig>
-            <!-- 点阵字体保持 1:1 无抗锯齿；其余字体用全局抗锯齿 -->
+            <!-- 点阵字体保持 1:1、无抗锯齿、无 subpixel；其余字体用全局抗锯齿和 subpixel -->
             <match target="font">
               <test name="family" compare="contains">
                 <string>WenQuanYi Bitmap Song</string>
               </test>
               <edit name="antialias" mode="assign">
                 <bool>false</bool>
+              </edit>
+              <edit name="rgba" mode="assign">
+                <const>none</const>
               </edit>
               <edit name="hinting" mode="assign">
                 <bool>true</bool>
@@ -30,6 +33,9 @@
               <edit name="antialias" mode="assign">
                 <bool>false</bool>
               </edit>
+              <edit name="rgba" mode="assign">
+                <const>none</const>
+              </edit>
               <edit name="hinting" mode="assign">
                 <bool>true</bool>
               </edit>
@@ -40,6 +46,9 @@
               </test>
               <edit name="antialias" mode="assign">
                 <bool>false</bool>
+              </edit>
+              <edit name="rgba" mode="assign">
+                <const>none</const>
               </edit>
               <edit name="hinting" mode="assign">
                 <bool>true</bool>
@@ -172,7 +181,6 @@
         enable = lib.mkForce true;
         style = "full";
       };
-      subpixel.rgba = lib.mkForce "none";
     };
   };
 
