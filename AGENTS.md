@@ -32,10 +32,10 @@
   - `hosts/<Host>/home/default.nix`：本机 home 入口，imports 通用 home 组合根和
     本机 home 模块。
 - `.tack/pins.toml` 是依赖清单（`tack add` / `tack update` 维护），`.tack/pins.lock.json`
-  是锁定结果；`import ./.tack` 返回各输入解出来的 flake outputs，所以
-  `inputs.umbriel.nixosModules.default` 这类用法和以前的 flake inputs 一致。
-- `default.nix` 只有三行：`import ./outputs.nix ((import ./.tack) { })`。`outputs.nix` 是
-  唯一输出入口，给出 `nixosConfigurations`。
+  是锁定结果；`import ./.tack` 返回各输入解出来的 flake outputs，模块里用
+  `inputs.umbriel.nixosModules.default` 取用。
+- `default.nix` 只做两件事：`let inputs = (import ./.tack) { }; in import ./outputs.nix inputs`。
+  `outputs.nix` 是唯一输出入口，给出 `nixosConfigurations`。
 - `outputs.nix` 是唯一的输出入口：把 `hosts/<Host>/default.nix` 交给
   `lib.nixosSystem`（新增主机在这里加一行）。
 - hjem 的 NixOS 模块在 `nixos/system/core/hjem.nix` 引入：开 `clobberByDefault`、
@@ -44,8 +44,9 @@
   脚本。
 - 模块取依赖用函数参数 `{ inputs, ... }`：`outputs.nix` 把 `inputs` 放进 `specialArgs`，
   NixOS 模块和 home 模块都能拿到同一份。
-- `local.*` 是本仓库自定义选项（`local.primaryUser`、`local.persistence`），不是
-  上游选项；`local.primaryUser` 定义在 `nixos/system/core/user.nix`。
+- `local.*` 是本仓库自定义选项（`local.primaryUser`、`local.fonts`），不是上游选项；
+  `local.primaryUser` 定义在 `nixos/system/core/user.nix`，`local.fonts` 定义在
+  `home/default.nix`。
 
 ## 目录职责
 
@@ -83,6 +84,10 @@
 的内容；手写的硬件配置放在同目录（`audio.nix`、`bluetooth.nix`、`graphics.nix`、
 `reims-vgpu.nix` 等），启动相关放在 `hosts/<Host>/nixos/system/boot.nix`。
 
+硬件配置只写主机层，即使两台机器当前内容相同也不上移到 `nixos/`：音频、蓝牙、
+显卡、内核模块、内核分支、固件这类配置与具体硬件绑定，两边迟早分叉，上移后每次
+分叉都要拆模块。通用层只放与硬件无关的部分。
+
 模块目录里的数据文件跟着模块走：模块是 `<name>.nix`，它引用的补丁、模板放在同名的
 `<name>/` 目录里（`nixos/apps/gpu-screen-recorder/cursor-bgra.patch`、
 `home/desktop/theme/umbriel-gtk/`）。这样 `ls` 一眼能看出哪个文件配哪个数据目录。
@@ -103,8 +108,8 @@ include/drop-in、或 config 与 state 分离）：
 - 只写差异：应用装好自带的默认值不要抄进 Nix，没有差异就不写。Nix 写默认值的理由
   只有两种：契约要求（跨应用一致，比如 `kdeglobals` 的字体）或上游缺失（应用没有
   可用的默认，比如 umbriel 的合成器设置）。
-- 例外：KDE 的 `kdeglobals` 由图形界面写入，但本机不使用 KDE 设置界面，只用它设置
-  主题；文件已经持久化并且可写，所以保留 `qt.kde.settings`。
+- 例外：Qt 的主题、字体和图标由 qtengine 写系统级配置（`programs.qtengine`）；配色由
+  noctalia 渲染到 `~/.local/share/color-schemes`，该目录已登记持久化。
 - 例外：nvim 的 LazyVim 在运行时还需要写锁文件，继续放在用户目录里，不搬进 Nix。
 - fcitx5 自己的设置交给 fcitx5-configtool；`fcitx5/rime/default.custom.yaml` 属于 rime
   的文件配置，写进 Nix 没有问题。
@@ -287,7 +292,7 @@ git add -A                     # 提交前把新文件加入 git
 nix-instantiate default.nix -A nixosConfigurations.Mech.config.system.build.toplevel
 nix build -f default.nix nixosConfigurations.Mech.config.system.build.toplevel
 nix build -f default.nix nixosConfigurations.Legion.config.system.build.toplevel
-bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、fish 启动、持久化覆盖、断链、单元、/etc 配置
+bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、fish 启动、持久化根、断链、单元、/etc 配置
 ```
 
 纯文档/注释改动不需要重新 build。
@@ -318,6 +323,8 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
 
 写作要求：
 
+- 只写当前版本的状态：不写“以前怎样、现在改成怎样”、迁移说明或历史对比；文档要能
+  直接描述当前仓库，而不是描述本次改动。
 - 用精确、易懂的书面表达，不要为了短而压缩；也不要用“要留的”“规矩”这类过于口语
   的说法。
 - 术语要准确：比如 `outputs.nix` 是“输出入口”，`.tack/pins.toml` 是“依赖清单”，
@@ -351,14 +358,14 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
   `../../config/umbriel` 都按目录层级写，移动后要同步加或减 `../`。
 - `nix fmt` 会把整个仓库重排，没有得到允许不要全量运行；`nix fmt` 由人决定。
 - `config/umbriel/` 是纯数据，不是模块，不会被任何 `imports` 收集。
-- `umbriel-portals.conf` 放在 `nixos/umbriel.nix`，用 `environment.etc` 手写；
+- `umbriel-portals.conf` 放在 `nixos/desktop/display/umbriel.nix`，用 `environment.etc` 手写；
   不要使用 `xdg.portal.config`，它会多装一套 portal 栈并改写环境变量，却只生成同一个
   文件。
 - `.tack/default.nix` 是 tack 生成的解析器（带 `tack-managed` 头），不要手改；依赖只改
   `.tack/pins.toml` 然后 `tack update`。删掉那一行头注释可以让 tack 不再维护它。
 - 非 flake 的构建命令带 `-f default.nix`，`nixos-rebuild` 用 `--file`/`--attr`
   （`--attr nixosConfigurations.<Host>`）；`nix flake check`、`nix fmt` 这类 flake 专属命令
-  不再可用。
+  不可用。
 - 两侧入口必须成对：主机入口里挂了 `hosts/<Host>/home/default.nix`，就必须存在
   那个文件，否则求值直接报错。
 - 用户模块里不要写 `hjem.users.<user>` 前缀：那些文件是在用户子模块里求值的，直接写
@@ -366,4 +373,4 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
   重复写 `hjem.users.aohg.packages` 和 `hjem.users.${user}.xdg…` 会撞成“dynamic
   attribute already defined”。
 - `home/*` 里的模块能用 `osConfig` 读 NixOS 侧的值（比如
-  `osConfig.local.persistence.homeRoot`），但反过来不行：NixOS 模块看不到 home 配置。
+  `osConfig.local.primaryUser.name`），但反过来不行：NixOS 模块看不到 home 配置。

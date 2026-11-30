@@ -1,9 +1,8 @@
 # aohg-nixos
 
-我的 NixOS 配置。不是 flake：依赖用 tack 钉在 `.tack/`，入口是根目录的 `default.nix`；
-没有 flake-parts、import-tree 或 Den；home 侧用 hjem 取代了 home-manager。所有模块都是
-NixOS 模块，用 `imports` 列表组装。两台机器都用 impermanence 管理系统
-状态：系统盘上的改动在重启后不会保留，需要保留的文件或文件夹放在单独的分区里。
+我的 NixOS 配置。依赖用 tack 钉在 `.tack/`，入口是根目录的 `default.nix`；所有模块
+都是 NixOS 模块，用 `imports` 列表组装；home 侧用 hjem。两台机器都用 impermanence
+管理系统状态：系统盘上的改动在重启后不会保留，需要保留的文件或文件夹放在单独的分区里。
 
 - **Mech**：根目录和 home 是 btrfs 子卷，每次开机把旧子卷改名归档，再新建一份空的；
   需要保留的内容放在 `/persistent` 和 `/persist-home`。
@@ -116,7 +115,7 @@ nix build -f default.nix nixosConfigurations.Mech.config.system.build.toplevel
 nix build -f default.nix nixosConfigurations.Legion.config.system.build.toplevel
 nrs                          # 切换本机配置；也可以接 boot / test / build / dry-activate
 nrs update                   # tack update，更新钉住的依赖
-bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化覆盖、断链、单元）
+bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化根、断链、单元）
 nixfmt nixos/*.nix   # 格式化；会重排文件，按 AGENTS 的规则慎用
 ```
 

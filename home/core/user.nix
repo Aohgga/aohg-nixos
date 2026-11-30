@@ -1,7 +1,8 @@
 # 用户模块：XDG 用户目录映射。
 {
-  # Legion 的这些目录是指向 /data 的符号链接，Mech 是持久化目录，两种情况下这份映射
-  # 都成立。
+  # Legion 的 Documents/Downloads/Games/Music/Pictures/Videos 指向 /data（见
+  # hosts/Legion/nixos/system/xdg-dirs.nix），其余目录和 Mech 一样走持久化，
+  # 两种情况下这份映射都成立。
   xdg.config.files."user-dirs.dirs".text = ''
     XDG_DESKTOP_DIR="$HOME/Desktop"
     XDG_DOCUMENTS_DIR="$HOME/Documents"
