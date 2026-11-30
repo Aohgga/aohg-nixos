@@ -142,3 +142,6 @@ nixpkgs = "nixpkgs"
 
 [inputs.hjem]
 url = "github:feel-co/hjem"
+
+[inputs.hjem.follows]
+nixpkgs = "nixpkgs"
