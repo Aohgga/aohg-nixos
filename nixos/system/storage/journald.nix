@@ -7,7 +7,15 @@
     wantedBy = [ "multi-user.target" ];
     after = [ "systemd-journald.service" ];
     path = [ pkgs.coreutils ];
-    serviceConfig.Type = "oneshot";
+    serviceConfig = {
+      Type = "oneshot";
+      ProtectHome = true;
+      ProtectSystem = "strict";
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      PrivateTmp = true;
+      ReadWritePaths = [ "/var/log/journal" ];
+    };
     script = ''
       current=$(cat /etc/machine-id)
       for dir in /var/log/journal/*/; do
