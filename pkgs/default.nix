@@ -1,6 +1,7 @@
 # 本地维护的包，由 nixos/system/core/overlays.nix 注入 nixpkgs。
 final: prev: {
   bilibili-mpv = final.callPackage ./bilibili-mpv { };
+  bookokrat = final.callPackage ./bookokrat { };
   glide-browser = final.wrapFirefox (final.callPackage ./glide { }) {
     pname = "glide-browser";
   };

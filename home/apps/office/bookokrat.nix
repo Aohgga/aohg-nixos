@@ -1,40 +1,10 @@
-# 用户模块：bookokrat（上游只发 musl 静态二进制）。
+# 用户模块：bookokrat（包定义在 pkgs/bookokrat）。
 { osConfig, pkgs, ... }:
 let
   home = osConfig.users.users.${osConfig.local.primaryUser.name}.home;
-
-  bookokrat = pkgs.stdenvNoCC.mkDerivation rec {
-    pname = "bookokrat";
-    version = "0.3.14";
-
-    # 上游 release 只发布 musl 静态二进制；直接取用，省掉 Rust + mupdf 的构建。
-    src = pkgs.fetchurl {
-      url = "https://github.com/bugzmanov/bookokrat/releases/download/v${version}/bookokrat-v${version}-x86_64-unknown-linux-musl.tar.gz";
-      hash = "sha256-Wx8Y+nVNdfK/tHpag3NNsesH+q8LTxclVZ9nqlkZ2+U=";
-    };
-
-    dontBuild = true;
-    dontUnpack = true;
-
-    installPhase = ''
-      runHook preInstall
-      mkdir -p $out/bin
-      tar xzf $src -C $out/bin
-      chmod +x $out/bin/bookokrat
-      runHook postInstall
-    '';
-
-    meta = {
-      description = "Terminal EPUB/PDF/DJVU book reader with Vim-style keybindings";
-      homepage = "https://github.com/bugzmanov/bookokrat";
-      license = pkgs.lib.licenses.agpl3Plus;
-      mainProgram = "bookokrat";
-      platforms = [ "x86_64-linux" ];
-    };
-  };
 in
 {
-  packages = [ bookokrat ];
+  packages = [ pkgs.bookokrat ];
 
   xdg.data.files = {
     # 文件处理器：已有 mimeapps 默认项指向 bookokrat.desktop，保持这个名字，
