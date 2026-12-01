@@ -25,6 +25,8 @@
       # 默认值已包含 root，这里只补主用户
       trusted-users = [ config.local.primaryUser.name ];
       auto-optimise-store = true;
+      # 限制并发构建，避免编译时把桌面挤到卡死（默认 max-jobs = 8）。
+      max-jobs = 4;
       connect-timeout = 60;
       download-attempts = 10;
       use-xdg-base-directories = true;
