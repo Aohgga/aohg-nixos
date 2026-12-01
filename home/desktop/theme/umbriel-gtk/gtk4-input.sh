@@ -46,7 +46,7 @@ palette() {
     printf '%s\n' "$default"
 }
 
-# GTK3 不认 #RRGGBBAA；GTK4 认，但统一成 #RRGGBB / rgba() 省得两边分叉。
+# 统一成 #RRGGBB / rgba()，GTK4 和 Firefox 都能直接解析。
 css_color() {
     local color="$1" alpha
     case "$color" in
