@@ -72,7 +72,7 @@ hosts/                  每台机器的入口与专属配置
 │   └── home/{desktop,apps}/
 └── Legion/             同上
 
-pkgs/                   本地维护的包（nixpkgs overlay）
+pkgs/                   本地维护的包（nixpkgs overlay）；updatable.txt 是跟上游版本的包列表
 scripts/                维护脚本：update-pkgs.nix（nrs bump 的入口）、verify.sh（激活后自检）
 secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 ```

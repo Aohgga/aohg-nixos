@@ -41,8 +41,10 @@ nrs switch --show-trace
 
 ### 本地包的版本
 
-只有 `glide`、`go-musicfox`、`helium`、`zen-browser` 跟着上游版本走，其余 `pkgs/`
-里的包按需手动改。`nrs bump` 对这四个依次跑 `nix-update`，它先查上游 releases，
+需要跟上游版本走的包列在 `pkgs/updatable.txt`（一行一个，当前 bookokrat、glide、
+go-musicfox、helium、zen-browser），`nrs update` / `nrs bump` 运行时读取，改列表不需要
+重建 nrs；其余 `pkgs/` 里的包按需手动改。新增可更新包时，同时把它加进
+`scripts/update-pkgs.nix` 的入口。`nrs bump` 对列表里的包依次跑 `nix-update`，它先查上游 releases，
 **没有新版本就直接退出，不下载源码、不碰文件**；有新版本才更新 `version`、`src` 的
 hash 和 `vendorHash`，改完打印 `git diff --stat`，不自动提交。
 
@@ -58,11 +60,12 @@ nrs bump                # 四个都检查
 nrs bump helium         # 只检查一个
 ```
 
-tack 的列表用一条 `── 本地包 ──` 横线隔开，然后一行一个包；没有新版本时只有 `[✓]`
-行，有新版本才打印 `[↑]` 和最终的 `git diff --stat`：
+`nrs update` 会在 tack 的输出后用一条 `── 本地包 ──` 横线分隔本地包结果；`nrs bump`
+单独跑时不打印这个标题，直接一行一个包。没有新版本时只有 `[✓]` 行，有新版本才打印
+`[↑]` 和最终的 `git diff --stat`：
 
 ```
-── 本地包 ──
+[✓] bookokrat 0.3.14（最新）
 [✓] glide 0.1.66a（最新）
 [✓] go-musicfox 5.2.1（最新）
 [✓] helium 0.22.5.1（最新）
@@ -144,8 +147,8 @@ tack 取自 `nrs` 的 `runtimeInputs`（钉住的 nixpkgs 里带的版本，需�
 
 ## 补全
 
-- **fish**：`nrs <Tab>` 会列出子命令，并在右侧显示中文说明。
-- **bash**：`nrs <Tab>` 只列出候选，没有说明——bash 的补全列表本身不支持在候选后显示描述。
+- **fish**：`nrs <Tab>` 列出子命令（带说明）；`nrs bump <Tab>` 列出 `pkgs/updatable.txt` 里的包。
+- **bash**：`nrs <Tab>` 列出子命令；`nrs bump <Tab>` 列出 `pkgs/updatable.txt` 里的包。bash 的补全列表本身不支持在候选后显示描述。
 
 ## 注意
 

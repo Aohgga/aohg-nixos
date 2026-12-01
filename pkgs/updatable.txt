@@ -1,0 +1,7 @@
+# 需要跟上游版本走的本地包，一行一个；nrs update / nrs bump 运行时读取这个列表。
+# 改这里不需要重建 nrs，也不用改 scripts/update-pkgs.nix 以外的代码。
+bookokrat
+glide
+go-musicfox
+helium
+zen-browser

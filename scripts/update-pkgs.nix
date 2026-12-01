@@ -10,6 +10,7 @@ let
   };
 in
 {
+  bookokrat = pkgs.bookokrat;
   glide = pkgs.callPackage ../pkgs/glide { };
   go-musicfox = pkgs.go-musicfox;
   helium = pkgs.helium;

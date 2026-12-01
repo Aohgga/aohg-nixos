@@ -28,7 +28,7 @@ let
     }
     {
       name = "bump";
-      desc = "只检查并更新本地包（glide/go-musicfox/helium/zen-browser）";
+      desc = "只检查并更新 pkgs/updatable.txt 里的本地包";
     }
     {
       name = "check";
@@ -71,6 +71,9 @@ let
   subcommands = builtins.concatStringsSep " " (map (o: o.name) ops);
   fishCompletions = builtins.concatStringsSep "\n" (
     map (o: "complete -c nrs -f -n '__fish_use_subcommand' -a ${o.name} -d '${o.desc}'") ops
+    ++ [
+      "complete -c nrs -f -n '__fish_seen_subcommand_from bump' -a '(grep -v \"^#\" \"$HOME/.config/aohg-nixos/pkgs/updatable.txt\" 2>/dev/null)'"
+    ]
   );
 in
 {
@@ -101,14 +104,30 @@ in
         host="''${NRS_HOST:-$(hostname)}"
         nom_on="''${NRS_NOM:-1}"
 
-        # 只有这四个包跟上游版本走，其余本地包按需手动改。
-        local_pkgs=(glide go-musicfox helium zen-browser)
+        # 需要跟上游版本走的包列在 pkgs/updatable.txt，运行时读取，改列表不用重建 nrs。
+        updatable_pkgs_file="$dir/pkgs/updatable.txt"
+        local_pkgs=()
         BUMP_CHANGED=0
+        BUMP_SHOW_HEADER=0
+
+        load_updatable_pkgs() {
+          if [ ! -r "$updatable_pkgs_file" ]; then
+            echo "nrs: 读不到 $updatable_pkgs_file" >&2
+            return 1
+          fi
+          mapfile -t local_pkgs < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$updatable_pkgs_file")
+          if [ "''${#local_pkgs[@]}" -eq 0 ]; then
+            echo "nrs: $updatable_pkgs_file 里没有包名" >&2
+            return 1
+          fi
+        }
 
         bump_pkgs() {
           local fail=0 changed=0 p out ver
           local updated=()
-          echo "── 本地包 ──"
+          if [ "$BUMP_SHOW_HEADER" = 1 ]; then
+            echo "── 本地包 ──"
+          fi
           for p in "$@"; do
             if ! out=$(cd "$dir" && nix-update --quiet -f scripts/update-pkgs.nix "$p" 2>&1); then
               echo "[✗] $p 更新失败" >&2
@@ -253,7 +272,12 @@ in
             # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
             rc=0
             (cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update) || rc=1
-            bump_pkgs "''${local_pkgs[@]}" || rc=1
+            if load_updatable_pkgs; then
+              BUMP_SHOW_HEADER=1
+              bump_pkgs "''${local_pkgs[@]}" || rc=1
+            else
+              rc=1
+            fi
             if [ "$BUMP_CHANGED" = 1 ]; then
               echo "── 求值检测 ──"
               check_config || rc=1
@@ -264,8 +288,10 @@ in
             rc=0
             if [ "$#" -gt 0 ]; then
               bump_pkgs "$@" || rc=1
-            else
+            elif load_updatable_pkgs; then
               bump_pkgs "''${local_pkgs[@]}" || rc=1
+            else
+              rc=1
             fi
             if [ "$BUMP_CHANGED" = 1 ]; then
               echo "── 求值检测 ──"
@@ -322,6 +348,17 @@ in
   ];
 
   programs.bash.interactiveShellInit = ''
-    complete -W "${subcommands}" nrs
+    _nrs_complete() {
+      local cur="''${COMP_WORDS[COMP_CWORD]}"
+      if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=($(compgen -W "${subcommands}" -- "$cur"))
+      elif [ "''${COMP_WORDS[1]}" = "bump" ]; then
+        local file="''${NRS_DIR:-$HOME/.config/aohg-nixos}/pkgs/updatable.txt"
+        if [ -r "$file" ]; then
+          COMPREPLY=($(compgen -W "$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$file")" -- "$cur"))
+        fi
+      fi
+    }
+    complete -F _nrs_complete nrs
   '';
 }
