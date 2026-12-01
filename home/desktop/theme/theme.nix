@@ -16,6 +16,12 @@ let
     output_path = "~/.config/noctalia/templates/papirus-nixos/colors-final"
     post_hook   = "bash \"$HOME/.config/noctalia/templates/papirus-nixos/apply.sh\""
 
+    # 自定义 umbriel 调色板模板。Noctalia 先渲染内置模板、再渲染用户模板，
+    # 所以这份输出会覆盖内置 umbriel 模板写出的 noctalia.toml。
+    [theme.templates.user.umbriel_palette]
+    input_path  = "$XDG_CONFIG_HOME/noctalia/templates/umbriel-palette/umbriel.toml"
+    output_path = "$XDG_CONFIG_HOME/umbriel/noctalia.toml"
+
     # umbriel 的窗口按钮样式模板。input 由 pre_hook 从 umbriel 的 config.toml
     # 生成到缓存目录，再由 noctalia 渲染并应用到 gtk-4.0。
     [theme.templates.user.umbriel_gtk4]
@@ -62,6 +68,7 @@ in
     "noctalia/templates/umbriel-gtk/firefox-input.sh".source = ./umbriel-gtk/firefox-input.sh;
     "noctalia/templates/umbriel-gtk/firefox-apply.sh".source = ./umbriel-gtk/firefox-apply.sh;
     "noctalia/templates/umbriel-gtk/firefox-buttons.css".source = ./umbriel-gtk/firefox-buttons.css;
+    "noctalia/templates/umbriel-palette/umbriel.toml".source = ./umbriel-palette/umbriel.toml;
 
     # GTK3 的界面设置。窗口按钮布局在 NixOS 侧的 programs.dconf 里。
     "gtk-3.0/settings.ini".text = ''

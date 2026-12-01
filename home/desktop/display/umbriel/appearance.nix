@@ -62,26 +62,5 @@
       };
       corner_radius = 13;
     };
-    colors = {
-      border = {
-        focused = "#3a3a3aff";
-        unfocused = "#3a3a3aff";
-      };
-      overview = {
-        background_tint = "#10101400";
-        workspace_background = "#00000000";
-      };
-      title_bar = {
-        close = "#26262633";
-        close_glyph = "#d0cfcaFF";
-        close_glyph_hover = "#d0cfcaFF";
-        maximize = "#26262633";
-        maximize_glyph = "#d0cfcaFF";
-        maximize_glyph_hover = "#d0cfcaFF";
-        minimize = "#26262633";
-        minimize_glyph = "#d0cfcaFF";
-        minimize_glyph_hover = "#d0cfcaFF";
-      };
-    };
   };
 }
