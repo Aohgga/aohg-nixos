@@ -3,10 +3,6 @@
 # nix reads pins.lock.json
 # this file drives tack update
 
-# 迁移说明：deepseek-harness、luciole、noctalia、umbriel 用 ?rev= 钉在了
-# 迁移前 flake.lock 的提交上，避免这次换 pin 工具顺带升级。要更新它们就删掉 ?rev= 再
-# tack update。
-
 # shorturl schemes
 # scheme rest expands rest into {path}
 [shorturls]
@@ -71,7 +67,7 @@ nixpkgs = "nixpkgs"
 url = "github:kem-a/AppManager"
 
 [inputs.deepseek-harness]
-url = "github:moraxyc/deepseek-harness.nix?rev=6a1f44ff33f6299614279332eaa3ded8b4cbe05c"
+url = "github:moraxyc/deepseek-harness.nix"
 
 [inputs.deepseek-harness.follows]
 nixpkgs = "nixpkgs"
@@ -83,7 +79,7 @@ url = "github:nix-community/impermanence"
 nixpkgs = "nixpkgs"
 
 [inputs.luciole]
-url = "github:noctalia-dev/luciole/cachix?rev=4a148596c035fac559b1e0e46ca52ed1a1e98dae"
+url = "github:noctalia-dev/luciole/cachix"
 
 [inputs.luciole.follows]
 nixpkgs = "nixpkgs"
@@ -102,7 +98,7 @@ url = "github:gmodena/nix-flatpak"
 url = "github:nixos/nixpkgs/nixos-unstable"
 
 [inputs.noctalia]
-url = "github:noctalia-dev/noctalia/cachix?rev=4ac6ff8189fb8db4d23157a411176153412194c7"
+url = "github:noctalia-dev/noctalia/cachix"
 
 [inputs.noctalia-greeter]
 url = "github:noctalia-dev/noctalia-greeter"
@@ -117,7 +113,7 @@ url = "github:kossLAN/qtengine"
 nixpkgs = "nixpkgs"
 
 [inputs.umbriel]
-url = "github:noctalia-dev/umbriel/cachix?rev=d4a03a2bd685f28602760ab6cf76d3ad5d2dbd1f"
+url = "github:noctalia-dev/umbriel/cachix"
 
 [inputs.hjem]
 url = "github:feel-co/hjem"
