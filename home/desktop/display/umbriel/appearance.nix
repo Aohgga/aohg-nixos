@@ -56,7 +56,7 @@
         button_glyph = "always";
         button_glyph_size = 8;
         button_glyph_stroke = -1;
-        button_background = false;
+        button_background = true;
         font = "苹方-简 中黑体 10";
         height = 32;
       };
