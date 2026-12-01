@@ -35,6 +35,30 @@ let
       desc = "检查配置能否求值";
     }
     {
+      name = "verify";
+      desc = "激活后自检（hjem 链接、持久化、单元等）";
+    }
+    {
+      name = "diff";
+      desc = "构建新系统并对比当前系统的包变化";
+    }
+    {
+      name = "rollback";
+      desc = "回滚到上一代";
+    }
+    {
+      name = "generations";
+      desc = "列出系统代际";
+    }
+    {
+      name = "gc";
+      desc = "清理旧代际与 store";
+    }
+    {
+      name = "doctor";
+      desc = "检查环境前置条件（secrets、挂载、磁盘、代理）";
+    }
+    {
       name = "help";
       desc = "显示本帮助";
     }
@@ -64,7 +88,10 @@ in
     (pkgs.writeShellApplication {
       name = "nrs";
       runtimeInputs = [
+        pkgs.coreutils
         pkgs.git
+        pkgs.gnugrep
+        pkgs.nix
         pkgs.nix-output-monitor
         pkgs.nix-update
         pkgs.tack
@@ -76,9 +103,11 @@ in
 
         # 只有这四个包跟上游版本走，其余本地包按需手动改。
         local_pkgs=(glide go-musicfox helium zen-browser)
+        BUMP_CHANGED=0
 
         bump_pkgs() {
           local fail=0 changed=0 p out ver
+          local updated=()
           echo "── 本地包 ──"
           for p in "$@"; do
             if ! out=$(cd "$dir" && nix-update --quiet -f scripts/update-pkgs.nix "$p" 2>&1); then
@@ -89,14 +118,88 @@ in
               echo "[✓] $p $ver（最新）"
             elif ver=$(printf '%s\n' "$out" | sed -n 's/^Update \(.*\) in .*/\1/p') && [ -n "$ver" ]; then
               echo "[↑] $p ''${ver/ -> / → }"
+              updated+=("$p")
               changed=1
             else
               echo "[?] $p 结果无法识别" >&2
               printf '%s\n' "$out" | sed 's/^/    /' >&2
             fi
           done
+          if [ "''${#updated[@]}" -gt 0 ]; then
+            echo "── 依赖检测（只求值，不构建）──"
+            for p in "''${updated[@]}"; do
+              if out=$(cd "$dir" && nix-instantiate scripts/update-pkgs.nix -A "$p" 2>&1); then
+                echo "[✓] $p 依赖可解析"
+              else
+                echo "[✗] $p 依赖检测失败：" >&2
+                printf '%s\n' "$out" | tail -5 | sed 's/^/    /' >&2
+                fail=1
+              fi
+            done
+          fi
           if [ "$changed" = 1 ]; then
-            (cd "$dir" && git --no-pager diff --stat)
+            BUMP_CHANGED=1
+            if [ "''${NRS_DIFF:-0}" = 1 ]; then
+              (cd "$dir" && git --no-pager diff)
+            else
+              (cd "$dir" && git --no-pager diff --stat)
+            fi
+          fi
+          return "$fail"
+        }
+
+        check_config() {
+          (cd "$dir" && nix-instantiate default.nix \
+            -A "nixosConfigurations.$host.config.system.build.toplevel" >/dev/null)
+        }
+
+        doctor() {
+          local fail=0 h m use root
+          echo "── 环境 ──"
+          if [ -d "$dir" ]; then
+            echo "[✓] 配置目录 $dir"
+          else
+            echo "[✗] 配置目录不存在：$dir" >&2
+            fail=1
+          fi
+          h=$(hostname)
+          if [ "$h" = "$host" ]; then
+            echo "[✓] 主机 $h"
+          else
+            echo "[✗] 当前主机 $h 与目标 $host 不一致" >&2
+            fail=1
+          fi
+          if [ -n "$(git -C "$dir" status --porcelain 2>/dev/null)" ]; then
+            echo "[!] git 工作区有未提交改动"
+          else
+            echo "[✓] git 工作区干净"
+          fi
+          for m in /nix /; do
+            use=$(df -P "$m" 2>/dev/null | sed -n '2s/.* \([0-9]\+\)%.*/\1/p')
+            if [ -n "$use" ] && [ "$use" -lt 90 ]; then
+              echo "[✓] $m 使用率 $use%"
+            else
+              echo "[!] $m 使用率 ''${use:-?}%"
+            fi
+          done
+          for s in github-token mihomo-config user-password; do
+            if [ -r "/run/agenix/$s" ]; then
+              echo "[✓] secret $s 可读"
+            elif [ "$s" = github-token ]; then
+              echo "[!] secret $s 不可读（系统未激活？）"
+            fi
+          done
+          root=/persistent
+          if [ "$h" = Mech ]; then root=/persist-home; fi
+          if grep -q " $root " /proc/mounts 2>/dev/null; then
+            echo "[✓] 持久化根 $root 已挂载"
+          else
+            echo "[!] 持久化根 $root 未挂载"
+          fi
+          if grep -q ':1ED2 ' /proc/net/tcp 2>/dev/null; then
+            echo "[✓] 代理 127.0.0.1:7890 在监听"
+          else
+            echo "[!] 代理 127.0.0.1:7890 未监听"
           fi
           return "$fail"
         }
@@ -117,9 +220,12 @@ in
           nrs                    # 切换
           nrs boot               # 下次启动生效
           nrs build --print-out-paths
-          nrs update             # 更新依赖
+          nrs update             # 更新依赖和本地包
           nrs bump               # 只检查本地包
           nrs bump helium        # 只更新一个包
+          nrs verify             # 切换后自检
+          nrs diff               # 预览包变化
+          nrs doctor             # 检查环境
         EOF
         }
 
@@ -145,19 +251,62 @@ in
             # 用 runtimeInputs 里的 tack（钉住的 nixpkgs 已带 2.0.0），不再走
             # nix run nixpkgs#tack 的 registry 版本。TACK_NIX_CONF_TOKENS 复用
             # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
-            (cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update)
-            bump_pkgs "''${local_pkgs[@]}"
+            rc=0
+            (cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update) || rc=1
+            bump_pkgs "''${local_pkgs[@]}" || rc=1
+            if [ "$BUMP_CHANGED" = 1 ]; then
+              echo "── 求值检测 ──"
+              check_config || rc=1
+            fi
+            [ "$rc" = 0 ]
             ;;
           bump)
+            rc=0
             if [ "$#" -gt 0 ]; then
-              bump_pkgs "$@"
+              bump_pkgs "$@" || rc=1
             else
-              bump_pkgs "''${local_pkgs[@]}"
+              bump_pkgs "''${local_pkgs[@]}" || rc=1
             fi
+            if [ "$BUMP_CHANGED" = 1 ]; then
+              echo "── 求值检测 ──"
+              check_config || rc=1
+            fi
+            [ "$rc" = 0 ]
             ;;
           check)
-            (cd "$dir" && nix-instantiate default.nix \
-              -A "nixosConfigurations.$host.config.system.build.toplevel" >/dev/null)
+            check_config
+            ;;
+          verify)
+            bash "$dir/scripts/verify.sh" "$@"
+            ;;
+          diff)
+            new=$(cd "$dir" && nix build -f default.nix \
+              "nixosConfigurations.$host.config.system.build.toplevel" \
+              --no-link --print-out-paths)
+            nix store diff-closures "$(readlink -f /run/current-system)" "$new"
+            ;;
+          doctor)
+            doctor
+            ;;
+          rollback)
+            sudo -v
+            if [ "$nom_on" = "0" ]; then
+              sudo nixos-rebuild switch --rollback "$@"
+            else
+              sudo nixos-rebuild switch --rollback --log-format internal-json "$@" 2>&1 | nom --json
+            fi
+            ;;
+          generations)
+            nixos-rebuild list-generations "$@"
+            ;;
+          gc)
+            sudo -v
+            sudo nix-env --delete-generations +5 -p /nix/var/nix/profiles/system
+            sudo nix-collect-garbage --delete-older-than 14d
+            nixos-rebuild list-generations
+            ;;
+          version|--version|-V)
+            echo "nrs $(git -C "$dir" rev-parse --short HEAD 2>/dev/null || echo unknown) ($dir)"
             ;;
           help|-h|--help)
             usage

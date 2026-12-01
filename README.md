@@ -115,7 +115,7 @@ NixOS 模块可以读 `config.hjem.users.<user>` 的值（比如 darklyrc 读 um
 nix-instantiate default.nix -A nixosConfigurations.Mech.config.system.build.toplevel   # 只求值
 nix build -f default.nix nixosConfigurations.Mech.config.system.build.toplevel
 nix build -f default.nix nixosConfigurations.Legion.config.system.build.toplevel
-nrs                          # 切换本机配置；也可以接 boot / test / build / dry-activate
+nrs                          # 切换本机配置；子命令见 nixos/system/tools/nrs.md
 nrs update                   # tack update，并检查本地包的上游版本
 nrs bump                     # 只检查本地包，有新版本才改版本号和哈希
 bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化根、断链、单元）
