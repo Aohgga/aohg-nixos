@@ -54,7 +54,6 @@
 
     # apps/media
     ./apps/media/gpu-screen-recorder.nix
-    ./apps/media/mpv.nix
     ./apps/media/swayimg.nix
 
     # apps/net

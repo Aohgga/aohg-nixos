@@ -114,7 +114,7 @@ f2=$(systemctl --user --failed --no-legend 2>/dev/null | wc -l)
 [[ "$f2" -eq 0 ]] && ok "用户单元无失败" || bad "$f2 个用户单元失败"
 
 echo "== 7. 系统级配置文件"
-for f in /etc/mpv/mpv.conf /etc/mpv/script-opts/modernz-locale.json /etc/xdg/swayimg/init.lua /etc/xdg/qtengine/config.json; do
+for f in /etc/xdg/swayimg/init.lua /etc/xdg/qtengine/config.json; do
   [[ -e "$f" ]] && ok "$f" || bad "缺失 $f"
 done
 

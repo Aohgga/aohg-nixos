@@ -120,7 +120,7 @@ in
 
   programs.umbriel.settings =
     lib.recursiveUpdate
-      ((import ../../../../config/umbriel) {
+      ((import ../../../../home/desktop/display/umbriel) {
         "eDP-1" = {
           focus_at_startup = true;
           mode = "1920x1080@60.164";

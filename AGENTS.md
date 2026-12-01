@@ -73,7 +73,7 @@
 | 一台机器的两个入口 | `hosts/<Host>/default.nix`、`hosts/<Host>/home/default.nix` |
 | 依赖声明与锁定 | `.tack/pins.toml`、`.tack/pins.lock.json` |
 | 输出（`nixosConfigurations`） | `outputs.nix`、入口 `default.nix` |
-| 纯数据（不是模块，比如 umbriel 配置） | `config/` |
+| 模块的数据文件 | 模块同名的 `<name>/` 目录（比如 `home/desktop/display/umbriel/`） |
 | agenix 密文 | `secrets/` |
 | agenix CLI 规则 | `agenix-rules.nix`（必须放在根目录） |
 
@@ -92,7 +92,8 @@
 
 模块目录里的数据文件跟着模块走：模块是 `<name>.nix`，它引用的补丁、模板放在同名的
 `<name>/` 目录里（`nixos/apps/gpu-screen-recorder/cursor-bgra.patch`、
-`home/desktop/theme/umbriel-gtk/`）。这样 `ls` 一眼能看出哪个文件配哪个数据目录。
+`home/desktop/theme/umbriel-gtk/`、`home/desktop/display/umbriel/`）。这样 `ls` 一眼能
+看出哪个文件配哪个数据目录。
 
 ## 配置边界
 
@@ -137,16 +138,19 @@ strings -a "$(readlink -f "$(command -v <app>)")" | grep -E "/etc/(xdg/)?<app>"
 
 | 应用 | 系统级配置目录 | 结论 |
 | --- | --- | --- |
-| mpv | `/etc/mpv`（`mpv.conf`、`script-opts/`） | 写 `nixos/apps/mpv.nix` |
+| mpv | `/etc/mpv`（`mpv.conf`、`script-opts/`） | 配置写 home（`~/.config/mpv`），见下 |
 | swayimg | `/etc/xdg/swayimg` | 写 `nixos/apps/swayimg.nix` |
 | fish | `/etc/fish/config.fish` | 系统级已有登录 shell 设置；用户配置由 hjem 写 `~/.config/fish` |
 | kitty、yazi、ttyper、umbriel、noctalia | 二进制里没有 `/etc` 路径 | 只能写 home（hjem） |
 | go-musicfox | 只有 XDG 库的通用 `/etc/xdg`，没有应用专属路径 | 按只能写 home 处理 |
 | GTK | 只有用户级 `settings.ini`（`libgtk` 里没有 `/etc/gtk-3.0`） | 只能写 home |
 
-配置内容本身放 `config/<app>/`（纯数据），系统级和 home 侧都引用同一份，避免抄两遍：
-`nixos/apps/mpv.nix` 的 `/etc/mpv/mpv.conf` 和 Mech 的 jellyfin-mpv-shim 就共用
-`config/mpv/mpv.conf`。
+mpv 是例外：二进制会读 `/etc/mpv`，但配置写在 home（`home/apps/media/mpv.nix` 的
+`~/.config/mpv`），`/etc/mpv` 只由 nixpkgs 提供默认目录。
+
+应用配置直接内联在模块里（多行文本用 `''` 字符串或 attrset），不集中到单独的数据目录：
+`home/apps/media/mpv.nix` 的 `mpv.conf` 和 `modernz-locale.json` 都写在这一处；Mech 的
+jellyfin-mpv-shim 需要同一份 `mpv.conf` 时也内联一份，改动要同步。
 
 ## 持久化
 
@@ -228,7 +232,7 @@ strings -a "$(readlink -f "$(command -v <app>)")" | grep -E "/etc/(xdg/)?<app>"
 
 ### 2. 应用自己的配置——按字母
 
-- `programs.<应用>.settings`、`programs.mpv.config`、`config/` 下的应用配置，键按字母。
+- `programs.<应用>.settings`、`programs.mpv.config` 和内联的应用配置，键按字母。
 - 包列表（用户模块里的 `packages`、`environment.systemPackages`、`extraPackages`）
   按字母。
 - 路径映射（用户模块里的 `files` / `xdg.*.files`、`environment.etc`）按路径字母。
@@ -357,9 +361,10 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
   `nix-instantiate --eval default.nix -A nixosConfigurations.<Host>.config.hjem.users.aohg.packages`
   之类的命令确认内容确实进来了。
 - 移动模块文件会让文件内的相对路径失效：`../../secrets/*.age` 和
-  `../../config/umbriel` 都按目录层级写，移动后要同步加或减 `../`。
+  `../../home/desktop/display/umbriel` 都按目录层级写，移动后要同步加或减 `../`。
 - `nix fmt` 会把整个仓库重排，没有得到允许不要全量运行；`nix fmt` 由人决定。
-- `config/umbriel/` 是纯数据，不是模块，不会被任何 `imports` 收集。
+- `home/desktop/display/umbriel/` 是 umbriel 的数据文件，由 host 的 umbriel 模块 import，
+  不会出现在任何 `imports` 列表里。
 - `umbriel-portals.conf` 放在 `nixos/desktop/display/umbriel.nix`，用 `environment.etc` 手写；
   不要使用 `xdg.portal.config`，它会多装一套 portal 栈并改写环境变量，却只生成同一个
   文件。

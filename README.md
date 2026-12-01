@@ -45,7 +45,7 @@ nixos/                  与机器无关的系统配置
     ├── cli/            vm-curator
     ├── file/           luciole
     ├── game/           steam
-    ├── media/          gpu-screen-recorder mpv swayimg
+    ├── media/          gpu-screen-recorder swayimg
     └── net/            localsend
 
 home/                   与机器无关的用户配置（hjem 用户模块）
@@ -74,7 +74,6 @@ hosts/                  每台机器的入口与专属配置
 
 pkgs/                   本地维护的包（nixpkgs overlay）
 scripts/                维护脚本：update-pkgs.nix（nrs bump 的入口）、verify.sh（激活后自检）
-config/umbriel/         umbriel 的纯数据配置（不是模块，不会被任何 imports 收集）
 secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 ```
 

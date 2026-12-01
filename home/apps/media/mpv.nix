@@ -1,4 +1,4 @@
-# 用户模块：mpv 及其 handler。系统级 mpv.conf 在 /etc/mpv（nixos/apps/mpv.nix）。
+# 用户模块：mpv 及其 handler，配置写在 ~/.config/mpv。
 { lib, osConfig, pkgs, ... }:
 let
   user = osConfig.local.primaryUser.name;
@@ -54,6 +54,62 @@ in
       ytdl = "${pkgs.yt-dlp}/bin/yt-dlp";
       proxy = osConfig.networking.proxy.default;
     };
+
+    "mpv/mpv.conf".text = ''
+      vo=gpu-next
+      hwdec=vulkan
+      gpu-api=vulkan
+      gpu-context=waylandvk
+      profile=gpu-hq
+      sub-auto=fuzzy
+      osd-bar=no
+      osd-font=Inter
+      osc=no
+      save-position-on-quit=yes
+    '';
+
+    # ModernZ 的官方中文语言包（extras/locale 里的 zh 部分）。
+    "mpv/script-opts/modernz-locale.json".text = ''
+      {
+        "zh": {
+          "idle": "将文件或 URL 拖放到此处播放",
+          "na": "不可用",
+          "unknown": "未知",
+          "video": "视频",
+          "audio": "音频",
+          "subtitle": "字幕",
+          "no_subs": "无字幕",
+          "no_audio": "无音轨",
+          "volume": "音量",
+          "muted": "静音",
+          "playlist": "播放列表",
+          "no_playlist": "播放列表为空",
+          "chapter": "章节",
+          "fullscreen": "全屏",
+          "fullscreen_exit": "退出全屏",
+          "ontop": "窗口置顶",
+          "ontop_disable": "取消窗口置顶",
+          "file_loop_enable": "文件循环开启",
+          "file_loop_disable": "文件循环关闭",
+          "playlist_loop_enable": "播放列表循环开启",
+          "playlist_loop_disable": "播放列表循环关闭",
+          "shuffle": "随机播放开启",
+          "unshuffle": "随机播放关闭",
+          "speed_control": "播放速度",
+          "screenshot": "截图",
+          "stats_info": "统计信息",
+          "cache": "缓存",
+          "buffering": "缓冲中",
+          "zoom_in": "放大",
+          "zoom_out": "缩小",
+          "download": "下载",
+          "download_in_progress": "下载中",
+          "downloading": "正在下载",
+          "downloaded": "已下载",
+          "menu": "菜单"
+        }
+      }
+    '';
 
     "noctalia/config.toml".text = lib.mkAfter ''
       [theme.templates.user.modernz]

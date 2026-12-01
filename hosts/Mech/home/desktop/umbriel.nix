@@ -1,7 +1,7 @@
 # 用户模块：Mech 的 umbriel 配置。
 { ... }:
 {
-  programs.umbriel.settings = import ../../../../config/umbriel {
+  programs.umbriel.settings = import ../../../../home/desktop/display/umbriel {
     "DP-1" = {
       focus_at_startup = true;
       mode = "3840x2160@119.88";
