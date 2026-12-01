@@ -34,6 +34,7 @@
 
     # system/tools
     ./system/tools/nrs.nix
+    ./system/tools/update-notify.nix
 
     # desktop/display
     ./desktop/display/display-manager.nix
