@@ -1,7 +1,11 @@
+# 共享 umbriel 配置（hjem 模块）：include
+{ ... }:
 {
-  include = {
-    optional = {
-      files = [ "noctalia.toml" ];
+  programs.umbriel.settings = {
+    include = {
+      optional = {
+        files = [ "noctalia.toml" ];
+      };
     };
   };
 }

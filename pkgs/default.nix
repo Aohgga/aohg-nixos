@@ -8,6 +8,7 @@ final: prev: {
   go-musicfox = final.callPackage ./musicfox { };
   helium = final.callPackage ./helium { };
   miku-cursors = final.callPackage ./miku-cursors { };
+  mouselook = final.callPackage ./mouselook { };
   unifontexmono = final.callPackage ./unifontexmono { };
   wqy-bitmap-song = final.callPackage ./wqy-bitmap-song { };
   zen-browser = final.callPackage ./zen/package.nix { };

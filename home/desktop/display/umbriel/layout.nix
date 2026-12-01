@@ -1,45 +1,49 @@
+# 共享 umbriel 配置（hjem 模块）：layout
+{ ... }:
 {
-  layout = {
-    client_maximize = "edges";
-    dwindle = {
-      new_toward_cursor = false;
-      preserve_split = false;
-    };
-    extent_presets = [
-      0.333
-      0.5
-      0.667
-    ];
-    gap = 5;
-    master = {
-      default_width_fraction = 0.55;
-      new_becomes_master = false;
-      new_on_top = true;
-      position = "left";
-    };
-    mode = "stacking";
-    new_exits_fullscreen = "all";
-    scrolling = {
-      center_focused = "on_overflow";
-      center_on_overview_select = false;
-      center_underfull_strip = true;
-      default_extent_fraction = 0.5;
-    };
-    stacking = {
-      drop_zones = true;
-    };
-    struts = {
-      bottom = 0;
-      left = 0;
-      right = 0;
-      top = 0;
-    };
-    tabs = {
-      default_display = "tabbed";
-      middle_click_closes = false;
-      new_tab_position = "end";
-      scroll_switches_tabs = true;
-      wrap_focus = true;
+  programs.umbriel.settings = {
+    layout = {
+      gap = 5;
+      extent_presets = [
+        0.333
+        0.5
+        0.667
+      ];
+      new_exits_fullscreen = "all";
+      client_maximize = "edges";
+      struts = {
+        bottom = 0;
+        left = 0;
+        right = 0;
+        top = 0;
+      };
+      scrolling = {
+        default_extent_fraction = 0.5;
+        center_underfull_strip = true;
+        center_focused = "on_overflow";
+        center_on_overview_select = false;
+      };
+      dwindle = {
+        preserve_split = false;
+        new_toward_cursor = false;
+      };
+      master = {
+        position = "left";
+        default_width_fraction = 0.55;
+        new_on_top = true;
+        new_becomes_master = false;
+      };
+      stacking = {
+        drop_zones = true;
+      };
+      tabs = {
+        default_display = "tabbed";
+        new_tab_position = "end";
+        wrap_focus = true;
+        scroll_switches_tabs = true;
+        middle_click_closes = false;
+      };
+      mode = "stacking";
     };
   };
 }

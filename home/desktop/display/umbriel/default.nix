@@ -1,17 +1,16 @@
-settings:
-(builtins.foldl' (acc: file: acc // (import file)) { } [
-  ./appearance.nix
-  ./general.nix
-  ./include.nix
-  ./input.nix
-  ./keybinds.nix
-  ./layer-rules.nix
-  ./layout.nix
-  ./overview.nix
-  ./security-rules.nix
-  ./window-rules.nix
-  ./workspaces.nix
-])
-// {
-  output = settings;
+# 共享 umbriel 配置的 hjem 模块组合根。
+{
+  imports = [
+    ./layout.nix
+    ./workspaces.nix
+    ./overview.nix
+    ./input.nix
+    ./keybinds.nix
+    ./appearance.nix
+    ./layer-rules.nix
+    ./window-rules.nix
+    ./general.nix
+    ./security-rules.nix
+    ./include.nix
+  ];
 }

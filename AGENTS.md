@@ -65,7 +65,7 @@
 | 显示、输入法、主题 | `nixos/desktop/{display,input,theme}/` |
 | 具体应用 | `nixos/apps/<类目>/`、`home/apps/<类目>/` |
 | 本地维护的包 | `pkgs/`（overlay 在 `nixos/system/core/overlays.nix` 注入） |
-| 版本跟踪名单 | `pkgs/updatable.txt`（`nrs update` / `nrs bump` 读取） |
+| 版本跟踪名单 | `pkgs/updatable.txt`（`nrs update` / `nrs bump` 读取；不在名单的本地包如 mouselook 不跟版本） |
 | 本地包的版本更新入口 | `scripts/update-pkgs.nix`（`nrs bump` 用它调 nix-update） |
 | 只对某台机器成立（硬件、GPU、分区、持久化、专属包/服务） | `hosts/<Host>/nixos/`、`hosts/<Host>/home/` |
 | 持久化路径（唯一来源） | `nixos/system/storage/persistence.nix` |
@@ -74,7 +74,7 @@
 | 一台机器的两个入口 | `hosts/<Host>/default.nix`、`hosts/<Host>/home/default.nix` |
 | 依赖声明与锁定 | `.tack/pins.toml`、`.tack/pins.lock.json` |
 | 输出（`nixosConfigurations`） | `outputs.nix`、入口 `default.nix` |
-| 模块的数据文件 | 模块同名的 `<name>/` 目录（比如 `home/desktop/display/umbriel/`） |
+| 模块的数据文件 | 模块同名的 `<name>/` 目录（比如 `home/desktop/theme/umbriel-gtk/`） |
 | agenix 密文 | `secrets/` |
 | agenix CLI 规则 | `agenix-rules.nix`（必须放在根目录） |
 
@@ -93,8 +93,7 @@
 
 模块目录里的数据文件跟着模块走：模块是 `<name>.nix`，它引用的补丁、模板放在同名的
 `<name>/` 目录里（`nixos/apps/gpu-screen-recorder/cursor-bgra.patch`、
-`home/desktop/theme/umbriel-gtk/`、`home/desktop/display/umbriel/`）。这样 `ls` 一眼能
-看出哪个文件配哪个数据目录。
+`home/desktop/theme/umbriel-gtk/`）。这样 `ls` 一眼能看出哪个文件配哪个数据目录。
 
 ## 配置边界
 
@@ -122,6 +121,14 @@ include/drop-in、或 config 与 state 分离）：
   只读的 store 链接会让图形界面保存失败，如果 GUI 应用的配置是 store 链接，就说明有 bug。
 - 包来源按机器分：Mech 优先 flatpak 等运行时，Legion 空间小、避免 flatpak。
   flatpak 版应用（如 localsend）在 NixOS 侧只保留端口/服务，用户级包交给 flatpak 管理。
+
+umbriel 的配置按分类写在 `home/desktop/display/umbriel/` 下的 hjem 模块里（appearance、
+general、input、keybinds、layout、window-rules、security-rules、overview、workspaces、
+include），由同目录的 `default.nix` 组合，`display/umbriel.nix` 引入；这些模块写
+`programs.umbriel.settings`，作为默认值。主机只写和共享不同的部分：
+`hosts/<Host>/home/desktop/umbriel.nix` 里覆盖共享已有值的叶子用 `lib.mkForce`，
+新增的键（`output`、Legion 的小键盘 keybinds）直接写。`output` 只出现在主机文件里。
+`include.optional` 保留 `noctalia.toml`，让 Noctalia 的运行时主题仍能注入。
 
 ### 系统级配置优先
 
@@ -364,8 +371,6 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
 - 移动模块文件会让文件内的相对路径失效：`../../secrets/*.age` 和
   `../../home/desktop/display/umbriel` 都按目录层级写，移动后要同步加或减 `../`。
 - `nix fmt` 会把整个仓库重排，没有得到允许不要全量运行；`nix fmt` 由人决定。
-- `home/desktop/display/umbriel/` 是 umbriel 的数据文件，由 host 的 umbriel 模块 import，
-  不会出现在任何 `imports` 列表里。
 - `umbriel-portals.conf` 放在 `nixos/desktop/display/umbriel.nix`，用 `environment.etc` 手写；
   不要使用 `xdg.portal.config`，它会多装一套 portal 栈并改写环境变量，却只生成同一个
   文件。
@@ -382,3 +387,4 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
   attribute already defined”。
 - `home/*` 里的模块能用 `osConfig` 读 NixOS 侧的值（比如
   `osConfig.local.primaryUser.name`），但反过来不行：NixOS 模块看不到 home 配置。
+
