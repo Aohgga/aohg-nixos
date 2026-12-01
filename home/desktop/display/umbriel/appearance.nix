@@ -49,12 +49,12 @@
           "maximize"
           "close"
         ];
-        button_size = 15;
-        button_gap = 8;
-        button_padding = -1;
+        button_size = 19;
+        button_gap = 13;
+        button_padding = 13;
         button_corner_radius = -1;
         button_glyph = "always";
-        button_glyph_size = -1;
+        button_glyph_size = 8;
         button_glyph_stroke = -1;
         button_background = false;
         font = "苹方-简 中黑体 10";
@@ -70,6 +70,17 @@
       overview = {
         background_tint = "#10101400";
         workspace_background = "#00000000";
+      };
+      title_bar = {
+        close = "#26262633";
+        close_glyph = "#d0cfcaFF";
+        close_glyph_hover = "#d0cfcaFF";
+        maximize = "#26262633";
+        maximize_glyph = "#d0cfcaFF";
+        maximize_glyph_hover = "#d0cfcaFF";
+        minimize = "#26262633";
+        minimize_glyph = "#d0cfcaFF";
+        minimize_glyph_hover = "#d0cfcaFF";
       };
     };
   };

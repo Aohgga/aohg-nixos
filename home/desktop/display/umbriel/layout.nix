@@ -10,7 +10,7 @@
         0.667
       ];
       new_exits_fullscreen = "all";
-      client_maximize = "edges";
+      client_maximize = "column";
       struts = {
         bottom = 0;
         left = 0;
