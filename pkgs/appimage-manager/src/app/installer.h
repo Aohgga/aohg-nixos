@@ -1,7 +1,11 @@
 #pragma once
 
+#include "app/updater.h"
+
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,6 +33,8 @@ struct InstalledApp {
   std::string slug;
   std::string version;
   std::string description;
+  // X-AppImage-UpdateInformation, copied from the bundled desktop entry at install time.
+  std::string updateInformation;
   std::uintmax_t size = 0;
   std::filesystem::path appimagePath;
   std::filesystem::path desktopPath;
@@ -52,7 +58,25 @@ public:
   InstallResult install(const AppImageInfo& info, InstallMode mode);
 
   // Scans the applications directory for AppImages and pairs them with their desktop entries.
-  std::vector<InstalledApp> listInstalled() const;
+  std::vector<InstalledApp> listInstalled();
+
+  // Registers a desktop entry and icon for an AppImage that already sits in the applications
+  // directory. Used for files copied there by hand, which were never installed through the app.
+  bool createDesktopEntry(InstalledApp& app);
+
+  // Rewrites the desktop entry and icon when the AppImage is newer than them, i.e. it was
+  // replaced without going through install().
+  bool refreshStale(InstalledApp& app);
+
+  // Checks the update information embedded in the image; nullopt means it is current.
+  std::optional<UpdateInfo> checkUpdate(const InstalledApp& app, std::string& error);
+
+  // Downloads, verifies and replaces the AppImage, then rewrites its desktop entry and icon.
+  // `progress` receives 0..1 while bytes arrive; `cancel` aborts the transfer.
+  bool applyUpdate(
+      InstalledApp& app, const UpdateInfo& info, std::string& error,
+      std::function<void(double)> progress = {}, std::atomic<bool>* cancel = nullptr
+  );
 
   // Icon for an installed AppImage: the exported hicolor icon first, then a cache
   // extracted from the image. The cache is refreshed when the AppImage changes.
@@ -66,6 +90,12 @@ public:
 
   InstallResult uninstall(const InstalledApp& app);
 
+  // Terminal launcher: writes ~/.local/bin/<slug>, a wrapper that runs the AppImage
+  // through appimage-run. isOnPath() only trusts files carrying our marker.
+  bool addToPath(const InstalledApp& app);
+  bool removeFromPath(const InstalledApp& app);
+  bool isOnPath(const InstalledApp& app) const;
+
   // Runs an installed AppImage through appimage-run (NixOS wrapper).
   bool launch(const InstalledApp& app) const;
 
@@ -73,6 +103,8 @@ public:
   bool openAppsDir() const;
 
 private:
+  bool registerDesktop(InstalledApp& app);
+
   std::filesystem::path m_appsDir;
   std::filesystem::path m_applicationsDir;
   std::filesystem::path m_iconsDir;

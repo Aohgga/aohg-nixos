@@ -24,6 +24,9 @@ public:
   // Creates (or recreates) the decoration for a toplevel and requests a mode.
   // Auto leaves the compositor's default in place.
   void apply(xdg_toplevel* toplevel, Mode mode);
+  // Switches the mode on the existing decoration; recreating the object after the
+  // surface has a buffer is a protocol error.
+  void setMode(Mode mode);
   void destroy();
 
   bool available() const noexcept { return m_manager != nullptr; }

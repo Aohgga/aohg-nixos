@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 构建 AppImage Manager（nix，带 noctalia 库）。
 # 用法：scripts/build.sh [--check]
+#   AIM_OUT_LINK=/path/to/result  把构建结果链接到该路径（默认 /tmp/aim-result）。
+#                                 指向持久路径时它同时充当 gcroot，store 路径不会被 gc 掉。
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)      # pkgs/appimage-manager
@@ -26,9 +28,11 @@ if [[ "${1:-}" == "--check" ]]; then
   CHECK_ARGS+=(--check)
 fi
 
-nix-build "${CHECK_ARGS[@]}" /tmp/aim-build/default.nix -o /tmp/aim-result > /tmp/aim-build/last.log 2>&1 || {
+RESULT_LINK=${AIM_OUT_LINK:-/tmp/aim-result}
+
+nix-build "${CHECK_ARGS[@]}" /tmp/aim-build/default.nix -o "$RESULT_LINK" > /tmp/aim-build/last.log 2>&1 || {
   tail -40 /tmp/aim-build/last.log
   exit 1
 }
 grep -c "warning:" /tmp/aim-build/last.log || true
-readlink -f /tmp/aim-result
+readlink -f "$RESULT_LINK"

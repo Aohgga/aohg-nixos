@@ -37,15 +37,23 @@ xdg_decoration_code = custom_target(
 app_sources = files(
   'src/main.cpp',
   'src/app/app.cpp',
+  'src/app/cli.cpp',
+  'src/app/config.cpp',
+  'src/app/install_page.cpp',
   'src/app/installer.cpp',
+  'src/app/manager_page.cpp',
+  'src/app/settings_page.cpp',
+  'src/app/log.cpp',
   'src/app/main_loop.cpp',
   'src/app/decoration.cpp',
+  'src/app/dnd.cpp',
+  'src/app/updater.cpp',
 )
 app_sources += [xdg_decoration_header, xdg_decoration_code]
 
 app_assets = get_option('prefix') / get_option('datadir') / 'appimage-manager' / 'assets'
 
-app_deps = [noctalia_ui_dep]
+app_deps = [noctalia_ui_dep, dependency('libcurl')]
 if noctalia_ui_build_codecs
   app_deps += [noctalia_ui_codecs_dep]
 endif
@@ -54,12 +62,17 @@ appimage_manager = executable('appimage-manager',
   app_sources,
   include_directories: [app_include],
   dependencies: app_deps,
-  cpp_args: ['-DAIM_ASSETSDIR="@0@"'.format(app_assets)],
+  cpp_args: [
+    '-DAIM_ASSETSDIR="@0@"'.format(app_assets),
+    '-DAIM_VERSION="@0@"'.format(meson.project_version()),
+  ],
   install: true,
 )
 
 # Assets the noctalia-ui library loads at runtime (glyph font and metadata).
 install_subdir('lib/assets', install_dir: get_option('datadir') / 'appimage-manager')
+install_data('assets/translations/en.json', 'assets/translations/zh.json',
+  install_dir: get_option('datadir') / 'appimage-manager' / 'assets' / 'translations')
 install_data('share/appimage-manager.desktop', install_dir: get_option('datadir') / 'applications')
 install_data('share/appimage-manager.svg', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')
 

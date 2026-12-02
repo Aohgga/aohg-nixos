@@ -38,6 +38,7 @@ let
     ".config/qBittorrent"
     ".config/SPlayer-Next"
     ".config/aohg-nixos"
+    ".config/appimage-manager"
     # bilibili-tui 的 config/credentials 和扫码 Cookie 都在这里
     ".config/bilibili-tui"
     ".config/bookokrat"

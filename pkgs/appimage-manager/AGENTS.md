@@ -44,6 +44,7 @@ scripts/verify-ui.sh manager        # 主界面
 
 - `src/app/app.cpp` — 三个视图（管理器/设置/安装）、配置读写、调色板、tooltip、事件路由、窗口装饰集成
 - `src/app/installer.cpp` — inspect/install/uninstall/listInstalled/iconFor/previewIcon、desktop 条目与 hicolor 图标
+- `src/app/log.h` / `log.cpp` — 调试日志（设置 → 行为 → 调试日志，或 `APPIMAGE_MANAGER_DEBUG=1`），路径 `$XDG_STATE_HOME/appimage-manager/debug.log`
 - `src/app/decoration.cpp` — xdg-decoration（SSD/CSD 切换）
 - `src/app/main_loop.cpp` — 主循环（poll 源、帧工作、DeferredCall 驱动）
 - `nix/package.nix` — 打包（wrapper PATH 需含 `squashfs-tools desktop-file-utils`）

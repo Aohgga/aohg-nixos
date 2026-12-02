@@ -115,7 +115,7 @@ stdenv.mkDerivation {
 
   postFixup = ''
     wrapProgram $out/bin/appimage-manager \
-      --prefix PATH : ${lib.makeBinPath [ squashfs-tools desktop-file-utils ]}
+      --prefix PATH : ${lib.makeBinPath [ squashfs-tools desktop-file-utils curl ]}
   '';
 
   meta = {

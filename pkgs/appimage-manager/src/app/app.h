@@ -5,6 +5,6 @@
 
 namespace aim {
 
-int runApplication(const std::optional<std::string>& appimagePath);
+int runApplication(const std::optional<std::string>& appimagePath, bool settingsOnly = false);
 
 } // namespace aim

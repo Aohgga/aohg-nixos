@@ -1,5 +1,9 @@
 #include "app/installer.h"
 
+#include "app/updater.h"
+
+#include "i18n/i18n.h"
+
 #include <gio/gio.h>
 #include <glib.h>
 
@@ -7,6 +11,7 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <optional>
@@ -184,6 +189,9 @@ struct BundledEntry {
   std::string keywords;
   std::string startup_wm_class;
   std::string version;
+  std::string generic_name;
+  std::string mime_types;
+  std::string update_information;
   std::filesystem::path icon;
   std::filesystem::path temp;
 };
@@ -235,6 +243,9 @@ BundledEntry extractBundledEntry(const std::filesystem::path& appimage) {
       entry.keywords = read("Keywords");
       entry.startup_wm_class = read("StartupWMClass");
       entry.version = read("X-AppImage-Version");
+      entry.generic_name = read("GenericName");
+      entry.mime_types = read("MimeType");
+      entry.update_information = read("X-AppImage-UpdateInformation");
       icon_name = read("Icon");
     }
     g_key_file_free(key_file);
@@ -296,6 +307,140 @@ void removeFileQuietly(const std::filesystem::path& path) {
   std::filesystem::remove(path, error);
 }
 
+// Desktop entry values escape backslashes; newlines/tabs were already folded to spaces
+// by cleanDesktopValue when the value was read.
+std::string escapeDesktopValue(std::string_view value) {
+  std::string out;
+  out.reserve(value.size());
+  for (const char ch : value) {
+    if (ch == '\\') {
+      out += "\\\\";
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+// Desktop entries quote Exec arguments; an unescaped quote or backslash in the install
+// path would otherwise produce an entry that never launches.
+std::string quoteExecArgument(std::string_view value) {
+  std::string out;
+  out.reserve(value.size() + 2);
+  for (const char ch : value) {
+    if (ch == '%') {
+      // '%' introduces field codes (%U, %f) inside Exec; a literal one must be doubled.
+      out += "%%";
+      continue;
+    }
+    if (ch == '\\' || ch == '"' || ch == '`' || ch == '$') {
+      out += '\\';
+    }
+    out += ch;
+  }
+  return out;
+}
+
+// Exports the AppImage icon into the hicolor theme (for launchers) and the list cache.
+void exportIcon(
+    const BundledEntry& bundled, const std::string& slug, const std::filesystem::path& icons_dir,
+    const std::filesystem::path& theme_icons_dir
+) {
+  std::error_code error;
+  std::string icon_extension;
+  if (!bundled.icon.empty()) {
+    icon_extension = detectIconExtension(bundled.icon);
+  }
+  removeFileQuietly(theme_icons_dir / "hicolor" / "scalable" / "apps" / (slug + ".svg"));
+  removeFileQuietly(theme_icons_dir / "hicolor" / "256x256" / "apps" / (slug + ".png"));
+  removeFileQuietly(theme_icons_dir / "hicolor" / "256x256" / "apps" / (slug + ".svg"));
+  removeFileQuietly(icons_dir / (slug + ".png"));
+  removeFileQuietly(icons_dir / (slug + ".svg"));
+  if (icon_extension.empty()) {
+    return;
+  }
+  const auto destination = icon_extension == ".svg"
+      ? theme_icons_dir / "hicolor" / "scalable" / "apps" / (slug + icon_extension)
+      : theme_icons_dir / "hicolor" / "256x256" / "apps" / (slug + icon_extension);
+  std::filesystem::create_directories(destination.parent_path(), error);
+  std::filesystem::copy_file(bundled.icon, destination, std::filesystem::copy_options::overwrite_existing, error);
+  std::filesystem::permissions(
+      destination,
+      std::filesystem::perms::owner_read | std::filesystem::perms::owner_write |
+          std::filesystem::perms::group_read | std::filesystem::perms::others_read,
+      std::filesystem::perm_options::replace, error
+  );
+  std::filesystem::create_directories(icons_dir, error);
+  std::filesystem::copy_file(
+      bundled.icon, icons_dir / (slug + icon_extension), std::filesystem::copy_options::overwrite_existing, error
+  );
+}
+
+// install() and refreshStale() share this so a replaced AppImage gets the same desktop
+// entry as a fresh install.
+std::optional<std::filesystem::path> writeDesktopEntry(
+    const std::filesystem::path& applications_dir, const std::string& slug,
+    const std::filesystem::path& appimage, const BundledEntry& bundled, const std::string& name,
+    const std::string& version
+) {
+  std::filesystem::path desktop_path = applications_dir / (slug + ".desktop");
+  if (const auto existing = findExisting(applications_dir, slug + ".desktop"); existing.has_value()) {
+    desktop_path = *existing;
+  }
+
+  std::string desktop = "[Desktop Entry]\n"
+                        "Type=Application\n"
+                        "Name=" + escapeDesktopValue(cleanDesktopValue(name)) + "\n";
+  if (!bundled.generic_name.empty()) {
+    desktop += "GenericName=" + escapeDesktopValue(bundled.generic_name) + "\n";
+  }
+  if (!bundled.comment.empty()) {
+    desktop += "Comment=" + escapeDesktopValue(bundled.comment) + "\n";
+  }
+  desktop += "Exec=appimage-run \"" + quoteExecArgument(appimage.string()) + "\" %U\n";
+  desktop += "Icon=" + slug + "\n";
+  desktop += "Terminal=false\n";
+  desktop +=
+      "Categories=" + escapeDesktopValue(bundled.categories.empty() ? "Utility;" : bundled.categories) + "\n";
+  if (!bundled.mime_types.empty()) {
+    desktop += "MimeType=" + escapeDesktopValue(bundled.mime_types) + "\n";
+  }
+  if (!bundled.keywords.empty()) {
+    desktop += "Keywords=" + escapeDesktopValue(bundled.keywords) + "\n";
+  }
+  if (!bundled.startup_wm_class.empty()) {
+    desktop += "StartupWMClass=" + escapeDesktopValue(bundled.startup_wm_class) + "\n";
+  }
+  if (!version.empty()) {
+    desktop += "X-AppImage-Version=" + version + "\n";
+  }
+  // Kept verbatim: update checks read it back from this entry without reopening the image.
+  if (!bundled.update_information.empty()) {
+    desktop += "X-AppImage-UpdateInformation=" + bundled.update_information + "\n";
+  }
+
+  GError* gerror = nullptr;
+  if (!g_file_set_contents(desktop_path.c_str(), desktop.c_str(), static_cast<gssize>(desktop.size()), &gerror)) {
+    std::fprintf(
+        stderr, "appimage-manager: cannot write %s: %s\n", desktop_path.c_str(),
+        gerror != nullptr ? gerror->message : "unknown error"
+    );
+    if (gerror != nullptr) {
+      g_error_free(gerror);
+    }
+    return std::nullopt;
+  }
+  std::error_code error;
+  std::filesystem::permissions(
+      desktop_path,
+      std::filesystem::perms::owner_read | std::filesystem::perms::owner_write |
+          std::filesystem::perms::group_read | std::filesystem::perms::others_read,
+      std::filesystem::perm_options::replace, error
+  );
+  runProcess({"update-desktop-database", applications_dir.string()});
+  return desktop_path;
+}
+
 } // namespace
 
 Installer::Installer()
@@ -309,6 +454,11 @@ void Installer::setAppsDir(std::filesystem::path dir) {
   if (dir.empty()) {
     return;
   }
+  // Nothing expands a typed "~/Apps"; do it here so the setting is not taken literally.
+  const std::string text = dir.string();
+  if (text == "~" || text.rfind("~/", 0) == 0) {
+    dir = std::filesystem::path(g_get_home_dir()) / text.substr(text == "~" ? 1 : 2);
+  }
   m_appsDir = std::move(dir);
   std::filesystem::create_directories(m_appsDir, error);
 }
@@ -316,7 +466,7 @@ void Installer::setAppsDir(std::filesystem::path dir) {
 std::optional<AppImageInfo> Installer::inspect(const std::filesystem::path& appimage, std::string& error) {
   std::error_code fs_error;
   if (!std::filesystem::exists(appimage, fs_error)) {
-    error = "文件不存在：" + appimage.string();
+    error = i18n::tr("error.file-not-found") + appimage.string();
     return std::nullopt;
   }
 
@@ -376,7 +526,9 @@ std::optional<AppImageInfo> Installer::inspect(const std::filesystem::path& appi
 }
 
 bool Installer::isInstalled(const std::string& slug) const {
-  return std::filesystem::exists(m_appsDir / (slug + ".AppImage"));
+  // install() reuses an existing entry case-insensitively; the check must agree, or the
+  // install page offers i18n::tr("common.install") for a file it will then overwrite as i18n::tr("install.replace").
+  return findExisting(m_appsDir, slug + ".AppImage").has_value();
 }
 
 InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
@@ -407,7 +559,7 @@ InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
   } else {
     std::filesystem::copy_file(info.path, target, std::filesystem::copy_options::overwrite_existing, error);
     if (error) {
-      result.message = "无法写入 " + target.string() + "：" + error.message();
+      result.message = i18n::tr("error.cannot-write") + target.string() + "：" + error.message();
       return result;
     }
   }
@@ -422,99 +574,40 @@ InstallResult Installer::install(const AppImageInfo& info, InstallMode mode) {
 
   const std::string final_slug = target.stem().string();
   BundledEntry bundled = extractBundledEntry(target);
+  // The ELF .upd_info section is the canonical update source (appimagetool writes it);
+  // the desktop entry inside the image usually has no X-AppImage-UpdateInformation.
+  if (bundled.update_information.empty()) {
+    bundled.update_information = readUpdateInformation(target);
+  }
 
-  // Export the bundled icon into the hicolor theme so launchers and panels resolve
-  // "Icon=<slug>" to the app's own artwork instead of the generic manager icon.
-  std::string icon_extension;
-  if (!bundled.icon.empty()) {
-    icon_extension = detectIconExtension(bundled.icon);
-  }
-  removeFileQuietly(m_themeIconsDir / "hicolor" / "scalable" / "apps" / (final_slug + ".svg"));
-  removeFileQuietly(m_themeIconsDir / "hicolor" / "256x256" / "apps" / (final_slug + ".png"));
-  removeFileQuietly(m_themeIconsDir / "hicolor" / "256x256" / "apps" / (final_slug + ".svg"));
-  removeFileQuietly(m_iconsDir / (final_slug + ".png"));
-  removeFileQuietly(m_iconsDir / (final_slug + ".svg"));
-  if (!icon_extension.empty()) {
-    const auto destination = icon_extension == ".svg"
-        ? m_themeIconsDir / "hicolor" / "scalable" / "apps" / (final_slug + icon_extension)
-        : m_themeIconsDir / "hicolor" / "256x256" / "apps" / (final_slug + icon_extension);
-    std::filesystem::create_directories(destination.parent_path(), error);
-    std::filesystem::copy_file(bundled.icon, destination, std::filesystem::copy_options::overwrite_existing, error);
-    std::filesystem::permissions(
-        destination,
-        std::filesystem::perms::owner_read | std::filesystem::perms::owner_write |
-            std::filesystem::perms::group_read | std::filesystem::perms::others_read,
-        std::filesystem::perm_options::replace, error
-    );
-    // Cache the same icon so the list shows it without a second extraction.
-    std::filesystem::create_directories(m_iconsDir, error);
-    std::filesystem::copy_file(
-        bundled.icon, m_iconsDir / (final_slug + icon_extension),
-        std::filesystem::copy_options::overwrite_existing, error
-    );
-  }
+  // The icon the AppImage bundles goes into the hicolor theme (launchers resolve
+  // "Icon=<slug>" through it) and into the list cache. refreshStale() reuses this.
+  exportIcon(bundled, final_slug, m_iconsDir, m_themeIconsDir);
   std::error_code cleanup_error;
   if (!bundled.temp.empty()) {
     std::filesystem::remove_all(bundled.temp, cleanup_error);
   }
 
-  std::string name = bundled.name.empty() ? info.name : cleanDesktopValue(bundled.name);
+  std::string name = bundled.name.empty() ? info.name : bundled.name;
   if (!suffix.empty() && name.size() > 1) {
     name += " " + suffix.substr(1);
   }
   const std::string version = bundled.version.empty() ? info.version : bundled.version;
 
-  std::filesystem::path desktop_path = m_applicationsDir / (final_slug + ".desktop");
-  if (const auto existing = findExisting(m_applicationsDir, final_slug + ".desktop"); existing.has_value()) {
-    desktop_path = *existing;
-  }
-
-  std::string desktop = "[Desktop Entry]\n"
-                        "Type=Application\n"
-                        "Name=" + name + "\n";
-  if (!bundled.comment.empty()) {
-    desktop += "Comment=" + bundled.comment + "\n";
-  }
-  desktop += "Exec=appimage-run \"" + target.string() + "\" %U\n";
-  desktop += "Icon=" + final_slug + "\n";
-  desktop += "Terminal=false\n";
-  desktop += "Categories=" + (bundled.categories.empty() ? "Utility;" : bundled.categories) + "\n";
-  if (!bundled.keywords.empty()) {
-    desktop += "Keywords=" + bundled.keywords + "\n";
-  }
-  if (!bundled.startup_wm_class.empty()) {
-    desktop += "StartupWMClass=" + bundled.startup_wm_class + "\n";
-  }
-  if (!version.empty()) {
-    desktop += "X-AppImage-Version=" + version + "\n";
-  }
-
-  GError* gerror = nullptr;
-  if (!g_file_set_contents(desktop_path.c_str(), desktop.c_str(), static_cast<gssize>(desktop.size()), &gerror)) {
-    result.message = gerror != nullptr ? gerror->message : "无法写入 desktop 文件";
-    if (gerror != nullptr) {
-      g_error_free(gerror);
-    }
+  const auto desktop_path = writeDesktopEntry(m_applicationsDir, final_slug, target, bundled, name, version);
+  if (!desktop_path.has_value()) {
+    result.message = i18n::tr("error.desktop-write");
     return result;
   }
 
-  std::filesystem::permissions(
-      desktop_path,
-      std::filesystem::perms::owner_read | std::filesystem::perms::owner_write |
-          std::filesystem::perms::group_read | std::filesystem::perms::others_read,
-      std::filesystem::perm_options::replace, error
-  );
-
-  runProcess({"update-desktop-database", m_applicationsDir.string()});
-
   result.ok = true;
   result.installedAppImage = target;
-  result.installedDesktop = desktop_path;
-  result.message = suffix.empty() ? "已安装" : "已作为另一个版本安装";
+  result.installedDesktop = *desktop_path;
+  result.message = suffix.empty() ? i18n::tr("notice.installed") : i18n::tr("notice.installed-another");
   return result;
 }
 
-std::vector<InstalledApp> Installer::listInstalled() const {
+std::vector<InstalledApp> Installer::listInstalled() {
   std::vector<InstalledApp> apps;
   std::error_code error;
   if (!std::filesystem::is_directory(m_appsDir, error)) {
@@ -525,7 +618,8 @@ std::vector<InstalledApp> Installer::listInstalled() const {
       break;
     }
     std::error_code file_error;
-    if (!entry.is_regular_file(file_error) || entry.path().extension() != ".AppImage") {
+    const std::string extension = entry.path().extension().string();
+    if (!entry.is_regular_file(file_error) || g_ascii_strcasecmp(extension.c_str(), ".AppImage") != 0) {
       continue;
     }
     InstalledApp app;
@@ -555,15 +649,124 @@ std::vector<InstalledApp> Installer::listInstalled() const {
           app.description = comment;
         }
         g_free(comment);
+        gchar* update = g_key_file_get_string(key_file, "Desktop Entry", "X-AppImage-UpdateInformation", nullptr);
+        if (update != nullptr) {
+          app.updateInformation = update;
+        }
+        g_free(update);
       }
       g_key_file_free(key_file);
     }
+    // An AppImage replaced behind our back leaves a stale desktop entry and icon; the
+    // list would otherwise keep showing the old name, version and artwork.
+    refreshStale(app);
     apps.push_back(std::move(app));
   }
   std::sort(apps.begin(), apps.end(), [](const InstalledApp& a, const InstalledApp& b) {
     return g_ascii_strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
   });
   return apps;
+}
+
+bool Installer::registerDesktop(InstalledApp& app) {
+  std::string inspect_error;
+  const auto info = inspect(app.appimagePath, inspect_error);
+  if (!info.has_value()) {
+    return false;
+  }
+  const std::string slug = app.appimagePath.stem().string();
+  BundledEntry bundled = extractBundledEntry(app.appimagePath);
+  if (bundled.update_information.empty()) {
+    bundled.update_information = readUpdateInformation(app.appimagePath);
+  }
+
+  std::string name = bundled.name.empty() ? info->name : bundled.name;
+  // A numbered side-by-side copy keeps its " 2": the suffix lives in the slug, and the
+  // base app's desktop entry is what marks it as a copy.
+  const auto dash = slug.rfind('-');
+  if (dash != std::string::npos && dash + 1 < slug.size()) {
+    const std::string tail = slug.substr(dash + 1);
+    const bool numbered = std::all_of(tail.begin(), tail.end(), [](char ch) {
+      return std::isdigit(static_cast<unsigned char>(ch)) != 0;
+    });
+    std::error_code base_error;
+    if (numbered && std::filesystem::exists(m_applicationsDir / (slug.substr(0, dash) + ".desktop"), base_error)) {
+      name += " " + tail;
+    }
+  }
+  const std::string version = bundled.version.empty() ? info->version : bundled.version;
+
+  exportIcon(bundled, slug, m_iconsDir, m_themeIconsDir);
+  const auto desktop_path = writeDesktopEntry(m_applicationsDir, slug, app.appimagePath, bundled, name, version);
+  if (!bundled.temp.empty()) {
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(bundled.temp, cleanup_error);
+  }
+  if (!desktop_path.has_value()) {
+    return false;
+  }
+
+  app.name = name;
+  app.version = version;
+  app.description = bundled.comment;
+  app.desktopPath = *desktop_path;
+  return true;
+}
+
+bool Installer::createDesktopEntry(InstalledApp& app) {
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(app.appimagePath, error)) {
+    return false;
+  }
+  const std::string slug = app.appimagePath.stem().string();
+  // The menu only offers this for entries without one; stay idempotent anyway.
+  if (findExisting(m_applicationsDir, slug + ".desktop").has_value()) {
+    return false;
+  }
+  return registerDesktop(app);
+}
+
+bool Installer::refreshStale(InstalledApp& app) {
+  // Only repair entries that exist; a plain file dropped into the directory is not
+  // registered behind the user's back.
+  if (app.desktopPath.empty()) {
+    return false;
+  }
+  std::error_code error;
+  const auto appimage_mtime = std::filesystem::last_write_time(app.appimagePath, error);
+  if (error) {
+    return false;
+  }
+  const auto desktop_mtime = std::filesystem::last_write_time(app.desktopPath, error);
+  if (!error && desktop_mtime >= appimage_mtime) {
+    return false;
+  }
+  return registerDesktop(app);
+}
+
+std::optional<UpdateInfo> Installer::checkUpdate(const InstalledApp& app, std::string& error) {
+  error.clear();
+  // Preferences: the ELF section, then the copy cached in our desktop entry.
+  std::string information = readUpdateInformation(app.appimagePath);
+  if (information.empty()) {
+    information = app.updateInformation;
+  }
+  if (information.empty()) {
+    error = i18n::tr("error.no-update-info");
+    return std::nullopt;
+  }
+  return aim::checkUpdate(information, app.appimagePath, error);
+}
+
+bool Installer::applyUpdate(
+    InstalledApp& app, const UpdateInfo& info, std::string& error, std::function<void(double)> progress,
+    std::atomic<bool>* cancel
+) {
+  error.clear();
+  if (!downloadUpdate(app.appimagePath, info, error, std::move(progress), cancel)) {
+    return false;
+  }
+  return registerDesktop(app);
 }
 
 std::optional<std::filesystem::path> Installer::previewIcon(const AppImageInfo& info) {
@@ -645,15 +848,92 @@ bool trashFile(const std::filesystem::path& path) {
 
 } // namespace
 
+namespace {
+
+std::filesystem::path userBinDir() {
+  return std::filesystem::path(g_get_home_dir()) / ".local" / "bin";
+}
+
+constexpr std::string_view kPathLinkMarker = "appimage-manager path link";
+
+// Single-quote the path for /bin/sh; a literal quote becomes '\''.
+std::string shellQuote(std::string_view value) {
+  std::string out = "'";
+  for (const char ch : value) {
+    if (ch == '\'') {
+      out += "'\\''";
+    } else {
+      out += ch;
+    }
+  }
+  out += "'";
+  return out;
+}
+
+} // namespace
+
+bool Installer::addToPath(const InstalledApp& app) {
+  std::error_code error;
+  const auto dir = userBinDir();
+  std::filesystem::create_directories(dir, error);
+  const auto link = dir / app.slug;
+  std::ofstream file(link, std::ios::trunc);
+  if (!file) {
+    return false;
+  }
+  file << "#!/bin/sh\n# " << kPathLinkMarker << "\nexec appimage-run " << shellQuote(app.appimagePath.string())
+       << " \"$@\"\n";
+  file.close();
+  if (!file) {
+    return false;
+  }
+  std::filesystem::permissions(
+      link,
+      std::filesystem::perms::owner_all | std::filesystem::perms::group_read |
+          std::filesystem::perms::group_exec | std::filesystem::perms::others_read |
+          std::filesystem::perms::others_exec,
+      std::filesystem::perm_options::replace, error
+  );
+  return true;
+}
+
+bool Installer::isOnPath(const InstalledApp& app) const {
+  std::ifstream file(userBinDir() / app.slug);
+  if (!file) {
+    return false;
+  }
+  bool marker = false;
+  bool path = false;
+  for (std::string line; std::getline(file, line);) {
+    if (line.find(kPathLinkMarker) != std::string::npos) {
+      marker = true;
+    }
+    if (line.find(app.appimagePath.string()) != std::string::npos) {
+      path = true;
+    }
+  }
+  return marker && path;
+}
+
+bool Installer::removeFromPath(const InstalledApp& app) {
+  if (!isOnPath(app)) {
+    return false;
+  }
+  std::error_code error;
+  std::filesystem::remove(userBinDir() / app.slug, error);
+  return !error;
+}
+
 InstallResult Installer::uninstall(const InstalledApp& app) {
   InstallResult result;
   std::error_code error;
   if (!trashFile(app.appimagePath)) {
-    result.message = "无法移到回收站：" + app.appimagePath.string();
+    result.message = i18n::tr("error.trash") + app.appimagePath.string();
     return result;
   }
+  // Only the AppImage itself is recoverable; metadata and links are disposable.
   if (!app.desktopPath.empty()) {
-    trashFile(app.desktopPath);
+    removeFileQuietly(app.desktopPath);
   }
   const std::string slug = app.appimagePath.stem().string();
   // Binaries and icons are regenerated on the next install; remove the copies we own.
@@ -662,9 +942,10 @@ InstallResult Installer::uninstall(const InstalledApp& app) {
   removeFileQuietly(m_themeIconsDir / "hicolor" / "256x256" / "apps" / (slug + ".svg"));
   removeFileQuietly(m_iconsDir / (slug + ".png"));
   removeFileQuietly(m_iconsDir / (slug + ".svg"));
+  removeFromPath(app);
   runProcess({"update-desktop-database", m_applicationsDir.string()});
   result.ok = true;
-  result.message = "已移到回收站：" + app.name;
+  result.message = i18n::tr("notice.trashed") + app.name;
   return result;
 }
 

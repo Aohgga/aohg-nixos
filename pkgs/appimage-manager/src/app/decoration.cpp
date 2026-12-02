@@ -66,6 +66,22 @@ void DecorationManager::apply(xdg_toplevel* toplevel, Mode mode) {
   }
 }
 
+void DecorationManager::setMode(Mode mode) {
+  if (m_decoration == nullptr) {
+    return;
+  }
+  switch (mode) {
+  case Mode::ServerSide:
+    zxdg_toplevel_decoration_v1_set_mode(m_decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+    break;
+  case Mode::ClientSide:
+    zxdg_toplevel_decoration_v1_set_mode(m_decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
+    break;
+  case Mode::Auto:
+    break;
+  }
+}
+
 void DecorationManager::destroy() {
   if (m_decoration != nullptr) {
     zxdg_toplevel_decoration_v1_destroy(m_decoration);

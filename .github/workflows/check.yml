@@ -30,3 +30,31 @@ jobs:
         run: |
           nix-instantiate default.nix \
             -A "nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel"
+
+  build-package:
+    # Public repo: standard runners are free. Building catches noctalia lib/ API
+    # changes that an eval-only check would miss.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: build-package-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Build appimage-manager
+        run: |
+          nix-build -E '
+            let
+              inputs = import ./.tack { };
+              pkgs = import inputs.nixpkgs { system = "x86_64-linux"; };
+            in
+            pkgs.callPackage ./pkgs/appimage-manager/nix/package.nix {
+              noctaliaSrc = inputs.noctalia;
+            }'
+

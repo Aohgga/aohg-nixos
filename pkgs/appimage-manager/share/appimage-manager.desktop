@@ -9,3 +9,4 @@ Terminal=false
 Categories=Utility;
 MimeType=application/x-iso9660-appimage;application/vnd.appimage;
 StartupNotify=true
+StartupWMClass=appimage-manager
