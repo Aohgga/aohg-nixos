@@ -41,6 +41,12 @@ let
     output_path = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/firefox-buttons.css"
     pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/firefox-input.sh\" > /dev/null"
     post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/firefox-apply.sh\""
+
+    # appimage-manager 的配色模板：noctalia 渲染到应用自己的 colors.toml，
+    # 应用启动时读取，并在运行时跟随文件变化。
+    [theme.templates.user.appimage_manager_colors]
+    input_path  = "~/.config/noctalia/templates/appimage-manager/colors.toml"
+    output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
   '';
 in
 {
@@ -69,6 +75,7 @@ in
     "noctalia/templates/umbriel-gtk/firefox-apply.sh".source = ./umbriel-gtk/firefox-apply.sh;
     "noctalia/templates/umbriel-gtk/firefox-buttons.css".source = ./umbriel-gtk/firefox-buttons.css;
     "noctalia/templates/umbriel-palette/umbriel.toml".source = ./umbriel-palette/umbriel.toml;
+    "noctalia/templates/appimage-manager/colors.toml".source = ./appimage-manager/colors.toml;
 
     # GTK3 的界面设置。窗口按钮布局在 NixOS 侧的 programs.dconf 里。
     "gtk-3.0/settings.ini".text = ''
