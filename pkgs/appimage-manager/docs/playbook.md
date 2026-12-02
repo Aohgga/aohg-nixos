@@ -110,3 +110,17 @@
 - 中文回复，先给证据（截图/日志/构建 hash），不要说"应该可以"。
 - UI 改动一律先参考 luciole/noctalia 的现成实现，不要自创。
 - 部署命令：`cd ~/.config/aohg-nixos && sudo nixos-rebuild switch --file default.nix --attr nixosConfigurations.Mech`（需要用户执行）。
+
+## 15. 拆分与独立设置窗口（2026-12）
+
+- 类声明移到 `application.h` 后按 `config` / `manager_page` / `settings_page` / `install_page` 拆文件；
+  默认参数只留在声明，函数块提取用括号计数。
+- 设置页改为第二进程 `--settings` 窗口；`main` 必须先识别它再调用 `runCli`（否则 asset roots 二次初始化抛错）。
+  主窗口每秒检查 `config.toml` mtime 热重载，`applyConfigToUi()` 里不重建窗口装饰。
+- 运行时切换「系统标题栏」用 `DecorationManager::setMode()`；重建 decoration 对象会触发
+  `xdg_toplevel_decoration must not have a buffer at creation`。
+- 布局切换动画依赖应用持有的 `AnimationManager`，必须同时挂到 `Surface` 和场景根节点。
+- 右键菜单紧凑：`contentScale = 0.85` + `textScale = 1/0.85`（只缩行高、不缩字体），无阴影/无边框。
+- 卸载只把 AppImage 本体进回收站，desktop/图标/PATH 链接永久删除。
+
+详细数值和步骤见 `skills/luciole-ui-parity.md` 与 `skills/window-modes-and-hot-reload.md`。

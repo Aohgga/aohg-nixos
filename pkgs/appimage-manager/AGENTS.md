@@ -11,6 +11,8 @@ C++23 + meson 自绘 UI 的 AppImage 管理器。UI 使用 noctalia-ui 静态库
 
 规则：**不自创控件**。设置行、下拉、滑块、tooltip、卡片、事件路由先找 luciole/noctalia 的现成写法照抄，再按本项目的窗口尺寸调整。
 
+具体数值与方法见 `skills/luciole-ui-parity.md`；设置窗口/热重载/装饰/动画/PATH 链接见 `skills/window-modes-and-hot-reload.md`。
+
 ## 硬性规则（都踩过坑）
 
 1. **designated initializer 必须与结构体字段声明顺序一致**，否则编译失败或字段错位。
@@ -23,6 +25,12 @@ C++23 + meson 自绘 UI 的 AppImage 管理器。UI 使用 noctalia-ui 静态库
 8. 字体：家族用 fontconfig 枚举后 `renderer.setTextFontFamily(...)`；缩放用 `m_surface->renderTarget().setTextScale(...)` 后重建（照 noctalia `SettingsWindow::setTextScale`）。拖动滑块时只更新数字，松手才应用，避免重排抖动。
 9. 列表/网格的内容区四周边距统一 8px（scroll viewport 四边 padding），别在网格容器上再加左右 padding。
 10. 安装页左侧图标用 `Installer::previewIcon(info)` 显示 AppImage 自带图标，提取失败才回退 `package` glyph。
+11. 布局切换动画要求应用自己持有 `AnimationManager`：构造后 `surface->setAnimationManager(...)`，每次 rebuild 后 `m_root->setAnimationManager(...)`。少任何一处，`animate()` 都会被静默跳过（见 `skills/window-modes-and-hot-reload.md` §4）。
+12. 「系统标题栏和边框」运行中切换只能 `DecorationManager::setMode()`；销毁重建 decoration 会触发 `must not have a buffer at creation` 并退出（§3）。
+13. 右键菜单紧凑模式用 `contentScale = 0.85` + `textScale = 1/0.85` 抵消字体缩放，只缩行高；无阴影用 `setShadowConfig({.alpha = 0})`，无边框在打开期间 `setPopupBordersEnabled(false)`、关闭恢复（§5）。
+14. 卸载语义：只有 AppImage 本体进回收站，desktop/图标/PATH 链接永久删除（§7）。
+15. 拆分类到多文件时：类声明进 `application.h`；默认参数只留在声明；从类体提取函数块用括号计数而不是缩进（§8）。跨文件用到的匿名 namespace 常量/函数（`kToolbarHeight`、`formatSize`、`StretchArea` 等）要移到对应文件或头文件。
+16. UI 对齐 luciole 前先读它的源码取确切数值，别按截图猜；改完注意 `setPadding/setGap` 的先后覆盖顺序（见 `skills/luciole-ui-parity.md`）。
 
 ## 构建与验证
 
@@ -42,8 +50,13 @@ scripts/verify-ui.sh manager        # 主界面
 
 ## 文件地图
 
-- `src/app/app.cpp` — 三个视图（管理器/设置/安装）、配置读写、调色板、tooltip、事件路由、窗口装饰集成
-- `src/app/installer.cpp` — inspect/install/uninstall/listInstalled/iconFor/previewIcon、desktop 条目与 hicolor 图标
+- `src/app/application.h` — `Application` 声明 + 共享 `StretchArea`
+- `src/app/app.cpp` — `run()`、事件路由、主循环、窗口 chrome（strip/title/buttons）、tooltip、配置应用
+- `src/app/config.cpp` — `AppConfig` 读写（原子写）、路径、内置/Noctalia palette
+- `src/app/manager_page.cpp` — 管理器视图、工具栏、列表/网格、右键菜单、更新/安装任务、拖放
+- `src/app/settings_page.cpp` — 设置页、搜索过滤、重置、紧凑菜单开关
+- `src/app/install_page.cpp` — 安装视图
+- `src/app/installer.cpp` — inspect/install/uninstall/listInstalled/iconFor/previewIcon、desktop 条目与 hicolor 图标、PATH 链接
 - `src/app/log.h` / `log.cpp` — 调试日志（设置 → 行为 → 调试日志，或 `APPIMAGE_MANAGER_DEBUG=1`），路径 `$XDG_STATE_HOME/appimage-manager/debug.log`
 - `src/app/decoration.cpp` — xdg-decoration（SSD/CSD 切换）
 - `src/app/main_loop.cpp` — 主循环（poll 源、帧工作、DeferredCall 驱动）
