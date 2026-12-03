@@ -1,7 +1,7 @@
 {
   "$declared": {
     "agenix": "github:ryantm/agenix",
-    "app-manager": "github:kem-a/AppManager",
+    "appimage-manager": "github:Aohgga/appimage-manager",
     "deepseek-harness": "github:moraxyc/deepseek-harness.nix",
     "hjem": "github:feel-co/hjem",
     "impermanence": "github:nix-community/impermanence",
@@ -23,13 +23,13 @@
     "lastModified": 1795823210,
     "public": true
   },
-  "app-manager": {
+  "appimage-manager": {
     "type": "github",
-    "owner": "kem-a",
-    "repo": "AppManager",
-    "rev": "5f58fc39175ae396cafc376e5b86f90a6666f873",
-    "narHash": "sha256-HgLrSUe9BrBlHFl2rpR0SICxy264f7SNpmxIv7kH6nk=",
-    "lastModified": 1795903975,
+    "owner": "Aohgga",
+    "repo": "appimage-manager",
+    "rev": "0df2fd3cdd3af0f318162b5251e9ca38f86ff533",
+    "narHash": "sha256-hbXne0O00wU0z98FTTawc3qlIJOY/UCndUG80RiqQJ0=",
+    "lastModified": 1796274706,
     "public": true
   },
   "deepseek-harness": {

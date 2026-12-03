@@ -1,29 +1,13 @@
-# AppImage 支持：binfmt（appimage-run）由 programs.appimage 提供，
-# AppImage 管理器负责把文件放进 ~/Applications 并注册桌面条目。
+# AppImage 支持：本模块默认开启 programs.appimage（binfmt + appimage-run），
+# 并把 .AppImage 文件关联到 AppImage 管理器。
+# 包本身来自独立仓库（.tack/pins.toml 的 appimage-manager 输入）。
 { inputs, pkgs, ... }:
-let
-  appimage-manager = pkgs.callPackage ../../../pkgs/appimage-manager/nix/package.nix {
-    noctaliaSrc = inputs.noctalia;
-  };
-in
 {
-  programs.appimage = {
+  imports = [ inputs.appimage-manager.nixosModules.default ];
+
+  programs.appimage-manager = {
     enable = true;
-    package = pkgs.appimage-run.override {
-      extraPkgs = pkgs: [
-        pkgs.libepoxy
-      ];
-    };
-    binfmt = true;
-  };
-
-  environment.systemPackages = [
-    appimage-manager
-  ];
-
-  # xdg-open 一个 AppImage 时交给管理器选择安装/替换/共存。
-  xdg.mime.defaultApplications = {
-    "application/x-iso9660-appimage" = "appimage-manager.desktop";
-    "application/vnd.appimage" = "appimage-manager.desktop";
+    # 部分 AppImage 需要 libepoxy（原来手写 appimage-run.override 的那项）。
+    appimageRun.extraPackages = [ pkgs.libepoxy ];
   };
 }
