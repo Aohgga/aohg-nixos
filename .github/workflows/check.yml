@@ -52,9 +52,6 @@ jobs:
           nix-build -E '
             let
               inputs = import ./.tack { };
-              pkgs = import inputs.nixpkgs { system = "x86_64-linux"; };
             in
-            pkgs.callPackage ./pkgs/appimage-manager/nix/package.nix {
-              noctaliaSrc = inputs.noctalia;
-            }'
+            inputs.appimage-manager.packages.x86_64-linux.default'
 
