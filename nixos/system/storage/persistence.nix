@@ -148,7 +148,7 @@ in
     }
     {
       "${homeRoot}" = {
-        allowTrash = mech;
+        allowTrash = true;
         hideMounts = true;
         users.${user} = {
           directories = homeDirectories;
