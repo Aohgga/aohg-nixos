@@ -27,9 +27,9 @@
     "type": "github",
     "owner": "Aohgga",
     "repo": "appimage-manager",
-    "rev": "acad53c83436228a03d05c1e0414f4327c7a7956",
-    "narHash": "sha256-Gq8QBd/qKTrbXU0BCX7lWodtFazwJk+DzvR0bpv+eP0=",
-    "lastModified": 1796317036,
+    "rev": "3449bd56ac4a615055fe706626bdd647b84ea4ed",
+    "narHash": "sha256-JWRplt53rHTo7Kh/PR5Z7ZrCRIs06oMH6p9MerZwpvU=",
+    "lastModified": 1796317721,
     "public": true
   },
   "deepseek-harness": {
