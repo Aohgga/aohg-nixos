@@ -1,5 +1,4 @@
-# AppImage 支持：本模块默认开启 programs.appimage（binfmt + appimage-run），
-# 并把 .AppImage 文件关联到 AppImage 管理器。
+# AppImage 支持：应用直接运行（不依赖 appimage-run），.AppImage 文件关联到管理器。
 # 包本身来自独立仓库（.tack/pins.toml 的 appimage-manager 输入）。
 { inputs, pkgs, ... }:
 {
@@ -7,7 +6,7 @@
 
   programs.appimage-manager = {
     enable = true;
-    # 部分 AppImage 需要 libepoxy（原来手写 appimage-run.override 的那项）。
-    appimageRun.extraPackages = [ pkgs.libepoxy ];
+    # 补 AppImage 缺少的宿主库（装进系统 profile）。
+    extraPackages = [ pkgs.libepoxy ];
   };
 }
