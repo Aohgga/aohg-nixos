@@ -8,8 +8,6 @@
     neovim
     nil
     nixd
-    nixfmt
-    statix
     zed-editor
   ];
 }

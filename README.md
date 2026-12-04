@@ -118,7 +118,6 @@ nrs                          # 切换本机配置；子命令见 nixos/system/to
 nrs update                   # tack update，并检查本地包的上游版本
 nrs bump                     # 只检查本地包，有新版本才改版本号和哈希
 bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化根、断链、单元）
-nixfmt nixos/*.nix   # 格式化；会重排文件，按 AGENTS 的规则慎用
 ```
 
 ## 运维
