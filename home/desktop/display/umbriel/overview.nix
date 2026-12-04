@@ -3,13 +3,13 @@
 {
   programs.umbriel.settings = {
     overview = {
-      background_blur = false;
+      zoom = 0.5;
       scroll_factor_horizontal = 1.0;
       scroll_factor_vertical = 1.0;
-      shortcut_keys = "1234567890";
-      shortcuts = true;
+      background_blur = false;
       workspace_wallpaper = false;
-      zoom = 0.5;
+      shortcuts = true;
+      shortcut_keys = "1234567890";
     };
   };
 }

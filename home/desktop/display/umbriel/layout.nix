@@ -2,13 +2,10 @@
 { ... }:
 {
   programs.umbriel.settings = {
+    mode = "stacking";
     layout = {
       gap = 5;
-      extent_presets = [
-        0.333
-        0.5
-        0.667
-      ];
+      extent_presets = [ 0.333 0.5 0.667 ];
       new_exits_fullscreen = "all";
       client_maximize = "column";
       struts = {
@@ -22,6 +19,7 @@
         center_underfull_strip = true;
         center_focused = "on_overflow";
         center_on_overview_select = false;
+        scroll_step = 60;
       };
       dwindle = {
         preserve_split = false;
@@ -43,7 +41,6 @@
         scroll_switches_tabs = true;
         middle_click_closes = false;
       };
-      mode = "stacking";
     };
   };
 }

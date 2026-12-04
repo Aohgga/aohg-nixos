@@ -3,45 +3,20 @@
 {
   programs.umbriel.settings = {
     input = {
-      client_window_drag = true;
-      middle_click_paste = false;
-      window_drag_toggle = "none";
-      cursor = {
-        follows_focus = false;
-        hardware_cursor = true;
-        hide_timeout_ms = 0;
-        hide_when_typing = true;
-        size = 20;
-        theme = "Bibata-Modern-Ice";
-      };
-      drag_edge_scroll = {
-        delay_ms = 100;
-        enabled = true;
-        max_speed = 1500.0;
-        trigger_zone = 30;
-      };
-      focus = {
-        follows_mouse = "off";
-        follows_mouse_max_scroll = 0.5;
-      };
       keyboard = {
         layout = "";
-        numlock_toggle = true;
-        options = "";
-        repeat_delay = 300;
-        repeat_rate = 50;
-        track_layout = "global";
         variant = "";
-      };
-      mouse = {
-        accel_profile = "adaptive";
-        natural_scroll = false;
-        scroll_button = "MouseBack";
-        scroll_button_lock = false;
-        scroll_wheel_step = 60;
-        sensitivity = 0.0;
+        options = "";
+        model = "";
+        repeat_rate = 50;
+        repeat_delay = 300;
+        numlock_toggle = true;
+        track_layout = "global";
       };
       touchpad = {
+        enabled = true;
+        tap = true;
+        tap_and_drag = true;
         accel_profile = "adaptive";
         click_method = "clickfinger";
         disable_on_external_mouse = false;
@@ -49,7 +24,37 @@
         natural_scroll = true;
         scroll_factor = 1.5;
         sensitivity = 0.5;
-        tap = true;
+      };
+      mouse = {
+        natural_scroll = false;
+        left_handed = false;
+        accel_profile = "adaptive";
+        sensitivity = 0.0;
+        scroll_button = "MouseBack";
+        scroll_button_lock = false;
+      };
+      focus = {
+        follows_mouse = "off";
+        follows_mouse_max_scroll = 0.5;
+        hover_raises = true;
+      };
+      cursor = {
+        theme = "Bibata-Modern-Ice";
+        size = 20;
+        hardware_cursor = true;
+        follows_focus = false;
+        hide_when_typing = true;
+        hide_timeout_ms = 0;
+      };
+      client_window_drag = true;
+      window_drag_toggle = "none";
+      mod_right_double_click = "none";
+      middle_click_paste = false;
+      drag_edge_scroll = {
+        enabled = true;
+        trigger_zone = 30;
+        delay_ms = 100;
+        max_speed = 1500.0;
       };
     };
   };

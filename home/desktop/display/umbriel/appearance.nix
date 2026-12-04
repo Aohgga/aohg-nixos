@@ -6,10 +6,12 @@
       prefer_no_csd = true;
       border_width = 1;
       outer_border_width = 0;
+      corner_radius = 13;
       drag_opacity = 1;
       opaque_fullscreen = true;
       blur = {
         enabled = true;
+        client_requests = true;
         optimized = true;
         passes = 3;
         radius = 6;
@@ -23,6 +25,22 @@
         softness = 10;
         offset_x = 2;
         offset_y = 2;
+      };
+      title_bar = {
+        mode = "negotiated";
+        height = 32;
+        font = "苹方-简 中黑体 10";
+        title_align = "center";
+        button_position = "right";
+        buttons = [ "minimize" "maximize" "close" ];
+        button_size = 19;
+        button_gap = 13;
+        button_padding = 13;
+        button_corner_radius = -1;
+        button_glyph = "never";
+        button_glyph_size = 8;
+        button_glyph_stroke = -1;
+        button_background = true;
       };
       tab_bar = {
         style = "titles";
@@ -40,27 +58,6 @@
         max_tabs = 0;
         overflow = "scroll";
       };
-      title_bar = {
-        mode = "negotiated";
-        title_align = "center";
-        button_position = "right";
-        buttons = [
-          "minimize"
-          "maximize"
-          "close"
-        ];
-        button_size = 19;
-        button_gap = 13;
-        button_padding = 13;
-        button_corner_radius = -1;
-        button_glyph = "always";
-        button_glyph_size = 8;
-        button_glyph_stroke = -1;
-        button_background = true;
-        font = "苹方-简 中黑体 10";
-        height = 32;
-      };
-      corner_radius = 13;
     };
   };
 }
