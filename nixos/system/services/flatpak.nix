@@ -27,6 +27,11 @@
     update.onActivation = false;
   };
 
+  aohg.persistence.home.directories = [
+    ".local/share/flatpak"
+    ".var/app"
+  ];
+
   aohg.persistence.system.directories = [
     "/var/lib/flatpak"
   ];
