@@ -6,7 +6,7 @@
 
   programs.appimage-manager = {
     enable = true;
-    # 补 AppImage 缺少的宿主库（装进系统 profile）。
+    # 补 AppImage 缺少的宿主库：库目录经 AIM_EXTRA_LIBS 进沙箱，包本身进系统 profile。
     extraPackages = [ pkgs.libepoxy ];
   };
 }
