@@ -16,9 +16,9 @@
   配置，`hosts/` 放每台机器的入口和专属配置。前两棵按同一套类目组织：
 
   ```
-  system/{boot,core,locale,network,security,services,storage,tools}/
+  system/{aohg,boot,core,locale,network,security,services,storage,tools}/
   desktop/{display,input,theme}/
-  apps/{browser,cli,editor,file,game,media,net,office,term}/
+  apps/{AudioVideo,Development,Education,Game,Graphics,Network,Office,Settings,System,Utility}/
   ```
 
   `home/` 只有 `core/`、`desktop/`、`apps/`（没有 system 层）。`hosts/<Host>/` 内部
@@ -49,9 +49,8 @@
   脚本。
 - 模块取依赖用函数参数 `{ inputs, ... }`：`outputs.nix` 把 `inputs` 放进 `specialArgs`，
   NixOS 模块和 home 模块都能拿到同一份。
-- `local.*` 是本仓库自定义选项（`local.primaryUser`、`local.fonts`），不是上游选项；
-  `local.primaryUser` 定义在 `nixos/system/core/user.nix`，`local.fonts` 定义在
-  `home/default.nix`。
+- `aohg.*` 是本仓库自定义选项（`aohg.primaryUser`、`aohg.packages`、
+  `aohg.persistence.*`），不是上游选项；定义集中在 `nixos/system/aohg/`。
 
 ## 目录职责
 
@@ -64,16 +63,18 @@
 | 本地化 | `nixos/system/locale/` |
 | 网络与代理 | `nixos/system/network/` |
 | 安全与密文 | `nixos/system/security/` |
-| 系统服务（appimage、dsh、flatpak、虚拟化、调优） | `nixos/system/services/` |
-| 存储（持久化、journald、fstrim） | `nixos/system/storage/` |
+| 系统服务（dsh、flatpak、调优） | `nixos/system/services/` |
+| 存储（journald、fstrim） | `nixos/system/storage/` |
 | 维护命令（nrs） | `nixos/system/tools/` |
 | 显示、输入法、主题 | `nixos/desktop/{display,input,theme}/` |
-| 具体应用 | `nixos/apps/<类目>/`、`home/apps/<类目>/` |
+| 软件安装（用户级） | `nixos/apps/<大类>/`（`users.users.<user>.packages`） |
+| 具体应用的配置 | `home/apps/<大类>/`（只写 `xdg.*.files`） |
 | 本地维护的包 | `pkgs/`（overlay 在 `nixos/system/core/overlays.nix` 注入） |
 | 版本跟踪名单 | `pkgs/updatable.txt`（`nrs update` / `nrs bump` 读取；不在名单的本地包如 mouselook 不跟版本） |
 | 本地包的版本更新入口 | `scripts/update-pkgs.nix`（`nrs bump` 用它调 nix-update） |
 | 只对某台机器成立（硬件、GPU、分区、持久化、专属包/服务） | `hosts/<Host>/nixos/`、`hosts/<Host>/home/` |
-| 持久化路径（唯一来源） | `nixos/system/storage/persistence.nix` |
+| 自定义选项（aohg.*） | `nixos/system/aohg/`（primary-user） |
+| 持久化实现 | `nixos/system/persistence/`（aohg.persistence 接口、impermanence 精简版、btrfs wipe） |
 | 通用 NixOS / home 组合根 | `nixos/default.nix`、`home/default.nix` |
 | 用户模块的挂载点 | `home/default.nix` 的 `hjem.users.<user>.imports` |
 | 一台机器的两个入口 | `hosts/<Host>/default.nix`、`hosts/<Host>/home/default.nix` |
@@ -84,20 +85,22 @@
 | agenix CLI 规则 | `agenix-rules.nix`（必须放在根目录） |
 
 类目目录统一两层，`system/`、`desktop/`、`apps/` 本身不放文件。类目名照搬当前激活的
-配置，新增类目要先在这里登记。一个文件放哪个目录由“它是什么”决定，不由它属于 NixOS
-还是 home 决定；同一功能的两个文件在两侧放在同名类目里
-（`nixos/desktop/theme/theme.nix` ↔ `home/desktop/theme/theme.nix`）。
+配置，新增类目要先在这里登记。`apps/` 下的类目用 freedesktop 主分类名（PascalCase：
+`AudioVideo`、`Development`、`Education`、`Game`、`Graphics`、`Network`、`Office`、
+`Settings`、`System`、`Utility`），两侧目录同名。一个文件放哪个目录由“它是什么”决定，
+不由它属于 NixOS 还是 home 决定；同一功能的两个文件在两侧放在同名类目里
+（`nixos/apps/AudioVideo/mpv.nix` ↔ `home/apps/AudioVideo/mpv.nix`）。
 
-`hosts/<Host>/nixos/hardware/hardware-configuration.nix` 放 `nixos-generate-config` 生成
-的内容；手写的硬件配置放在同目录（`audio.nix`、`bluetooth.nix`、`graphics.nix`、
-`reims-vgpu.nix` 等），启动相关放在 `hosts/<Host>/nixos/system/boot.nix`。
+`hosts/<Host>/nixos/` 下按领域拆，没有单独的 hardware-configuration.nix：启动相关
+（initrd 模块、内核模块）放 `system/boot.nix`；`fileSystems` 放 `system/filesystem.nix`；
+音频、蓝牙、显卡、vGPU 等放 `hardware/` 下对应模块。
 
 硬件配置只写主机层，即使两台机器当前内容相同也不上移到 `nixos/`：音频、蓝牙、
 显卡、内核模块、内核分支、固件这类配置与具体硬件绑定，两边迟早分叉，上移后每次
 分叉都要拆模块。通用层只放与硬件无关的部分。
 
 模块目录里的数据文件跟着模块走：模块是 `<name>.nix`，它引用的补丁、模板放在同名的
-`<name>/` 目录里（`nixos/apps/gpu-screen-recorder/cursor-bgra.patch`、
+`<name>/` 目录里（`nixos/apps/AudioVideo/gpu-screen-recorder/cursor-bgra.patch`、
 `home/desktop/theme/umbriel-gtk/`）。这样 `ls` 一眼能看出哪个文件配哪个数据目录。
 
 ## 配置边界
@@ -122,7 +125,7 @@ include/drop-in、或 config 与 state 分离）：
 - fcitx5 自己的设置交给 fcitx5-configtool；`fcitx5/rime/default.custom.yaml` 属于 rime
   的文件配置，写进 Nix 没有问题。
 - 应用仍然需要写入运行数据的目录照样要持久化（比如 yazi 仍保留 `.config/yazi` 和
-  `.local/state/yazi`），登记的唯一位点是 `nixos/system/storage/persistence.nix`。
+  `.local/state/yazi`），在对应模块里用 `aohg.persistence.*` 登记。
   只读的 store 链接会让图形界面保存失败，如果 GUI 应用的配置是 store 链接，就说明有 bug。
 - 包来源按机器分：Mech 优先 flatpak 等运行时，Legion 空间小、避免 flatpak。
   flatpak 版应用（如 localsend）在 NixOS 侧只保留端口/服务，用户级包交给 flatpak 管理。
@@ -152,39 +155,43 @@ strings -a "$(readlink -f "$(command -v <app>)")" | grep -E "/etc/(xdg/)?<app>"
 | 应用 | 系统级配置目录 | 结论 |
 | --- | --- | --- |
 | mpv | `/etc/mpv`（`mpv.conf`、`script-opts/`） | 配置写 home（`~/.config/mpv`），见下 |
-| swayimg | `/etc/xdg/swayimg` | 写 `nixos/apps/swayimg.nix` |
+| swayimg | `/etc/xdg/swayimg` | 写 `nixos/apps/Graphics/swayimg.nix` |
 | fish | `/etc/fish/config.fish` | 系统级已有登录 shell 设置；用户配置由 hjem 写 `~/.config/fish` |
 | kitty、yazi、ttyper、umbriel、noctalia | 二进制里没有 `/etc` 路径 | 只能写 home（hjem） |
 | go-musicfox | 只有 XDG 库的通用 `/etc/xdg`，没有应用专属路径 | 按只能写 home 处理 |
 | GTK | 只有用户级 `settings.ini`（`libgtk` 里没有 `/etc/gtk-3.0`） | 只能写 home |
 
-mpv 是例外：二进制会读 `/etc/mpv`，但配置写在 home（`home/apps/media/mpv.nix` 的
+mpv 是例外：二进制会读 `/etc/mpv`，但配置写在 home（`home/apps/AudioVideo/mpv.nix` 的
 `~/.config/mpv`），`/etc/mpv` 只由 nixpkgs 提供默认目录。
 
 应用配置直接内联在模块里（多行文本用 `''` 字符串或 attrset），不集中到单独的数据目录：
-`home/apps/media/mpv.nix` 的 `mpv.conf` 和 `modernz-locale.json` 都写在这一处；Mech 的
+`home/apps/AudioVideo/mpv.nix` 的 `mpv.conf` 和 `modernz-locale.json` 都写在这一处；Mech 的
 jellyfin-mpv-shim 需要同一份 `mpv.conf` 时也内联一份，改动要同步。
 
 ## 持久化
 
-持久化集中在一个文件：`nixos/system/storage/persistence.nix`。应用模块不登记持久化，也不要再
-引入 `local.persistence` 之类的注册表选项——需要保留的路径直接加进那个文件的列表。
-全部走 NixOS 侧的 `environment.persistence`（impermanence），hjem 不参与持久化。
+持久化由每个应用/系统模块自己登记，接口是 `aohg.persistence.*`（定义在
+`nixos/system/persistence/aohg.nix`），不要直接写 `environment.persistence`：
 
-- `systemDirectories`：系统级路径，统一挂在 `/persistent`。
-- `homeDirectories` / `homeFiles`：用户 home 里的路径。home 的持久化根由主机决定：
-  Mech 是 `/persist-home`（btrfs 子卷），Legion 是 `/persistent`（home 是 tmpfs 与系统
-  共用分区）。单机专属的条目放在 `lib.optionals mech [...]` / `lib.optionals (!mech) [...]`
-  两段里，不要散回主机模块。
-- 单文件必须 `method = "symlink"`：bind mount 下 KConfig/QSaveFile 的 rename 会返回
-  EBUSY。单文件由 `systemd.tmpfiles` 开机预建，不需要手动 touch。
-- 列表按字母排序，主机专属的两段附在末尾。
-- 主机模块只管文件系统、wipe 服务和 swap，不写持久化路径。
+- `aohg.persistence.home.directories`：主用户 home 下的目录。
+- `aohg.persistence.home.files`：主用户 home 下的单文件；封装会自动用 symlink，并由
+  `systemd.tmpfiles` 开机预建（bind mount 下 KConfig/QSaveFile 的 rename 会返回 EBUSY）。
+- `aohg.persistence.system.directories`：系统级路径，统一挂在 `/persistent`。
+
+home 持久化根由主机决定（Mech 是 `/persist-home` 的 btrfs 子卷，Legion 是 tmpfs 上的
+`/persistent`），由封装处理，模块不需要关心。单机专属条目写在主机模块里，用
+`lib.optionals (config.networking.hostName == "Mech")` 判断。列表按字母排序。
+
+hjem 不参与持久化。`nixos/system/persistence/` 是持久化的全部实现：`aohg.nix` 是对外
+接口（`aohg.persistence.*` → `environment.persistence`），`impermanence.nix` 等是精简后
+vendored 的 impermanence（去掉了 home-manager 集成、legacy 选项移除、warnings 和
+`/etc/machine-id` 特判），`btrfs-wipe.nix` 是 Mech 的 btrfs 子卷 wipe。不再作为 tack
+input 引入。
 
 ## 命名
 
-- 目录使用小写 kebab-case；只有 `hosts/<Host>/` 使用 PascalCase，并且必须等于
-  `networking.hostName`。
+- 目录使用小写 kebab-case；`hosts/<Host>/` 使用 PascalCase（必须等于
+  `networking.hostName`），`apps/` 下的大类目录使用 freedesktop 主分类名。
 - 文件名使用小写 kebab-case、单数；文件名就是模块名，模块名不再单独声明。移动或改名
   文件必须同步改引用它的 `imports` 列表。
 - 同一个功能在两侧都有配置时就写两个文件，文件名和类目目录都相同，分别放在
@@ -200,6 +207,13 @@ jellyfin-mpv-shim 需要同一份 `mpv.conf` 时也内联一份，改动要同�
 - 增加通用功能：在对应一侧的领域目录新建模块，然后在 `nixos/default.nix` 的
   `imports` 或 `home/default.nix` 的 `hjem.users.<user>.imports` 里加一行。
   **没有自动收集**：新文件不加进列表就不会生效，也不会报错。
+- 装软件：hjem 模块只写配置，不写 `packages`。用户级软件在
+  `nixos/apps/<大类>/` 里写 `aohg.packages`（映射到 `users.users.<user>.packages`）；
+  系统级服务/工具用 `environment.systemPackages` 或对应的 NixOS 选项。
+- `nixos/apps/<大类>/` 下两种模块都允许：只装包的写 `aohg.packages`；
+  需要系统配置的（服务、portal、`environment.etc`、kernel 模块等）直接写 NixOS 选项，
+  不要为了统一硬拆成用户包。GUI 应用和服务一个应用一个文件；纯 CLI 工具可以合并在
+  一个模块里。
 - 增加单机专属功能：写进 `hosts/<Host>/system/` 或
   `hosts/<Host>/home/`，在该主机的入口里加一行 import。
 - 通用模块也能被单机入口直接 import（`../../flatpak.nix`）：只在某台机器启用的通用
@@ -288,17 +302,16 @@ jellyfin-mpv-shim 需要同一份 `mpv.conf` 时也内联一份，改动要同�
 
 ## hardware / fileSystems 与 impermanence
 
-- `hardware-configuration.nix` 放生成的内容；手写项移到其他文件。
-- `fileSystems` 是跨模块合并的 attrset：不同路径不会冲突；同一路径重复定义必须用
-  `lib.mkForce` 明确覆盖（Legion 的 `/` 就是 hardware 里的 xfs 被 impermanence 用
-  `lib.mkForce` 覆盖成 tmpfs）。
-- 设备 UUID 只写在 `hardware-configuration.nix`：Mech 的 `/persistent`、`/persist-home`
-  从 `config.fileSystems` 的 `/`、`/home` 派生。例外是 Legion 的 `/persistent`，它和
-  hardware 的 `/` 是同一个分区，但根被换成了 tmpfs，换盘时要改两处。
+- `fileSystems` 全部集中在 `hosts/<Host>/nixos/system/filesystem.nix`：真实分区、持久化
+  分区和 tmpfs/bind 都在这里；Mech 的 btrfs 子卷 wipe 脚本单独放 `system/btrfs-wipe.nix`。
+- `fileSystems` 是跨模块合并的 attrset：不同路径不会冲突；同一路径只定义一次，不要
+  两边都写再 `lib.mkForce`。
+- 设备 UUID 只写在 `system/filesystem.nix`：Mech 的 `/persistent`、`/persist-home` 与
+  `/`、`/home` 同一块盘；`btrfs-wipe.nix` 从 `config.fileSystems` 派生设备，换盘只改
+  `filesystem.nix`。
 - 不使用磁盘 swap（`swapDevices = lib.mkForce [ ]`，swap 由 zram-generator 提供）写在
-  host 的 impermanence 模块里，不写进生成的 hardware-configuration.nix。
-- `hardware-configuration.nix` 里的 `fileSystems.*.options` 是生成时从挂载状态读取的，
-  不是手写默认值，一般不需要改动。
+  `system/filesystem.nix`。
+- `fileSystems.*.options` 只写非默认项（XFS 的 `rw`、`relatime`、`inode64` 等默认值不写）。
 - 不要整目录持久化 `/etc` 下由 NixOS 生成的目录（比如 `/etc/tuned`）：bind mount 会
   盖住 NixOS 生成的配置，服务可能无法启动。只持久化运行时状态文件，并确认生成的配置
   仍然存在。
@@ -366,10 +379,8 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
   `bash scripts/verify.sh`，它会把 `/persistent` 里未登记的内容列出来。
 - 对比"有没有丢东西"时，基准要选**这台机器实际跑过的配置**（Legion 是 `509a398`，
   不是后来引入 Den 的提交），或者直接以 `/persistent` 的实际内容为准。
-- VirtualBox 目前**未启用**：nixpkgs unstable 的 `virtualbox-host.nix` 会把 `virtualbox`
-  参数覆写进 `boot.kernelPackages.virtualbox`，而该包的形参里没有 `virtualbox`，求值直接
-  报 `unexpected argument 'virtualbox'`。`nixos/system/services/virtualisation.nix` 留着
-  是为以后加回来；它只属于 Mech，不要放进 `nixos/default.nix`。
+- VirtualBox 只属于 Mech，由 `hosts/Mech/default.nix` 引入
+  `nixos/apps/System/virtualbox.nix`；不要放进 `nixos/default.nix`。
 - 新模块没有加进 `imports` 列表：配置静默不生效，没有报错。改完用
   `nix-instantiate --eval default.nix -A nixosConfigurations.<Host>.config.hjem.users.aohg.packages`
   之类的命令确认内容确实进来了。
@@ -391,5 +402,5 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
   重复写 `hjem.users.aohg.packages` 和 `hjem.users.${user}.xdg…` 会撞成“dynamic
   attribute already defined”。
 - `home/*` 里的模块能用 `osConfig` 读 NixOS 侧的值（比如
-  `osConfig.local.primaryUser.name`），但反过来不行：NixOS 模块看不到 home 配置。
+  `osConfig.aohg.primaryUser.name`），但反过来不行：NixOS 模块看不到 home 配置。
 

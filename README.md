@@ -12,7 +12,9 @@
 NixOS 侧和 home 侧物理分开：`nixos/` 放系统配置，`home/` 放用户配置
 （hjem 用户模块）。一个功能如果两边都要配置，就写两个文件，文件名相同、分别放在
 两棵树下。用户模块在 `home/default.nix` 里通过 `hjem.users.<user>.imports`
-挂载，所以文件里直接写 `packages` / `xdg.config.files`，不写路径前缀。`nixos/default.nix`、`home/default.nix` 是通用组合根，`hosts/<Host>/default.nix` 是
+挂载，所以文件里直接写 `xdg.*.files`，不写路径前缀。hjem 不装软件，软件包统一在
+`nixos/apps/<大类>/` 里用 `users.users.<user>.packages` 安装。
+`nixos/default.nix`、`home/default.nix` 是通用组合根，`hosts/<Host>/default.nix` 是
 各机的入口。
 
 依赖清单是 `.tack/pins.toml`，锁定结果是 `.tack/pins.lock.json`（`tack update` 维护）。
@@ -29,41 +31,44 @@ outputs.nix             nixosConfigurations
 nixos/                  与机器无关的系统配置
 ├── default.nix         通用组合根（imports 列表）
 ├── system/
+│   ├── aohg/           primary-user（自定义选项）
 │   ├── boot/boot.nix
 │   ├── core/           environment hjem nix overlays user
 │   ├── locale/         i18n
 │   ├── network/        networking proxy
+│   ├── persistence/    aohg 接口 + impermanence 精简版 + btrfs wipe
 │   ├── security/       agenix security
-│   ├── services/       appimage dsh flatpak hardware-tuning（virtualisation 暂未启用）
-│   ├── storage/        fstrim journald persistence
+│   ├── services/       dsh flatpak hardware-tuning
+│   ├── storage/        fstrim journald
 │   └── tools/          nrs
 ├── desktop/
 │   ├── display/        display-manager umbriel
 │   ├── input/          input-method wl-kbptr ydotool
 │   └── theme/          fonts theme
-└── apps/
-    ├── cli/            vm-curator
-    ├── file/           luciole
-    ├── game/           steam
-    ├── media/          gpu-screen-recorder swayimg
-    └── net/            localsend
+└── apps/               按 freedesktop 主分类分目录
+    ├── AudioVideo/     bilibili-tui gpu-screen-recorder mpv musicfox wiremix
+    ├── Development/    editor tools
+    ├── Education/      ttyper
+    ├── Game/           prismlauncher steam
+    ├── Graphics/       swayimg
+    ├── Network/        localsend qbittorrent wget yt-dlp
+    ├── Office/         bookokrat glow
+    ├── System/         cli-tools kitty luciole vm-curator virtualbox yazi
+    └── Utility/        app2unit tree
 
 home/                   与机器无关的用户配置（hjem 用户模块）
-├── default.nix         挂载点：hjem.users.<user>.imports + local.fonts.*
+├── default.nix         挂载点：hjem.users.<user>.imports
 ├── core/user.nix       XDG 用户目录映射
 ├── desktop/
 │   ├── display/        umbriel
 │   ├── input/          input-method wl-kbptr
 │   └── theme/          theme
-└── apps/
-    ├── browser/        glide helium zen-browser
-    ├── cli/            cli
-    ├── editor/         editor
-    ├── game/           prismlauncher
-    ├── media/          bilibili-tui mpv musicfox splayer-next swayimg
-    ├── net/            qbittorrent
-    ├── office/         bookokrat
-    └── term/           fish kitty ttyper yazi
+└── apps/               只写配置，不装包；目录与 nixos/apps 同名
+    ├── AudioVideo/     mpv musicfox
+    ├── Education/      ttyper
+    ├── Graphics/       swayimg
+    ├── Office/         bookokrat
+    └── System/         fish kitty yazi
 
 hosts/                  每台机器的入口与专属配置
 ├── Mech/
@@ -79,14 +84,20 @@ secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 
 ## 组织方式
 
-功能按**领域**组织，不按系统 / 用户分层切分——一个功能需要的 NixOS 配置写在
-`nixos/<名字>.nix`，用户配置（hjem）写在 `home/<名字>.nix`：
+功能按**领域**组织，不按系统 / 用户分层切分——同一功能在两侧放同名文件：软件装在
+`nixos/apps/<大类>/`，配置（hjem）在 `home/apps/<大类>/`：
 
 ```nix
-# home/kitty.nix
+# nixos/apps/System/kitty.nix
 { pkgs, ... }:
 {
-  programs.kitty.enable = true;
+  aohg.packages = [ pkgs.kitty ];
+}
+
+# home/apps/System/kitty.nix
+{ ... }:
+{
+  xdg.config.files."kitty/kitty.conf".text = ''...'';
 }
 ```
 
@@ -95,7 +106,7 @@ secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 | 位置 | 角色 |
 | --- | --- |
 | `nixos/default.nix` | 两台机器都引入的 NixOS 模块 |
-| `home/default.nix` | 用户模块的挂载点 + `local.fonts.*` 选项 |
+| `home/default.nix` | 用户模块的挂载点 |
 | `hosts/<Host>/default.nix` | 本机入口：通用模块 + 本机 system/ 模块 + 挂载本机 home 入口 |
 | `hosts/<Host>/home/default.nix` | 本机 home 入口（用户模块，由主机入口挂载） |
 
@@ -105,8 +116,9 @@ secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 依赖方向是单向的：home 模块（`hjem.users.<user>` 的读写）不参与系统选项；反过来
 NixOS 模块可以读 `config.hjem.users.<user>` 的值（比如 darklyrc 读 umbriel 的圆角）。
 
-持久化不跟应用走：需要保留的路径统一登记在 `nixos/system/storage/persistence.nix`，应用模块
-只负责装程序和写配置。
+持久化在应用模块里用 `aohg.persistence.home.directories` / `.files` 或
+`aohg.persistence.system.directories` 登记；封装（`nixos/system/persistence/aohg.nix`）
+负责 home 根切换、symlink 和 `systemd.tmpfiles` 预建。
 
 常用命令：
 
@@ -128,19 +140,12 @@ bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化�
 
 ```sh
 nixos-generate-config --root /mnt
-mkdir -p hosts/<Name>/system hosts/<Name>/home
+mkdir -p hosts/<Name>/nixos/system hosts/<Name>/nixos/hardware hosts/<Name>/home
 ```
 
-把生成文件的内容粘进 `hosts/<Name>/system/hardware-configuration.nix`。它是普通的
-NixOS 模块，不需要额外包装：
-
-```nix
-{ config, lib, modulesPath, ... }:
-{
-  imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
-  # /mnt/etc/nixos/hardware-configuration.nix 的内容
-}
-```
+把生成文件拆进这台机器的模块，不单独建 hardware-configuration.nix：内核模块和
+`boot.initrd.*` 粘进 `hosts/<Name>/nixos/system/boot.nix`，`fileSystems` 粘进
+`hosts/<Name>/nixos/system/filesystem.nix`。
 
 然后登记这台机器：
 
@@ -151,7 +156,8 @@ NixOS 模块，不需要额外包装：
    用一行 `hjem.users.<user>.imports = [ ./home/default.nix ]` 挂本机 home 入口，并声明
    `networking.hostName`、`system.stateVersion`（照抄 `hosts/Legion/default.nix`）
 3. `hosts/<Name>/home/default.nix`：写 home 入口（用户模块），`imports` 里放
-   本机 home 模块和需要在本机启用的 `../../home/apps/*.nix`
+   本机 home 配置模块；本机专属软件包写在 `hosts/<Name>/nixos/apps/<大类>/`，
+   由主机入口 `hosts/<Name>/default.nix` 引入
 
 首次安装：
 
@@ -171,7 +177,7 @@ sudo nixos-rebuild list-generations     # 查看所有代际
 ### 改用户名
 
 用户名只在 `nixos/system/core/user.nix` 的默认值里写一次，主机入口可以覆盖它。例如把
-`aohg` 改成 `alice`：先改 `local.primaryUser.name` 的默认值（或主机里的覆盖值），再把
+`aohg` 改成 `alice`：先改 `aohg.primaryUser.name` 的默认值（或主机里的覆盖值），再把
 持久化目录从旧名迁到新名，`uid` 保持不变：
 
 ```sh
