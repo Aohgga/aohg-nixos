@@ -1,11 +1,6 @@
 # 用户模块：noctalia 主题层、GTK/Qt 外观。系统侧的 dconf / qt.enable 在 nixos/desktop/theme.nix。
 { config, lib, pkgs, ... }:
 let
-  font = {
-    name = "苹方-简";
-    size = 10;
-  };
-
   # noctalia 的全局主题层：调色板来源 + 与具体部件无关的配色模板。
   # 各应用/输入法的模板（umbriel、fcitx5、wl-kbptr、swayimg…）用 lib.mkAfter
   # 追加到这个文件末尾，所以这里必须只有一份基础文本。
@@ -69,16 +64,6 @@ in
     "noctalia/templates/umbriel-gtk/firefox-buttons.css".source = ./umbriel-gtk/firefox-buttons.css;
     "noctalia/templates/umbriel-palette/umbriel.toml".source = ./umbriel-palette/umbriel.toml;
     "noctalia/templates/appimage-manager/colors.toml".source = ./appimage-manager/colors.toml;
-
-    # GTK3 的界面设置。窗口按钮布局在 NixOS 侧的 programs.dconf 里。
-    "gtk-3.0/settings.ini".text = ''
-      [Settings]
-      gtk-theme-name=adw-gtk3
-      gtk-icon-theme-name=Papirus
-      gtk-cursor-theme-name=Bibata-Modern-Ice
-      gtk-cursor-theme-size=20
-      gtk-font-name=${font.name} ${toString font.size}
-    '';
 
     # Darkly（qtengine 的 Qt 风格引擎）的圆角跟随 umbriel 的实际配置：
     # Legion 在 host 层把 corner_radius 覆盖成 1，Mech 用共享的 13。

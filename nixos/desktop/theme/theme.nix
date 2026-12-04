@@ -19,6 +19,28 @@
   # 这里用 NixOS 的 qt.enable 拿到插件路径，样式名单独写。
   qt.enable = true;
   environment.sessionVariables.QT_STYLE_OVERRIDE = "darkly";
+  # GTK 的界面设置走系统级 settings.ini（XDG_CONFIG_DIRS=/etc/xdg），
+  # 用户目录里的同名文件仍然覆盖它。
+  environment.etc = {
+    "xdg/gtk-3.0/settings.ini".text = ''
+      [Settings]
+      gtk-theme-name=adw-gtk3
+      gtk-icon-theme-name=Papirus
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=20
+      gtk-font-name=苹方-简 10
+    '';
+
+    "xdg/gtk-4.0/settings.ini".text = ''
+      [Settings]
+      gtk-theme-name=adw-gtk3
+      gtk-icon-theme-name=Papirus
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=20
+      gtk-font-name=苹方-简 10
+    '';
+  };
+
   environment.systemPackages = with pkgs; [
     adw-gtk3
     bibata-cursors

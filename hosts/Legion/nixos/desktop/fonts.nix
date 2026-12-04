@@ -186,6 +186,27 @@
     };
   };
 
+  # GTK 的界面设置跟随 Legion 的点阵字体（系统级 settings.ini 覆盖）。
+  environment.etc = {
+    "xdg/gtk-3.0/settings.ini".text = lib.mkForce ''
+      [Settings]
+      gtk-theme-name=adw-gtk3
+      gtk-icon-theme-name=Papirus
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=20
+      gtk-font-name=WenQuanYi WenQuanYi Bitmap Song 12
+    '';
+
+    "xdg/gtk-4.0/settings.ini".text = lib.mkForce ''
+      [Settings]
+      gtk-theme-name=adw-gtk3
+      gtk-icon-theme-name=Papirus
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=20
+      gtk-font-name=WenQuanYi WenQuanYi Bitmap Song 12
+    '';
+  };
+
   # Qt 走 qtengine，字体在它的 config 里单独指定。
   # 全局用的是 苹方-简 / Maple Mono，Legion 上改成和 GTK、kitty 一致的点阵宋体
   # 与 Terminess（Qt 的 UI 字体 + 等宽字体）。
