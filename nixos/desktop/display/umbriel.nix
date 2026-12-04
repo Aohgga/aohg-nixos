@@ -1,4 +1,4 @@
-{ inputs, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 {
   imports = [
     inputs.noctalia.nixosModules.default
@@ -32,4 +32,17 @@
     playerctl
     coreutils
   ];
+
+  aohg.persistence.home.directories =
+    [
+      ".cache/noctalia"
+      ".config/noctalia"
+      ".config/umbriel"
+      ".local/state/noctalia"
+    ]
+    ++ lib.optionals (config.networking.hostName == "Mech") [
+      ".local/share/backgrounds"
+    ];
+
+  aohg.primaryUser.extraGroups = [ "input" "video" ];
 }

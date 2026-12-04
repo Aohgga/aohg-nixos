@@ -1,5 +1,7 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 {
+  aohg.packages = [ pkgs.nerd-fonts.terminess-ttf ];
+
   fonts = {
     fontconfig = {
       antialias = true;
@@ -182,17 +184,6 @@
         style = "full";
       };
     };
-  };
-
-  # GTK 与 kitty 的字体（home 侧读 local.fonts.*）。
-  local.fonts.gtk = lib.mkForce {
-    name = "WenQuanYi WenQuanYi Bitmap Song";
-    size = 12;
-  };
-  local.fonts.kitty = lib.mkForce {
-    name = "Terminess Nerd Font";
-    package = pkgs.nerd-fonts.terminess-ttf;
-    size = 12;
   };
 
   # Qt 走 qtengine，字体在它的 config 里单独指定。

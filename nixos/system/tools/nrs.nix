@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 let
   # 子命令的唯一来源：usage、bash 补全、fish 补全都由它生成
   ops = [
@@ -361,4 +361,8 @@ in
     }
     complete -F _nrs_complete nrs
   '';
+
+  aohg.persistence.home.directories = [
+    ".config/aohg-nixos"
+  ];
 }

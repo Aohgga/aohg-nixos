@@ -1,6 +1,6 @@
 { inputs, config, lib, pkgs, ... }:
 let
-  userName = config.local.primaryUser.name;
+  userName = config.aohg.primaryUser.name;
   home = config.users.users.${userName}.home;
 in
 {
@@ -59,4 +59,8 @@ in
     ]
   );
   systemd.tmpfiles.rules = [ "e ${home}/.dsh/logs - - - 7d" ];
+
+  aohg.persistence.home.directories = [
+    ".dsh"
+  ];
 }

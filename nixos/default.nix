@@ -1,6 +1,9 @@
 # 通用 NixOS 模块：两台机器都引入。单机专属模块由 hosts/<Host>/default.nix 引入。
 {
   imports = [
+    # system/aohg
+    ./system/aohg/primary-user.nix
+
     # system/boot
     ./system/boot/boot.nix
 
@@ -18,19 +21,22 @@
     ./system/network/networking.nix
     ./system/network/proxy.nix
 
+    # system/persistence
+    ./system/persistence/aohg.nix
+    ./system/persistence/btrfs-wipe.nix
+    ./system/persistence/impermanence.nix
+
     # system/security
     ./system/security/agenix.nix
     ./system/security/security.nix
 
     # system/services
-    ./system/services/appimage.nix
     ./system/services/dsh.nix
     ./system/services/hardware-tuning.nix
 
     # system/storage
     ./system/storage/fstrim.nix
     ./system/storage/journald.nix
-    ./system/storage/persistence.nix
 
     # system/tools
     ./system/tools/nrs.nix
@@ -47,17 +53,55 @@
     ./desktop/theme/fonts.nix
     ./desktop/theme/theme.nix
 
-    # apps/cli
-    ./apps/cli/vm-curator.nix
+    # apps/AudioVideo
+    ./apps/AudioVideo/bilibili-tui.nix
+    ./apps/AudioVideo/gpu-screen-recorder.nix
+    ./apps/AudioVideo/mpv.nix
+    ./apps/AudioVideo/musicfox.nix
+    ./apps/AudioVideo/wiremix.nix
 
-    # apps/file
-    ./apps/file/luciole.nix
+    # apps/Development
+    ./apps/Development/android-tools.nix
+    ./apps/Development/editor.nix
+    ./apps/Development/jq.nix
+    ./apps/Development/wev.nix
 
-    # apps/media
-    ./apps/media/gpu-screen-recorder.nix
-    ./apps/media/swayimg.nix
+    # apps/Education
+    ./apps/Education/ttyper.nix
 
-    # apps/net
-    ./apps/net/localsend.nix
+    # apps/Game
+    ./apps/Game/prismlauncher.nix
+
+    # apps/Graphics
+    ./apps/Graphics/swayimg.nix
+
+    # apps/Network
+    ./apps/Network/localsend.nix
+    ./apps/Network/qbittorrent.nix
+    ./apps/Network/wget.nix
+    ./apps/Network/yt-dlp.nix
+
+    # apps/Office
+    ./apps/Office/bookokrat.nix
+    ./apps/Office/glow.nix
+
+    # apps/Settings
+    ./apps/Settings/appimage-manager.nix
+
+    # apps/System
+    ./apps/System/bluetui.nix
+    ./apps/System/btop.nix
+    ./apps/System/fastfetch.nix
+    ./apps/System/fetch.nix
+    ./apps/System/kitty.nix
+    ./apps/System/luciole.nix
+    ./apps/System/nvtop.nix
+    ./apps/System/resources.nix
+    ./apps/System/vm-curator.nix
+    ./apps/System/yazi.nix
+
+    # apps/Utility
+    ./apps/Utility/app2unit.nix
+    ./apps/Utility/tree.nix
   ];
 }

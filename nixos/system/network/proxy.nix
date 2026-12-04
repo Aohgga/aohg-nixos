@@ -12,4 +12,8 @@
     configFile = config.age.secrets."mihomo-config".path;
     tunMode = false;
   };
+
+  aohg.persistence.system.directories = [
+    "/var/lib/private/mihomo"
+  ];
 }

@@ -1,6 +1,17 @@
-{ pkgs, ... }:
+{ modulesPath, pkgs, ... }:
 {
-  # 不是 nixos-generate-config 生成的内容：
+  imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
+
+  boot.initrd.availableKernelModules = [
+    "xhci_pci"
+    "ahci"
+    "nvme"
+    "usb_storage"
+    "sd_mod"
+  ];
+  boot.initrd.kernelModules = [ ];
+  boot.extraModulePackages = [ ];
+
   # 用 NVIDIA 闭源驱动，屏蔽 nouveau；Legion 的 ideapad_laptop 会和电源管理冲突。
   boot.blacklistedKernelModules = [
     "ideapad_laptop"
@@ -13,6 +24,7 @@
     install kvm_amd ${pkgs.coreutils}/bin/true
   '';
   boot.kernelModules = [
+    "kvm-intel"
     "nvidia"
     "nvidia_modeset"
     "nvidia_drm"

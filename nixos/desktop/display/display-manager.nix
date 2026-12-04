@@ -4,10 +4,10 @@
 
   services.displayManager.noctalia-greeter = {
     enable = true;
-    passwordless-sync-users = [ config.local.primaryUser.name ];
+    passwordless-sync-users = [ config.aohg.primaryUser.name ];
     settings = {
       session.default = "umbriel";
-      user.default = config.local.primaryUser.name;
+      user.default = config.aohg.primaryUser.name;
     };
   };
 

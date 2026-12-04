@@ -10,7 +10,7 @@
   age.secrets."github-token" = {
     file = ../../../secrets/github-token.age;
     # root 读文件不受 owner 限制，让日常以主用户运行的 nix 也能读到。
-    owner = config.local.primaryUser.name;
+    owner = config.aohg.primaryUser.name;
     mode = "0400";
   };
 
@@ -23,7 +23,7 @@
         "nix-command"
       ];
       # 默认值已包含 root，这里只补主用户
-      trusted-users = [ config.local.primaryUser.name ];
+      trusted-users = [ config.aohg.primaryUser.name ];
       auto-optimise-store = true;
       # 限制并发构建，避免编译时把桌面挤到卡死（默认 max-jobs = 8）。
       max-jobs = 4;
@@ -50,4 +50,8 @@
   nixpkgs.config.allowUnfree = true;
 
   documentation.nixos.enable = false;
+
+  aohg.persistence.system.directories = [
+    "/var/lib/nixos"
+  ];
 }

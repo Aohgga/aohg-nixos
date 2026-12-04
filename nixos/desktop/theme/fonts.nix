@@ -24,4 +24,10 @@
       useEmbeddedBitmaps = true;
     };
   };
+
+  aohg.persistence.home.directories = [
+    ".cache/fontconfig"
+    ".config/fontconfig"
+    ".local/share/fonts"
+  ];
 }

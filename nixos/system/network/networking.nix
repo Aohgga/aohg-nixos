@@ -20,4 +20,11 @@
   };
   services.resolved.enable = true;
   systemd.services.NetworkManager-wait-online.enable = false;
+
+  aohg.persistence.system.directories = [
+    "/etc/NetworkManager/system-connections"
+    "/var/lib/NetworkManager"
+  ];
+
+  aohg.primaryUser.extraGroups = [ "networkmanager" ];
 }

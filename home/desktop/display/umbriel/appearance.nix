@@ -33,12 +33,12 @@
         title_align = "center";
         button_position = "right";
         buttons = [ "minimize" "maximize" "close" ];
-        button_size = 19;
-        button_gap = 13;
-        button_padding = 13;
+        button_size = 15;
+        button_gap = 8;
+        button_padding = -1;
         button_corner_radius = -1;
         button_glyph = "never";
-        button_glyph_size = 8;
+        button_glyph_size = -1;
         button_glyph_stroke = -1;
         button_background = true;
       };

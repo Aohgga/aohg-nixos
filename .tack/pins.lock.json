@@ -4,7 +4,6 @@
     "appimage-manager": "github:Aohgga/appimage-manager",
     "deepseek-harness": "github:moraxyc/deepseek-harness.nix",
     "hjem": "github:feel-co/hjem",
-    "impermanence": "github:nix-community/impermanence",
     "luciole": "github:noctalia-dev/luciole/cachix",
     "millennium": "github:SteamClientHomebrew/Millennium",
     "nix-flatpak": "github:gmodena/nix-flatpak",
@@ -48,15 +47,6 @@
     "rev": "ac916fbd74489f393eace13ad36e46c780cee273",
     "narHash": "sha256-3baDGAqh9WHnXmWUvf/lAuwhY0+yIeNYvGhOcfUg7cw=",
     "lastModified": 1796127263,
-    "public": true
-  },
-  "impermanence": {
-    "type": "github",
-    "owner": "nix-community",
-    "repo": "impermanence",
-    "rev": "fa627f4c8b8e92f58f58a73d99ee4e1304e64eb2",
-    "narHash": "sha256-s0TeXWG5Ci75Y/Hzon0Z7NrN/fG773Rc54/z6oPFszQ=",
-    "lastModified": 1792739756,
     "public": true
   },
   "luciole": {

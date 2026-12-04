@@ -9,4 +9,9 @@
     upower.enable = true;
     smartd.enable = true;
   };
+
+  aohg.persistence.system.directories = [
+    "/var/lib/power-profiles-daemon"
+    "/var/lib/upower"
+  ];
 }

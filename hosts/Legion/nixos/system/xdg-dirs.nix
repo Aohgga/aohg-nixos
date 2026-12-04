@@ -2,7 +2,7 @@
 # 原来由 home-manager 的 home.file + mkOutOfStoreSymlink 完成，现在用 tmpfiles。
 { config, ... }:
 let
-  home = config.users.users.${config.local.primaryUser.name}.home;
+  home = config.users.users.${config.aohg.primaryUser.name}.home;
 in
 {
   systemd.tmpfiles.rules = [

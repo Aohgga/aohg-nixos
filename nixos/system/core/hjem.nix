@@ -1,6 +1,6 @@
 { inputs, config, ... }:
 let
-  user = config.local.primaryUser.name;
+  user = config.aohg.primaryUser.name;
 in
 {
   imports = [ inputs.hjem.nixosModules.default ];

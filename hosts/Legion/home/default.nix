@@ -4,8 +4,6 @@
     ./desktop/fonts.nix
     ./desktop/umbriel.nix
 
-    ../../../home/apps/browser/glide.nix
-    ../../../home/apps/browser/zen-browser.nix
     ../../../home/desktop/input/wl-kbptr.nix
   ];
 }

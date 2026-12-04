@@ -26,4 +26,8 @@
     uninstallUnmanaged = false;
     update.onActivation = false;
   };
+
+  aohg.persistence.system.directories = [
+    "/var/lib/flatpak"
+  ];
 }

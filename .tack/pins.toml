@@ -75,12 +75,6 @@ url = "github:moraxyc/deepseek-harness.nix"
 [inputs.deepseek-harness.follows]
 nixpkgs = "nixpkgs"
 
-[inputs.impermanence]
-url = "github:nix-community/impermanence"
-
-[inputs.impermanence.follows]
-nixpkgs = "nixpkgs"
-
 [inputs.luciole]
 url = "github:noctalia-dev/luciole/cachix"
 

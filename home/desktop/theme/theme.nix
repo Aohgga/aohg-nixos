@@ -1,7 +1,10 @@
 # 用户模块：noctalia 主题层、GTK/Qt 外观。系统侧的 dconf / qt.enable 在 nixos/desktop/theme.nix。
-{ config, lib, osConfig, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 let
-  font = osConfig.local.fonts.gtk;
+  font = {
+    name = "苹方-简";
+    size = 10;
+  };
 
   # noctalia 的全局主题层：调色板来源 + 与具体部件无关的配色模板。
   # 各应用/输入法的模板（umbriel、fcitx5、wl-kbptr、swayimg…）用 lib.mkAfter
@@ -50,16 +53,6 @@ let
   '';
 in
 {
-  packages = with pkgs; [
-    adw-gtk3
-    bibata-cursors
-    darkly
-    kdePackages.kconfig
-    kdePackages.kwidgetsaddons
-    papirus-icon-theme
-    xrdb
-  ];
-
   xdg.config.files = {
     "noctalia/config.toml".text = noctaliaConfig;
 

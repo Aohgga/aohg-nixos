@@ -10,4 +10,8 @@
       output.refresh_rate = "DP-1:119.880; eDP-1:165.003";
     };
   };
+
+  aohg.persistence.system.directories = [
+    "/var/lib/noctalia-greeter"
+  ];
 }

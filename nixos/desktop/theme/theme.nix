@@ -20,8 +20,14 @@
   qt.enable = true;
   environment.sessionVariables.QT_STYLE_OVERRIDE = "darkly";
   environment.systemPackages = with pkgs; [
+    adw-gtk3
     bibata-cursors
+    darkly
+    kdePackages.kconfig
     kdePackages.kde-gtk-config
+    kdePackages.kwidgetsaddons
+    papirus-icon-theme
+    xrdb
   ];
 
   environment.sessionVariables.GTK3_MODULES = "${pkgs.kdePackages.kde-gtk-config}/lib/gtk-3.0/modules/libcolorreload-gtk-module.so";
@@ -31,7 +37,7 @@
     config = {
       theme = {
         colorScheme = "${
-          config.users.users.${config.local.primaryUser.name}.home
+          config.users.users.${config.aohg.primaryUser.name}.home
         }/.local/share/color-schemes/noctalia.colors";
         iconTheme = "breeze-dark";
         style = "darkly";
@@ -60,4 +66,18 @@
       };
     };
   };
+
+  aohg.persistence.home.directories = [
+    ".config/dconf"
+    ".config/gtk-3.0"
+    ".config/gtk-4.0"
+    ".local/share/applications"
+    ".local/share/color-schemes"
+    ".local/share/icons"
+  ];
+
+  aohg.persistence.home.files = [
+    ".config/mimeapps.list"
+    ".local/share/recently-used.xbel"
+  ];
 }
