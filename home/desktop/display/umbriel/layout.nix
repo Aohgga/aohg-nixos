@@ -2,8 +2,8 @@
 { ... }:
 {
   programs.umbriel.settings = {
-    mode = "stacking";
     layout = {
+      mode = "stacking";
       gap = 5;
       extent_presets = [ 0.333 0.5 0.667 ];
       new_exits_fullscreen = "all";
