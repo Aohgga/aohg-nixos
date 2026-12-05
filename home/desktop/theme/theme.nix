@@ -21,7 +21,7 @@ let
     output_path = "$XDG_CONFIG_HOME/umbriel/noctalia.toml"
 
     # umbriel 的窗口按钮样式模板。input 由 pre_hook 从 umbriel 的 config.toml
-    # 生成到缓存目录，再由 noctalia 渲染并应用到 gtk-4.0。
+    # 生成到缓存目录，再由 noctalia 渲染并应用到 gtk-3.0 / gtk-4.0。
     [theme.templates.user.umbriel_gtk4]
     input_path  = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk4-input.css"
     output_path = "$XDG_CONFIG_HOME/gtk-4.0/umbriel.css"
@@ -33,6 +33,13 @@ let
     output_path = "$XDG_CONFIG_HOME/gtk-4.0/umbriel-extras.css"
     pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-input.sh\" > /dev/null"
     post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-apply.sh\""
+
+    # GTK3 窗口按钮。colors.css 触发 libcolorreload 重载。
+    [theme.templates.user.umbriel_gtk3]
+    input_path  = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk3-buttons-input.css"
+    output_path = "$XDG_CONFIG_HOME/gtk-3.0/colors.css"
+    pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk3-input.sh\" > /dev/null"
+    post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk3-apply.sh\""
 
     [theme.templates.user.umbriel_firefox_buttons]
     input_path  = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/firefox-buttons-input.css"
@@ -55,6 +62,9 @@ in
     # ${...} 和会被 Nix 多行字符串缩进破坏的内容，统一用 .source 部署。
     "noctalia/templates/papirus-nixos/colors".source = ./papirus-nixos/colors;
     "noctalia/templates/papirus-nixos/apply.sh".source = ./papirus-nixos/apply.sh;
+    "noctalia/templates/umbriel-gtk/gtk3-input.sh".source = ./umbriel-gtk/gtk3-input.sh;
+    "noctalia/templates/umbriel-gtk/gtk3-apply.sh".source = ./umbriel-gtk/gtk3-apply.sh;
+    "noctalia/templates/umbriel-gtk/gtk3-buttons.css".source = ./umbriel-gtk/gtk3-buttons.css;
     "noctalia/templates/umbriel-gtk/gtk4-input.sh".source = ./umbriel-gtk/gtk4-input.sh;
     "noctalia/templates/umbriel-gtk/gtk4-apply.sh".source = ./umbriel-gtk/gtk4-apply.sh;
     "noctalia/templates/umbriel-gtk/gtk4-buttons.css".source = ./umbriel-gtk/gtk4-buttons.css;
