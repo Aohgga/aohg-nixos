@@ -27,7 +27,7 @@
 }:
 
 let
-  version = "1.25b";
+  version = "1.25.1b";
   # Zen 的版本号（1.25b）不参与 Firefox 的版本比较，这个 Gecko 里程碑给
   # wrapFirefox 选择 ffmpeg 分支用。
   firefoxVersion = "161.0";
@@ -38,7 +38,7 @@ let
 
   src = fetchzip {
     url = "https://github.com/zen-browser/desktop/releases/download/${version}/zen.linux-x86_64.tar.xz";
-    hash = "sha256-Pdk+x4IfMaSlCXs2bTuKWeoFbWb4IE+UMq0j4+alOjM=";
+    hash = "sha256-LhkAISdBIB3WOqF1rJm4xCwasCKUZFzSRYBZR3XmrpA=";
   };
 
   # Zen 自带的 NSS 读不到系统信任库，把 p11-kit 作为额外的 SecurityDevices。
