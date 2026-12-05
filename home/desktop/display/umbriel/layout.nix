@@ -7,7 +7,7 @@
       gap = 5;
       extent_presets = [ 0.333 0.5 0.667 ];
       new_exits_fullscreen = "all";
-      client_maximize = "column";
+      client_maximize = "edges";
       struts = {
         bottom = 0;
         left = 0;
