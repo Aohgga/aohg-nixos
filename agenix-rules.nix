@@ -6,5 +6,6 @@ in
 {
   "secrets/github-token.age".publicKeys = [ admin mech legion ];
   "secrets/mihomo-config.age".publicKeys = [ admin mech legion ];
+  "secrets/musicfox-cookie.age".publicKeys = [ admin mech legion ];
   "secrets/user-password.age".publicKeys = [ admin mech legion ];
 }
