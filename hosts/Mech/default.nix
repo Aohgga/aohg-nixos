@@ -41,6 +41,8 @@
     "/etc/lact"
     "/var/lib/noctalia-greeter"
     "/var/lib/flatpak"
+    # sshd 主机密钥（/var 每次启动重置）
+    "/var/lib/sshd"
   ];
   aohg.persistence.home.directories = [
     ".config/SPlayer-Next"

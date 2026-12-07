@@ -461,6 +461,104 @@ in
           "log-type" = "buffer";
         };
 
+        # Plymouth's shutdown splash.  Deliberately *not* in boot.d
+        # (`enable = false`): greetd depends-on it (see the greetd service),
+        # so dinit starts it right before greetd and — crucially — stops it
+        # right after greetd during shutdown.  If it were in boot.d it would
+        # be started first at boot and therefore stopped *last*, leaving the
+        # console to itself for the whole rollback; that is what made text
+        # flash on screen during shutdown.
+        #
+        # The stop-command runs at the beginning of the rollback.  A graceful
+        # stop is not enough: wlroots restores the VT to KD_TEXT when it exits
+        # cleanly, and fbcon then repaints the console buffer (greeter/session
+        # logs that were written while the VT was in graphics mode).  So
+        # instead SIGKILL whoever holds a DRM card: the VT stays in graphics
+        # mode, the last frame freezes on screen, and plymouthd is started on
+        # top of it.
+        plymouth-shutdown = {
+          enable = false;
+          type = "scripted";
+          command = pkgs.writeShellScript "plymouth-shutdown-start" "exit 0";
+          stop-command = pkgs.writeShellScript "plymouth-shutdown-stop" ''
+            _log=/persistent/shutdown-splash.log
+            _now() { ${pkgs.coreutils}/bin/date +%s.%N; }
+            _logline() { echo "$* $(_now)" >> "$_log" 2>/dev/null || true; }
+
+            _logline "stop-command start"
+            ${pkgs.coreutils}/bin/mkdir -p /run/plymouth
+
+            # 1. 静默内核 console。cmdline 是 loglevel=3，内核仍可能输出
+            #    crit/alert/emerg；任何 console 写都会触发 fbcon 的 deferred
+            #    takeover，把文本画到 splash 上。
+            ${pkgs.util-linux}/bin/dmesg -n 1 2>/dev/null || true
+
+            # 2. 立刻收回显示。greetd 已经停了，但 greeter 合成器（登录后是
+            #    用户会话的合成器）在独立 session 里，仍持有 DRM master。
+            #    这里用 SIGKILL 而不是 loginctl terminate-seat：后者同步等
+            #    每个进程退出（实测约 5 秒，正好是关机时文字停留的时间），
+            #    而 wlroots 收到 SIGTERM 后会优雅退出并把 VT 从 KD_GRAPHICS
+            #    切回 KD_TEXT，fbcon 随即把控制台缓冲里的日志重绘出来。
+            for _c in /dev/dri/card*; do
+              [ -e "$_c" ] || continue
+              ${pkgs.psmisc}/bin/fuser -k -9 "$_c" >/dev/null 2>&1 || true
+            done
+
+            # 3. 等 DRM 释放（SIGKILL 后通常 <50ms；上限 3 秒）。
+            _i=0
+            while [ "$_i" -lt 60 ]; do
+              _busy=
+              for _c in /dev/dri/card*; do
+                [ -e "$_c" ] || continue
+                if ${pkgs.psmisc}/bin/fuser -s "$_c" 2>/dev/null; then
+                  _busy=$_c
+                  break
+                fi
+              done
+              [ -z "$_busy" ] && break
+              ${pkgs.coreutils}/bin/sleep 0.05
+              _i=$((_i + 1))
+            done
+            _logline "drm wait done ($_i)"
+
+            # 4. 清空 VT 文本缓冲：如果 seatd 已经把 VT 切回 KD_TEXT，下一次
+            #    console 写只会画出空屏，而不是旧的启动/会话日志。
+            printf '\033c' > /dev/tty1 2>/dev/null || true
+            printf '\033c' > /dev/tty0 2>/dev/null || true
+
+            # 5. 启动 shutdown splash。设备刚释放时 plymouthd 偶尔抢不到
+            #    DRM master，所以最多重试三次。
+            _start_splash() {
+              if [ -e /run/plymouth/pid ] && ${pkgs.procps}/bin/kill -0 "$(${pkgs.coreutils}/bin/cat /run/plymouth/pid)" 2>/dev/null; then
+                ${plymouth.package}/bin/plymouth --show-splash >/dev/null 2>&1 || true
+                return 0
+              fi
+              ${plymouth.package}/bin/plymouthd --mode=shutdown --pid-file=/run/plymouth/pid || return 1
+              ${plymouth.package}/bin/plymouth --show-splash >/dev/null 2>&1 || true
+              [ -e /run/plymouth/pid ] && ${pkgs.procps}/bin/kill -0 "$(${pkgs.coreutils}/bin/cat /run/plymouth/pid)" 2>/dev/null
+            }
+            _try=1
+            while [ "$_try" -le 3 ]; do
+              if _start_splash; then
+                _logline "splash up (try $_try)"
+                break
+              fi
+              _logline "plymouthd attempt $_try failed"
+              ${pkgs.coreutils}/bin/sleep 0.2
+              _try=$((_try + 1))
+            done
+
+            # 6. splash 已经在屏幕上了，再让 elogind 收掉 session（SIGTERM，
+            #    应用有机会保存）。放后台，不阻塞 rollback；剩下的进程
+            #    dinit 的 shutdown helper 会再用 SIGTERM/SIGKILL 清理。
+            ${pkgs.elogind}/bin/loginctl terminate-seat seat0 >/dev/null 2>&1 &
+
+            exit 0
+          '';
+          restart = false;
+          "log-type" = "buffer";
+        };
+
         # Kept out of boot.d while greetd is enabled: greetd starts it just
         # before the greeter needs the DRM device (plymouthd holds DRM master
         # until it quits).  It waits for everything greetd waits for, so the
@@ -472,62 +570,6 @@ in
         # With greetd disabled (console profile) it runs from boot.d and must
         # restore the text console, otherwise the splash would sit on tty1
         # forever.
-        # Start the shutdown splash as soon as the greeter has released the
-        # DRM device.  dinit has only one shutdown hook and it runs at the very
-        # end (after all services stopped), which leaves the splash visible for
-        # a fraction of a second; a service whose stop-command starts plymouthd
-        # covers the whole remaining rollback instead.  greetd waits-for this
-        # service, so greetd stops first (taking the greeter compositor with
-        # it) and this stop-command runs right afterwards.
-        plymouth-shutdown = {
-          type = "scripted";
-          command = pkgs.writeShellScript "plymouth-shutdown-start" "exit 0";
-          stop-command = pkgs.writeShellScript "plymouth-shutdown-stop" ''
-            _log=/persistent/shutdown-splash.log
-            _now() { ${pkgs.coreutils}/bin/date +%s.%N; }
-            { echo "stop-command start $(_now)"; } >> "$_log" 2>/dev/null || true
-            ${pkgs.coreutils}/bin/mkdir -p /run/plymouth
-            # The VT text buffer still holds the early boot messages (printed
-            # before loglevel=3 took effect); repainting it when the compositor
-            # dies is the text that shows up during shutdown.  Clear the
-            # console before plymouth takes the display.
-            printf '\033c' > /dev/tty1 2>/dev/null || true
-            # Kill any remaining login session now instead of waiting for
-            # dinit's shutdown to reap it: its compositor holds DRM master and
-            # would otherwise keep the splash from starting.
-            ${pkgs.elogind}/bin/loginctl terminate-seat seat0 >> "$_log" 2>&1 || true
-            # Wait until whoever owns the display (the greeter or a session
-            # compositor) has released the DRM device; a daemon started while
-            # it is busy would never manage to activate its renderer.
-            _i=0
-            while [ "$_i" -lt 80 ]; do
-              if [ ! -e /dev/dri/card1 ] || ! ${pkgs.psmisc}/bin/fuser -s /dev/dri/card1 2>/dev/null; then
-                break
-              fi
-              ${pkgs.coreutils}/bin/sleep 0.05
-              _i=$((_i + 1))
-            done
-            echo "drm wait done ($_i) $(_now)" >> "$_log" 2>/dev/null || true
-            if [ -e /dev/dri/card1 ] && ${pkgs.psmisc}/bin/fuser -s /dev/dri/card1 2>/dev/null; then
-              # still owned by someone (e.g. a logged-in session): dinit's
-              # shutdown hook will start the splash once processes are gone
-              echo "drm still busy, leaving the splash to the hook" >> "$_log" 2>/dev/null || true
-              exit 0
-            fi
-            if [ -e /run/plymouth/pid ] && ${pkgs.procps}/bin/kill -0 "$(${pkgs.coreutils}/bin/cat /run/plymouth/pid)" 2>/dev/null; then
-              echo "daemon already running" >> "$_log" 2>/dev/null || true
-              exit 0
-            fi
-            ${plymouth.package}/bin/plymouthd --mode=shutdown --pid-file=/run/plymouth/pid || exit 0
-            echo "plymouthd started $(_now)" >> "$_log" 2>/dev/null || true
-            ${plymouth.package}/bin/plymouth --show-splash || true
-            echo "show-splash returned $(_now)" >> "$_log" 2>/dev/null || true
-            exit 0
-          '';
-          restart = false;
-          "log-type" = "buffer";
-        };
-
         plymouth-quit = {
           enable = !greetd.enable;
           type = "scripted";
@@ -617,13 +659,20 @@ in
           '';
           # KaOS: greetd depends on turnstiled and only waits for seatd, so a
           # broken seat does not prevent the text greeter from appearing.
-          depends-on = dbusUnit ++ lib.optional cfg.turnstile.enable "turnstiled";
+          #
+          # plymouth-shutdown is a *hard* dependency on purpose: it starts
+          # instantly before greetd, which makes dinit stop it immediately
+          # after greetd stops.  Its stop-command then owns the screen from
+          # the beginning of the shutdown rollback (a waits-for dependency
+          # would let it be started early by boot.d and stopped last, which
+          # left console text visible until the very end of the shutdown).
+          depends-on =
+            dbusUnit
+            ++ lib.optional cfg.turnstile.enable "turnstiled"
+            ++ lib.optional plymouth.enable "plymouth-shutdown";
           waits-for =
             [ "login-target" ]
-            ++ lib.optionals plymouth.enable [
-              "plymouth-quit"
-              "plymouth-shutdown"
-            ];
+            ++ lib.optionals plymouth.enable [ "plymouth-quit" ];
           "smooth-recovery" = true;
           restart = true;
           "restart-delay" = 1;

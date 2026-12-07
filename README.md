@@ -34,15 +34,28 @@ sudo reboot
 
 | 命令 | 作用 |
 |---|---|
+| `nrs` / `nrs switch` | 构建 + 安装启动项 + 立即 activate + 重启有变化的服务（默认） |
 | `nrs build` | 只构建启动文件 |
-| `nrs boot` | 构建并安装为新的启动项（bzImage / initrd 形式） |
+| `nrs boot` | 构建并安装为新的 classic 启动项（bzImage / initrd） |
 | `nrs boot-uki` | 构建并安装为新的启动项（UKI 单个 .efi） |
-| `nrs switch` | 构建 + 安装 + 立即切换 + 重启有变化的服务 |
-| `nrs list` | 列出已安装的 generation 和 loader 默认项 |
-| `nrs rollback` | 把 loader 指回上一个 generation |
+| `nrs list` | 列出已安装的 generation、条目类型和 loader 默认项 |
+| `nrs rollback [gen]` | 把 loader 指回上一代（或指定 generation） |
+| `nrs generations` | 列出 nrs 历史和 system profile 代际 |
+| `nrs diff` | 构建新系统并对比当前系统的包变化 |
+| `nrs check` | 只求值配置，不构建 |
+| `nrs verify` | 装机后自检（hjem、持久化、dinit 服务、plymouth 关机路径…） |
+| `nrs update` | `tack update` + 更新 `pkgs/updatable.txt` 里的本地包 |
+| `nrs bump [pkg…]` | 只更新本地包（`scripts/update-pkgs.nix`） |
+| `nrs gc` | 清理旧 generation、`/boot/dinit` 和 store |
+| `nrs doctor` | 检查环境（/boot 空间、secrets、挂载、代理、PID 1） |
+| `nrs version` | 显示 nrs 版本、当前主机/profile |
 
-改动 = 构建 + 安装 + 重启；没有 systemd，也就没有 live switch。构建日志默认用 `nom`
-渲染（`NRS_NOM=0` 关闭）；`REPO` 默认当前目录，`PROFILE` 默认 Legion 的 dsh profile。
+`switch` 是尽力而为的热切换：`activate` 立即改 `/etc`，变更的普通服务会 reload/restart，
+但 dbusd/elogind/polkitd/turnstiled/greetd/udevd/NetworkManager 不热重启，内核/initrd 也要
+重启才生效——所以平常还是 `nrs boot-uki` + `sudo reboot`。构建日志默认用 `nom`
+渲染（`NRS_NOM=0` 关闭）；默认目录是 `~/.config/aohg-nixos`（`REPO`/`NRS_DIR` 覆盖），
+profile 按主机自动选 `./hosts/<主机>/profiles/dsh.nix`（`NRS_HOST`、`NRS_VARIANT=console`、
+`PROFILE` 可覆盖），`/boot` 保留最近 5 代（`NRS_KEEP`）。fish/bash 补全会随系统安装。
 
 ## 目录
 
@@ -87,21 +100,34 @@ docs/                           迁移对比等文档
 - **图形**：NVIDIA 走闭源驱动 + modeset，Intel 用 iHD 做 VA-API，Vulkan 走 dGPU 硬解；
   图形会话的环境变量通过 pam_env 下发（`LD_LIBRARY_PATH`、`LIBVA_DRIVER_NAME`、
   GTK/Qt 变量）。
+- **关机**：`plymouth-shutdown` 不在 `boot.d` 里，而是 greetd 的硬依赖——dinit 关机时
+  greetd 一停它就跟着停，stop-command 在 rollback 开头就接管屏幕：先 `dmesg -n 1`，
+  再 SIGKILL 持有 DRM 的合成器（不优雅退出，避免 wlroots 把 VT 切回 KD_TEXT 后
+  fbcon 重绘出文字），清空 VT 缓冲并启动 shutdown splash。dinit 的 shutdown helper
+  随后会杀掉这个 splash，`/etc/dinit/shutdown-hook` 再把它重新拉起来，一直覆盖到
+  poweroff/reboot。调试日志：`/persistent/shutdown-splash.log`。
 - **应用**：`nixos/apps/<大类>/<app>.nix` 里同时写 `environment.systemPackages` 和这个
   应用的 hjem 配置；主题相关的包集中在 `nixos/desktop/theme/theme.nix`。
 - **服务**：全部是 dinit 服务（boot 目标下 47 个），用户服务由 dinit 用户实例
   （turnstile）管理；没有 systemd 的 journald/logind/resolved，对应使用
   syslogd、elogind、resolvconf。
+- **SSH**：`sshd` 是普通 dinit 服务（框架从 finit 移植时漏掉了它，之前虽然
+  `services.openssh.enable = true` 但根本没监听）。只允许公钥登录，主机密钥
+  持久化在 `/persistent/var/lib/sshd`，nftables 放行 tcp/22。
 
 ## 检查
 
 ```sh
-scripts/check.sh
+scripts/check.sh        # 快速运行时检查（命令、cmdline、图形环境、健康日志）
+scripts/verify.sh       # 装机后完整自检；也可以 nrs verify
 ```
 
-检查常用命令是否存在、cmdline 有没有 `nvidia-drm.modeset=1`、`/run/opengl-driver`、
-pam_env 里的 `LD_LIBRARY_PATH` / `LIBVA_DRIVER_NAME`、用户的 dbus 与 gcr-ssh-agent
-socket、以及 dinit-health 日志。
+`check.sh` 检查常用命令是否存在、cmdline 有没有 `nvidia-drm.modeset=1`、
+`/run/opengl-driver`、pam_env 里的 `LD_LIBRARY_PATH` / `LIBVA_DRIVER_NAME`、用户的
+dbus 与 gcr-ssh-agent socket、以及 dinit-health 日志。`verify.sh` 在此基础上再检查
+hjem 链接、desktop `Exec`、fish 启动、持久化覆盖、dinit 用户服务、noctalia 渲染产物、
+agenix 密文、nrs generation，以及 plymouth 关机路径（`plymouth-shutdown` 不在
+`boot.d`、greetd 依赖它、shutdown hook 可执行）。
 
 状态与未完成项见 [STATUS.md](./STATUS.md)；systemd 与 dinit 的逐项对比见
 [docs/migration-systemd-to-dinit.md](./docs/migration-systemd-to-dinit.md)。

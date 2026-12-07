@@ -22,6 +22,7 @@
     diffutils
     nix-output-monitor
     nix-update
+    nftables
     age
     nix-ld
     smartmontools

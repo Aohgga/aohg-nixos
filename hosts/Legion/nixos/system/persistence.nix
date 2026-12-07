@@ -27,6 +27,8 @@
     "/var/log"
     "/var/lib/logrotate"
     "/var/lib/hjem"
+    # sshd 主机密钥：/var 是 tmpfs，不持久化的话每次启动都会换密钥
+    "/var/lib/sshd"
   ];
 
   aohg.persistence.home.root = "/persistent/home/aohg";

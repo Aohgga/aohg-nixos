@@ -25,9 +25,13 @@
 - 现：框架的 dinit 系统构建入口 → nixosConfigurations.{Legion,Mech}，另外暴露
   packages.x86_64-linux.{legion,legion-console,mech,mech-console}
   （UKI + bzImage + initrd + loader entry，由共享的 profiles/system.nix 生成）。
-  - nrs 取代 nixos-rebuild：build / boot / boot-uki / switch / list / rollback；
-    改动 = 构建 + 安装 /boot + 重启，没有 live switch。
-  - 安装入口：--arg profile ./hosts/<Host>/profiles/dsh.nix（或 console 变体）。
+  - nrs 取代 nixos-rebuild：`switch`（默认）/ build / boot / boot-uki / list /
+    rollback / generations / diff / check / verify / update / bump / gc / doctor /
+    version；改动 = 构建 + 安装 /boot + 重启，`switch` 只是尽力而为的热切换，
+    核心服务不热重启、内核/initrd 仍需重启。
+    systemd 版的 `test`/`dry-activate` 在 dinit 下没有等价物，已去掉。
+  - 安装入口：--arg profile ./hosts/<Host>/profiles/dsh.nix（或 console 变体）；
+    nrs 默认按 `/proc/sys/kernel/hostname` 和 `NRS_VARIANT` 自动选 profile。
 
 ## 引导
 - 原：systemd-boot，NixOS 默认 entry。
@@ -40,6 +44,11 @@
 - splash：plymouth 两段式主题（黑底 + 220px NixOS 雪花，与 UKI .splash 对齐），
   boot-up / shutdown / reboot 三段共用；stage 2 启动、greetd 前带
   --retain-splash 退出；boottime 用 /run/boot 标记 + EFI LoaderTime*USec 统计。
+- 关机 splash：`plymouth-shutdown` 不进 boot.d，而是 greetd 的硬依赖，dinit 关机时
+  紧跟 greetd 停止；stop-command 先 `dmesg -n 1`，再 SIGKILL 持有 DRM 的合成器
+  （避免优雅退出把 VT 切回 KD_TEXT、fbcon 重绘出文字），清空 VT 后启动
+  `plymouthd --mode=shutdown`。dinit 的 shutdown helper 会 kill 掉所有进程再跑
+  `/etc/dinit/shutdown-hook`，hook 在那里重新拉起 splash 直到 poweroff/reboot。
 
 ## 持久化
 - 原：aohg.persistence（impermanence）+ btrfs-wipe（systemd initrd service）。

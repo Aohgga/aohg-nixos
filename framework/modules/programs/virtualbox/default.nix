@@ -7,6 +7,15 @@
 let
   cfg = config.programs.virtualbox;
 
+  # nixpkgs 的 virtualboxExtpack 是单个 .vbox-extpack 文件，buildEnv 不能
+  # 直接把文件合并进 systemPackages。上游 NixOS 是把它作为 virtualbox
+  # 的 override 参数（extensionPack）传进去，这里照做。
+  virtualboxPkg =
+    if cfg.enableExtensionPack then
+      cfg.package.override { extensionPack = pkgs.virtualboxExtpack; }
+    else
+      cfg.package;
+
   devVBoxScript = pkgs.execline.writeScript "mdevd-vbox.el" "" ''
     # Usage: mdevd-vbox-usb.sh add|remove MAJOR MINOR SYSFS_PATH
 
@@ -66,8 +75,7 @@ in
       config.boot.kernelPackages.virtualbox
     ];
 
-    environment.systemPackages = [ cfg.package ]
-      ++ lib.optional cfg.enableExtensionPack pkgs.virtualboxExtpack;
+    environment.systemPackages = [ virtualboxPkg ];
 
     services.mdevd.hotplugRules = lib.mkMerge [
       # fallthrough rules at the top

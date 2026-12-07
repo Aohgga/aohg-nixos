@@ -136,6 +136,12 @@ let
     mkdir -p /sys/fs/cgroup
     mountpoint -q /sys/fs/cgroup || mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null || true
 
+    # sched_ext（scx_lavd / scx_bpfland）在初始化时要求 debugfs；systemd
+    # 会按需挂载它，脚本化 stage 2 必须自己挂，否则 scx_loader 报
+    # "No debugfs mount found" 并让调度器崩溃退出。
+    mkdir -p /sys/kernel/debug
+    mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null || true
+
     # wlroots allocates shared-memory buffers in /dev/shm; a devtmpfs-only
     # /dev has no writable shm, which breaks format tables and linux-dmabuf.
     mkdir -p /dev/shm
@@ -591,36 +597,55 @@ in
       map (line: line + "\n") cfg.tmpfiles.rules
     );
     # dinit's shutdown(8) runs this hook after all services have stopped and
-    # just before it performs the poweroff/reboot syscall.  Start plymouthd in
-    # the matching mode so the shutdown is covered by the same splash theme
-    # (snowflake plus spinner) instead of the frozen last compositor frame.
+    # just before it performs the poweroff/reboot syscall.  Its own
+    # `kill(-1, SIGTERM/SIGKILL)` kills the splash that plymouth-shutdown's
+    # stop-command started at the beginning of the rollback, so this hook is
+    # where the final splash lives until the syscall.
     environment.etc."dinit/shutdown-hook" = lib.mkIf (config.programs.plymouth.enable or false) {
       mode = "0755";
       text = ''
         #!/bin/sh
         # $1 is one of: poweroff, halt, reboot, soft
-        # Normally plymouth-shutdown's stop-command already started the splash
-        # early in the rollback; this hook only has to keep it on screen for a
-        # moment before dinit performs the shutdown syscall.
         _log=/persistent/shutdown-splash.log
-        { echo "hook $1 start $(${pkgs.coreutils}/bin/date +%s.%N)"; } >> "$_log" 2>/dev/null || true
-        # clear the stale VT text buffer before painting the splash
-        printf '\033c' > /dev/tty1 2>/dev/null || true
+        _now() { ${pkgs.coreutils}/bin/date +%s.%N; }
+        _logline() { echo "$* $(_now)" >> "$_log" 2>/dev/null || true; }
+
+        _logline "hook $1 start"
+
+        # The helper writes its own progress ("Sending TERM/KILL...",
+        # "Executing shutdown hook..." ...) to /dev/console; no kernel output
+        # may paint over the splash on top of that.
+        ${pkgs.util-linux}/bin/dmesg -n 1 2>/dev/null || true
+
         case "$1" in
           reboot|soft) _mode=reboot ;;
           *) _mode=shutdown ;;
         esac
+
         if [ -e /run/plymouth/pid ] && ${pkgs.procps}/bin/kill -0 "$(${pkgs.coreutils}/bin/cat /run/plymouth/pid)" 2>/dev/null; then
+          # should be rare (the helper kills every process first), but the
+          # daemon may have been restarted somehow
+          ${config.programs.plymouth.package}/bin/plymouth --show-splash >/dev/null 2>&1 || true
+          _logline "hook: splash already up"
           ${pkgs.coreutils}/bin/sleep 1.5
-          echo "hook: splash already up, slept" >> "$_log" 2>/dev/null || true
           exit 0
         fi
+
+        # A killed splash leaves the VT in KD_GRAPHICS (nothing is painted);
+        # if anything did switch it back to KD_TEXT, wipe the text buffer so
+        # the first console write paints a blank screen instead of old logs.
+        printf '\033c' > /dev/tty1 2>/dev/null || true
+        printf '\033c' > /dev/tty0 2>/dev/null || true
+
         ${pkgs.coreutils}/bin/mkdir -p /run/plymouth
         ${config.programs.plymouth.package}/bin/plymouthd --mode="$_mode" --pid-file=/run/plymouth/pid || exit 0
         ${config.programs.plymouth.package}/bin/plymouth --show-splash || true
-        echo "hook: splash started $(${pkgs.coreutils}/bin/date +%s.%N)" >> "$_log" 2>/dev/null || true
+        _logline "hook: splash started"
+
+        # Keep it on screen while the helper finishes (it runs `umount`/`sync`
+        # right after the hook returns 0) and issues the shutdown syscall.
         ${pkgs.coreutils}/bin/sleep 2.5
-        echo "hook: done $(${pkgs.coreutils}/bin/date +%s.%N)" >> "$_log" 2>/dev/null || true
+        _logline "hook: done"
         exit 0
       '';
     };

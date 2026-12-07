@@ -318,20 +318,23 @@ in
       '';
     };
 
-    dinit.legacy.services.sshd = {
-      description = "openssh daemon";
-      conditions = [
-        "net/lo/up"
-        "service/syslogd/ready"
-        "task/ssh-keygen/success"
+    # sshd 的 dinit 服务。框架从 finit 移植时这里还是 dinit.legacy（inert，
+    # 不会生成任何服务），所以 services.openssh.enable = true 时 SSH 其实
+    # 没有监听。ssh-keygen 任务生成 /var/lib/sshd 下的主机密钥（该目录由
+    # 各主机的 aohg.persistence 持久化，保证跨重启稳定）。
+    dinit.services.sshd = {
+      type = "process";
+      command = "${cfg.package}/bin/sshd -D -e -f /etc/ssh/sshd_config";
+      depends-on = [
+        "tmpfiles"
+        "local-fs"
       ];
-      notify = "pid";
-      command = "${cfg.package}/bin/sshd -D -f /etc/ssh/sshd_config";
-      cgroup.user = { };
-
-      reload-triggers = [
-        config.environment.etc."ssh/sshd_config".source
+      waits-for = [
+        "ssh-keygen"
+        "syslogd"
       ];
+      restart = true;
+      "restart-delay" = 1;
     };
 
     environment.etc."ssh/sshd_config".source = configFile;
@@ -365,7 +368,9 @@ in
     ];
 
     dinit.tmpfiles.rules = [
-      "d /var/lib/sshd 0755"
+      "d /var/lib/sshd 0755 root root -"
+      # sshd 的 privilege separation 目录
+      "d /run/sshd 0755 root root -"
     ];
 
     users.users.sshd = {
