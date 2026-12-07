@@ -1,4 +1,4 @@
 { pkgs, ... }:
 {
-  aohg.packages = [ pkgs.wget ];
+  environment.systemPackages = [ pkgs.wget ];
 }

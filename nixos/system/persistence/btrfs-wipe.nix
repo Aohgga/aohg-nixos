@@ -1,62 +1,28 @@
-# 本仓库自写：btrfs 子卷 wipe。host 用 aohg.persistence.btrfs.wipe 声明要重置的子卷。
-{ config, lib, utils, ... }:
-let
-  cfg = config.aohg.persistence.btrfs;
-
-  wipeSubvolume =
-    {
-      device,
-      mountDir,
-      subvolume,
-      oldDir,
-    }:
-    {
-      unitConfig.DefaultDependencies = false;
-      serviceConfig.Type = "oneshot";
-      wantedBy = [ "initrd.target" ];
-      before = [ "sysroot.mount" ];
-      requires = [ "${utils.escapeSystemdPath device}.device" ];
-      after = [
-        "${utils.escapeSystemdPath device}.device"
-        "local-fs-pre.target"
-      ];
-      script = ''
-        mkdir -p ${mountDir}
-        mount ${device} ${mountDir}
-        trap 'umount ${mountDir}' EXIT
-
-        if [[ -e ${mountDir}/${subvolume} ]]; then
-          mkdir -p ${mountDir}/${oldDir}
-          timestamp=$(date --date="@$(stat -c %Y ${mountDir}/${subvolume})" "+%Y-%m-%d_%H:%M:%S")
-          mv ${mountDir}/${subvolume} "${mountDir}/${oldDir}/$timestamp"
-        fi
-
-        for i in $(find ${mountDir}/${oldDir}/ -mindepth 1 -maxdepth 1 -mtime +14); do
-          btrfs subvolume delete --recursive "$i"
-        done
-
-        btrfs subvolume create ${mountDir}/${subvolume}
-      '';
-    };
-in
+# btrfs 子卷擦除（impermanence 风格）：各主机声明哪些子卷在启动时重置；
+# 框架的脚本化 initrd 会先把旧子卷改名移走，并在挂载 root 之前
+# 创建一个全新的空子卷。
+{
+  config,
+  lib,
+  ...
+}:
 {
   options.aohg.persistence.btrfs.wipe = lib.mkOption {
-    type = lib.types.listOf (lib.types.submodule {
-      options = {
-        device = lib.mkOption { type = lib.types.str; };
-        mountDir = lib.mkOption { type = lib.types.str; };
-        subvolume = lib.mkOption { type = lib.types.str; };
-        oldDir = lib.mkOption { type = lib.types.str; };
-      };
-    });
+    type = lib.types.listOf (
+      lib.types.submodule {
+        options = {
+          device = lib.mkOption { type = lib.types.str; };
+          mountDir = lib.mkOption { type = lib.types.str; };
+          subvolume = lib.mkOption { type = lib.types.str; };
+          oldDir = lib.mkOption { type = lib.types.str; };
+        };
+      }
+    );
     default = [ ];
-    description = "开机前要重置的 btrfs 子卷；由 host 声明。";
+    description = "挂载 root 之前要重置的 btrfs 子卷（按主机声明）。";
   };
 
-  config.boot.initrd.systemd.services = lib.listToAttrs (
-    map (w: {
-      name = "wipe-${w.subvolume}";
-      value = wipeSubvolume w;
-    }) cfg.wipe
-  );
+  config.dinit.initrd.wipeSubvolumes = map (w: {
+    inherit (w) device subvolume oldDir mountDir;
+  }) config.aohg.persistence.btrfs.wipe;
 }

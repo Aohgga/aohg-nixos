@@ -1,4 +1,6 @@
 { pkgs, ... }:
 {
-  aohg.packages = [ pkgs.nvtop ];
+  environment.systemPackages = [
+    pkgs.nvtop
+  ];
 }

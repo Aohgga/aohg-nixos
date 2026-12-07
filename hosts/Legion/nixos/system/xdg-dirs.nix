@@ -1,18 +1,22 @@
-# Legion 的 home 是 tmpfs，XDG 目录用符号链接指到数据盘 /data，每次开机重建。
-# 原来由 home-manager 的 home.file + mkOutOfStoreSymlink 完成，现在用 tmpfiles。
-{ config, ... }:
-let
-  home = config.users.users.${config.aohg.primaryUser.name}.home;
-in
+# Legion 主机：system/misc.nix
+{ ... }:
 {
-  systemd.tmpfiles.rules = [
-    "L+ ${home}/.local/share/backgrounds - - - - /data/wallpapers"
-    "L+ ${home}/Documents - - - - /data/Documents"
-    "L+ ${home}/Downloads - - - - /data/Downloads"
-    "L+ ${home}/Games - - - - /data/Games"
-    "L+ ${home}/Music - - - - /data/Music"
-    "L+ ${home}/Pictures - - - - /data/Pictures"
-    "L+ ${home}/Videos - - - - /data/Videos"
-    "L+ ${home}/data - - - - /data"
-  ];
+  # XDG 目录是主机特定的 home 符号链接；它们属于 hjem
+  # activation（一个合并的服务），而不是单独的 dinit 服务。
+  dinit.hjemCommands = ''
+    home=/home/aohg
+    for d in Documents Downloads Games Music Pictures Videos; do
+      rm -rf "$home/$d"
+      ln -sfn "/data/$d" "$home/$d"
+    done
+    rm -rf "$home/data"
+    ln -sfn /data "$home/data"
+    mkdir -p "$home/.local/share"
+    rm -rf "$home/.local/share/backgrounds"
+    ln -sfn /data/wallpapers "$home/.local/share/backgrounds"
+  '';
+
+
+  # 原生 dinit agenix：pre-activation 钩子已经解密了
+  # user-password；其余密钥需要 aohg 用户存在。
 }

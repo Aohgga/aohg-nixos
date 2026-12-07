@@ -1,4 +1,6 @@
 { pkgs, ... }:
 {
-  aohg.packages = [ pkgs.resources ];
+  environment.systemPackages = [
+    pkgs.resources
+  ];
 }

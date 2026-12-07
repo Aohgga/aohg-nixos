@@ -1,40 +1,38 @@
-# Legion 的 NixOS 入口：通用模块 + 本机 nixos/ 下的模块 + home 入口。
-{ config, ... }:
+# Legion 主机入口：模块导入与全局 dinit 设置。
+#
+# 软件包/脚本定义位于 packages.nix；主机特定设置位于 nixos/（system、services、
+# desktop、apps）和 home/。
+# Legion 的 nixos-dinit 配置。
+#
+# 对应原始 NixOS 配置的 hosts/Legion：
+#   - tmpfs 的 / 和 /home，xfs 的 /persistent（按 UUID），/nix 从
+#     /persistent/nix 绑定挂载，vfat 的 /boot 和 xfs 的 /data
+#   - NetworkManager、openssh、polkit、seatd、greetd、umbriel/noctalia 会话
+#   - 没有 LUKS/LVM
+#
+# 图形登录器是 noctalia-greeter，它会启动 `umbriel`
+# 会话；noctalia 作为该会话内的 dinit 用户服务运行。
+{ ... }:
 {
   imports = [
     ../../nixos/default.nix
-
-    # 本机专属
-    ./nixos/apps/jellyfin.nix
-    ./nixos/apps/Network/glide-browser.nix
-    ./nixos/apps/Network/zen-browser.nix
-    ./nixos/apps/Utility/mouselook.nix
-
-    ./nixos/desktop/cursors.nix
+    ../../nixos/apps
     ./nixos/desktop/fonts.nix
-    ./nixos/desktop/greeter.nix
-    ./nixos/desktop/swayimg.nix
-
-    ./nixos/hardware/audio.nix
-    ./nixos/hardware/bluetooth.nix
+    ./packages
+    ./nixos/home.nix
     ./nixos/hardware/graphics.nix
-
     ./nixos/system/boot.nix
     ./nixos/system/filesystem.nix
     ./nixos/system/xdg-dirs.nix
-
-    # 本机启用的通用模块
-    ../../nixos/apps/Game/steam.nix
-    ../../nixos/desktop/input/wl-kbptr.nix
-    ../../nixos/desktop/input/ydotool.nix
-
-    ../../home/default.nix
+    ./nixos/system/persistence.nix
+    ./nixos/services/media.nix
+    ./nixos/desktop/greeter.nix
   ];
 
-  hjem.users.${config.aohg.primaryUser.name}.imports = [ ./home/default.nix ];
 
   networking.hostName = "Legion";
-  system.stateVersion = "26.05";
-  nixpkgs.hostPlatform = "x86_64-linux";
-  hardware.cpu.intel.updateMicrocode = config.hardware.enableRedistributableFirmware;
+
+  dinit.enable = true;
+  dinit.logDir = "/var/log/dinit";
+  dinit.userLogDir = "$HOME/.local/state/dinit";
 }

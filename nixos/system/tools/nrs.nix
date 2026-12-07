@@ -1,368 +1,279 @@
-{ config, lib, pkgs, ... }:
+# nrs：dinit 系统上最小化的 nixos-rebuild 等价物（构建、安装到 /boot、
+# 登记一个 generation、列出历史、回滚）。
+{ pkgs, ... }:
 let
-  # 子命令的唯一来源：usage、bash 补全、fish 补全都由它生成
-  ops = [
-    {
-      name = "switch";
-      desc = "构建并切换到新配置（默认）";
+  nrs = pkgs.writeShellScriptBin "nrs" ''
+    set -euo pipefail
+
+    # 默认仓库位置：REPO 环境变量 > 当前目录（如果在仓库根目录）> ~/.config/aohg-nixos
+    if [ -n "''${REPO:-}" ]; then
+      REPO="$REPO"
+    elif [ -f ./profiles/system.nix ] && [ -f ./default.nix ]; then
+      REPO="$PWD"
+    else
+      REPO="$HOME/.config/aohg-nixos"
+    fi
+    PROFILE="''${PROFILE:-./hosts/Legion/profiles/dsh.nix}"
+    BASE=/boot/dinit
+    ENTRY_DIR=/boot/loader/entries
+    LOADER_CONF=/boot/loader/loader.conf
+    HISTORY=/nix/var/nix/nrs/history
+    SYSTEM_PROFILE=/nix/var/nix/profiles/system
+    KEEP=5
+
+    die() { echo "nrs: $*" >&2; exit 1; }
+
+    usage() {
+      cat <<'EOF'
+    nrs build                 只构建启动文件
+    nrs boot                  构建并安装为新的启动项（默认）
+    nrs boot-uki              同上，但使用 UKI（单个 .efi）启动项
+    nrs switch                构建并安装 + 立即切换 + 重启有变化的服务
+    nrs list                  列出已安装的 generation 和 loader 默认项
+    nrs rollback              把 loader 指回上一个 generation
+
+    每次安装都有自己的 /boot/dinit/gen-N 目录和
+    /boot/loader/entries/dinit-gen-N.conf，所以 systemd-boot 菜单可以选回
+    旧世代。内核和 initrd 只在重启后生效。
+    EOF
     }
-    {
-      name = "boot";
-      desc = "构建并设为下次启动";
+
+    toplevel_of() {
+      sed -n 's/.*init=\(.*\)\/init/\1/p' "$REPO/result/loader/entries/dinit.conf"
     }
-    {
-      name = "test";
-      desc = "构建并临时激活";
-    }
-    {
-      name = "build";
-      desc = "只构建";
-    }
-    {
-      name = "dry-activate";
-      desc = "只模拟激活";
-    }
-    {
-      name = "update";
-      desc = "更新 .tack 依赖和四个本地包";
-    }
-    {
-      name = "bump";
-      desc = "只检查并更新 pkgs/updatable.txt 里的本地包";
-    }
-    {
-      name = "check";
-      desc = "检查配置能否求值";
-    }
-    {
-      name = "verify";
-      desc = "激活后自检（hjem 链接、持久化、单元等）";
-    }
-    {
-      name = "diff";
-      desc = "构建新系统并对比当前系统的包变化";
-    }
-    {
-      name = "rollback";
-      desc = "回滚到上一代";
-    }
-    {
-      name = "generations";
-      desc = "列出系统代际";
-    }
-    {
-      name = "gc";
-      desc = "清理旧代际与 store";
-    }
-    {
-      name = "doctor";
-      desc = "检查环境前置条件（secrets、挂载、磁盘、代理）";
-    }
-    {
-      name = "help";
-      desc = "显示本帮助";
-    }
-  ];
 
-  # 名字列宽 14，与原来的 usage 对齐一致
-  usageLine = o: "  ${o.name}${lib.strings.replicate (14 - builtins.stringLength o.name) " "}${o.desc}";
-  usageBlock = builtins.concatStringsSep "\n" (map usageLine ops);
-
-  subcommands = builtins.concatStringsSep " " (map (o: o.name) ops);
-  fishCompletions = builtins.concatStringsSep "\n" (
-    map (o: "complete -c nrs -f -n '__fish_use_subcommand' -a ${o.name} -d '${o.desc}'") ops
-    ++ [
-      "complete -c nrs -f -n '__fish_seen_subcommand_from bump' -a '(grep -v \"^#\" \"$HOME/.config/aohg-nixos/pkgs/updatable.txt\" 2>/dev/null)'"
-    ]
-  );
-in
-{
-  # nrs update 直接用这里装的 tack（版本随钉住的 nixpkgs 走，可复现），
-  # 装在系统里也方便在命令行跑 tack 和它的补全。
-  programs.tack.enable = true;
-
-  environment.systemPackages = [
-    pkgs.nix-output-monitor
-
-    # fish 的 vendor 补全目录在系统 profile 下，放这里就不必再写一份 home 模块。
-    (pkgs.writeTextDir "share/fish/vendor_completions.d/nrs.fish" (fishCompletions + "\n"))
-
-    # nrs [操作] [额外参数...]：把 nixos-rebuild 的日志交给 nom 渲染
-    (pkgs.writeShellApplication {
-      name = "nrs";
-      runtimeInputs = [
-        pkgs.coreutils
-        pkgs.git
-        pkgs.gnugrep
-        pkgs.nix
-        pkgs.nix-output-monitor
-        pkgs.nix-update
-        pkgs.tack
-      ];
-      text = ''
-        dir="''${NRS_DIR:-''$HOME/.config/aohg-nixos}"
-        host="''${NRS_HOST:-$(hostname)}"
-        nom_on="''${NRS_NOM:-1}"
-
-        # 需要跟上游版本走的包列在 pkgs/updatable.txt，运行时读取，改列表不用重建 nrs。
-        updatable_pkgs_file="$dir/pkgs/updatable.txt"
-        local_pkgs=()
-        BUMP_CHANGED=0
-        BUMP_SHOW_HEADER=0
-
-        load_updatable_pkgs() {
-          if [ ! -r "$updatable_pkgs_file" ]; then
-            echo "nrs: 读不到 $updatable_pkgs_file" >&2
-            return 1
-          fi
-          mapfile -t local_pkgs < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$updatable_pkgs_file")
-          if [ "''${#local_pkgs[@]}" -eq 0 ]; then
-            echo "nrs: $updatable_pkgs_file 里没有包名" >&2
-            return 1
-          fi
-        }
-
-        bump_pkgs() {
-          local fail=0 changed=0 p out ver
-          local updated=()
-          if [ "$BUMP_SHOW_HEADER" = 1 ]; then
-            echo "── 本地包 ──"
-          fi
-          for p in "$@"; do
-            if ! out=$(cd "$dir" && nix-update --quiet -f scripts/update-pkgs.nix "$p" 2>&1); then
-              echo "[✗] $p 更新失败" >&2
-              printf '%s\n' "$out" | sed 's/^/    /' >&2
-              fail=1
-            elif ver=$(printf '%s\n' "$out" | sed -n 's/^Not updating version, already //p') && [ -n "$ver" ]; then
-              echo "[✓] $p $ver（最新）"
-            elif ver=$(printf '%s\n' "$out" | sed -n 's/^Update \(.*\) in .*/\1/p') && [ -n "$ver" ]; then
-              echo "[↑] $p ''${ver/ -> / → }"
-              updated+=("$p")
-              changed=1
-            else
-              echo "[?] $p 结果无法识别" >&2
-              printf '%s\n' "$out" | sed 's/^/    /' >&2
-            fi
-          done
-          if [ "''${#updated[@]}" -gt 0 ]; then
-            echo "── 依赖检测（只求值，不构建）──"
-            for p in "''${updated[@]}"; do
-              if out=$(cd "$dir" && nix-instantiate scripts/update-pkgs.nix -A "$p" 2>&1); then
-                echo "[✓] $p 依赖可解析"
-              else
-                echo "[✗] $p 依赖检测失败：" >&2
-                printf '%s\n' "$out" | tail -5 | sed 's/^/    /' >&2
-                fail=1
-              fi
-            done
-          fi
-          if [ "$changed" = 1 ]; then
-            BUMP_CHANGED=1
-            if [ "''${NRS_DIFF:-0}" = 1 ]; then
-              (cd "$dir" && git --no-pager diff)
-            else
-              (cd "$dir" && git --no-pager diff --stat)
-            fi
-          fi
-          return "$fail"
-        }
-
-        check_config() {
-          (cd "$dir" && nix-instantiate default.nix \
-            -A "nixosConfigurations.$host.config.system.build.toplevel" >/dev/null)
-        }
-
-        doctor() {
-          local fail=0 h m use root
-          echo "── 环境 ──"
-          if [ -d "$dir" ]; then
-            echo "[✓] 配置目录 $dir"
-          else
-            echo "[✗] 配置目录不存在：$dir" >&2
-            fail=1
-          fi
-          h=$(hostname)
-          if [ "$h" = "$host" ]; then
-            echo "[✓] 主机 $h"
-          else
-            echo "[✗] 当前主机 $h 与目标 $host 不一致" >&2
-            fail=1
-          fi
-          if [ -n "$(git -C "$dir" status --porcelain 2>/dev/null)" ]; then
-            echo "[!] git 工作区有未提交改动"
-          else
-            echo "[✓] git 工作区干净"
-          fi
-          for m in /nix /; do
-            use=$(df -P "$m" 2>/dev/null | sed -n '2s/.* \([0-9]\+\)%.*/\1/p')
-            if [ -n "$use" ] && [ "$use" -lt 90 ]; then
-              echo "[✓] $m 使用率 $use%"
-            else
-              echo "[!] $m 使用率 ''${use:-?}%"
-            fi
-          done
-          for s in github-token mihomo-config user-password; do
-            if [ -r "/run/agenix/$s" ]; then
-              echo "[✓] secret $s 可读"
-            elif [ "$s" = github-token ]; then
-              echo "[!] secret $s 不可读（系统未激活？）"
-            fi
-          done
-          root=/persistent
-          if [ "$h" = Mech ]; then root=/persist-home; fi
-          if grep -q " $root " /proc/mounts 2>/dev/null; then
-            echo "[✓] 持久化根 $root 已挂载"
-          else
-            echo "[!] 持久化根 $root 未挂载"
-          fi
-          if grep -q ':1ED2 ' /proc/net/tcp 2>/dev/null; then
-            echo "[✓] 代理 127.0.0.1:7890 在监听"
-          else
-            echo "[!] 代理 127.0.0.1:7890 未监听"
-          fi
-          return "$fail"
-        }
-
-        usage() {
-          cat <<'EOF'
-        用法: nrs [操作] [额外参数...]
-
-        操作:
-        ${usageBlock}
-
-        环境变量:
-          NRS_DIR       配置目录，默认 $HOME/.config/aohg-nixos
-          NRS_HOST      主机名，默认当前 hostname
-          NRS_NOM=0     关闭 nom 的输出渲染
-
-        示例:
-          nrs                    # 切换
-          nrs boot               # 下次启动生效
-          nrs build --print-out-paths
-          nrs update             # 更新依赖和本地包
-          nrs bump               # 只检查本地包
-          nrs bump helium        # 只更新一个包
-          nrs verify             # 切换后自检
-          nrs diff               # 预览包变化
-          nrs doctor             # 检查环境
-        EOF
-        }
-
-        op="''${1:-switch}"
-        if [ "$#" -gt 0 ]; then
-          shift
-        fi
-
-        case "$op" in
-          switch|boot|test|build|dry-activate)
-            # 先单独认证：密码提示不能被后面的管道吞掉
-            sudo -v
-            if [ "$nom_on" = "0" ]; then
-              sudo nixos-rebuild "$op" --file "$dir/default.nix" \
-                --attr "nixosConfigurations.$host" "$@"
-            else
-              sudo nixos-rebuild "$op" --file "$dir/default.nix" \
-                --attr "nixosConfigurations.$host" \
-                --log-format internal-json "$@" 2>&1 | nom --json
-            fi
-            ;;
-          update)
-            # 用 runtimeInputs 里的 tack（钉住的 nixpkgs 已带 2.0.0），不再走
-            # nix run nixpkgs#tack 的 registry 版本。TACK_NIX_CONF_TOKENS 复用
-            # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
-            rc=0
-            (cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update) || rc=1
-            if load_updatable_pkgs; then
-              BUMP_SHOW_HEADER=1
-              bump_pkgs "''${local_pkgs[@]}" || rc=1
-            else
-              rc=1
-            fi
-            if [ "$BUMP_CHANGED" = 1 ]; then
-              echo "── 求值检测 ──"
-              check_config || rc=1
-            fi
-            [ "$rc" = 0 ]
-            ;;
-          bump)
-            rc=0
-            if [ "$#" -gt 0 ]; then
-              bump_pkgs "$@" || rc=1
-            elif load_updatable_pkgs; then
-              bump_pkgs "''${local_pkgs[@]}" || rc=1
-            else
-              rc=1
-            fi
-            if [ "$BUMP_CHANGED" = 1 ]; then
-              echo "── 求值检测 ──"
-              check_config || rc=1
-            fi
-            [ "$rc" = 0 ]
-            ;;
-          check)
-            check_config
-            ;;
-          verify)
-            bash "$dir/scripts/verify.sh" "$@"
-            ;;
-          diff)
-            new=$(cd "$dir" && nix build -f default.nix \
-              "nixosConfigurations.$host.config.system.build.toplevel" \
-              --no-link --print-out-paths)
-            nix store diff-closures "$(readlink -f /run/current-system)" "$new"
-            ;;
-          doctor)
-            doctor
-            ;;
-          rollback)
-            sudo -v
-            if [ "$nom_on" = "0" ]; then
-              sudo nixos-rebuild switch --rollback "$@"
-            else
-              sudo nixos-rebuild switch --rollback --log-format internal-json "$@" 2>&1 | nom --json
-            fi
-            ;;
-          generations)
-            nixos-rebuild list-generations "$@"
-            ;;
-          gc)
-            sudo -v
-            sudo nix-env --delete-generations +5 -p /nix/var/nix/profiles/system
-            sudo nix-collect-garbage --delete-older-than 14d
-            nixos-rebuild list-generations
-            ;;
-          version|--version|-V)
-            echo "nrs $(git -C "$dir" rev-parse --short HEAD 2>/dev/null || echo unknown) ($dir)"
-            ;;
-          help|-h|--help)
-            usage
-            ;;
-          *)
-            echo "nrs: 未知操作 '$op'" >&2
-            usage >&2
-            exit 2
-            ;;
-        esac
-      '';
-    })
-  ];
-
-  programs.bash.interactiveShellInit = ''
-    _nrs_complete() {
-      local cur="''${COMP_WORDS[COMP_CWORD]}"
-      if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "${subcommands}" -- "$cur"))
-      elif [ "''${COMP_WORDS[1]}" = "bump" ]; then
-        local file="''${NRS_DIR:-$HOME/.config/aohg-nixos}/pkgs/updatable.txt"
-        if [ -r "$file" ]; then
-          COMPREPLY=($(compgen -W "$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$file")" -- "$cur"))
-        fi
+    do_build() {
+      cd "$REPO"
+      # 与旧 nrs 行为相同：通过 nom 渲染 nix 日志，除非
+      # NRS_NOM=0（或未安装 nom）。
+      nom_on="''${NRS_NOM:-1}"
+      if [ "$nom_on" = "0" ] || ! command -v nom >/dev/null 2>&1; then
+        nix-build profiles/system.nix -A bootFiles --arg profile "$PROFILE" "$@"
+      else
+        nix-build profiles/system.nix -A bootFiles --arg profile "$PROFILE" \
+          --log-format internal-json "$@" 2>&1 | nom --json
       fi
     }
-    complete -F _nrs_complete nrs
-  '';
 
-  aohg.persistence.home.directories = [
-    ".config/aohg-nixos"
-  ];
+    max_gen() {
+      if [ -f "$HISTORY" ]; then
+        awk -F'|' 'NF >= 4 && ($2 + 0) > m { m = $2 + 0 } END { print m + 0 }' "$HISTORY"
+      else
+        echo 0
+      fi
+    }
+
+    set_loader_default() {
+      gen=$1
+      entry="''${2:-dinit-gen-$gen.conf}"
+      if sudo test -f "$LOADER_CONF"; then
+        sudo sed -i -e '/^default[[:space:]]/d' -e '/^timeout[[:space:]]/d' "$LOADER_CONF"
+      else
+        echo "# managed by nrs" | sudo tee "$LOADER_CONF" >/dev/null
+      fi
+      {
+        echo "default $entry"
+        echo "timeout 3"
+      } | sudo tee -a "$LOADER_CONF" >/dev/null
+    }
+
+    set_entry() {
+      gen=$1
+      tl=$2
+      prefer="''${3:-classic}"
+      built=$(date +%Y-%m-%d)
+      machine_id=$(cat /etc/machine-id 2>/dev/null || true)
+      # 用于 title 的 NixOS 版本标签，例如 "27.05 (Axolotl)"
+      pretty=$(
+        . /etc/os-release 2>/dev/null || true
+        printf '%s' "''${VERSION:-}"
+      )
+      sudo mkdir -p "$BASE/gen-$gen" "$ENTRY_DIR"
+      sudo cp "$REPO/result/dinit/bzImage" "$REPO/result/dinit/initrd" "$BASE/gen-$gen/"
+      if [ -f "$REPO/result/dinit/uki.efi" ]; then
+        sudo cp "$REPO/result/dinit/uki.efi" "$BASE/gen-$gen/uki.efi"
+      fi
+      tmp=$(mktemp)
+      # 布局与 NixOS 的 systemd-boot 构建器相同：title 携带
+      # generation 和构建日期，`version` 是纯 generation 编号，
+      # `options` 以 init= 开头，`sort-key` 把各 generation 分组，
+      # 使 systemd-boot 只显示最新的一个（version 高的排前面）。
+      if [ "$prefer" = "uki" ] && [ -f "$REPO/result/dinit/uki.efi" ]; then
+        {
+          if [ -n "$pretty" ]; then
+            echo "title NixOS (Generation $gen dinit UKI $pretty, built on $built)"
+          else
+            echo "title NixOS (Generation $gen dinit UKI, built on $built)"
+          fi
+          echo "version $gen"
+          echo "efi /dinit/gen-$gen/uki.efi"
+          [ -z "$machine_id" ] || echo "machine-id $machine_id"
+          echo "sort-key nixos-dinit"
+        } >"$tmp"
+        sudo cp "$tmp" "$ENTRY_DIR/dinit-uki-gen-$gen.conf"
+        rm -f "$tmp"
+        sudo rm -f "$ENTRY_DIR/dinit-gen-$gen.conf"
+        set_loader_default "$gen" "dinit-uki-gen-$gen.conf"
+      else
+        {
+          if [ -n "$pretty" ]; then
+            echo "title NixOS (Generation $gen dinit $pretty, built on $built)"
+          else
+            echo "title NixOS (Generation $gen dinit, built on $built)"
+          fi
+          echo "version $gen"
+          echo "linux /dinit/gen-$gen/bzImage"
+          echo "initrd /dinit/gen-$gen/initrd"
+          echo "options init=$tl/init console=tty0 loglevel=4"
+          [ -z "$machine_id" ] || echo "machine-id $machine_id"
+          echo "sort-key nixos-dinit"
+        } >"$tmp"
+        sudo cp "$tmp" "$ENTRY_DIR/dinit-gen-$gen.conf"
+        rm -f "$tmp"
+        sudo rm -f "$ENTRY_DIR/dinit-uki-gen-$gen.conf"
+        set_loader_default "$gen"
+      fi
+    }
+
+    prune() {
+      max=$1
+      keep_from=$((max - KEEP + 1))
+      [ -f "$HISTORY" ] || return 0
+      old=$(awk -F'|' -v k="$keep_from" 'NF >= 4 && ($2 + 0) < k { print $2 }' "$HISTORY" | sort -n -u)
+      for g in $old; do
+        # 删除两种 entry 变体（classic 和 UKI）以及该 generation 的
+        # kernel/initrd 目录
+        sudo rm -f "$ENTRY_DIR/dinit-gen-$g.conf" "$ENTRY_DIR/dinit-uki-gen-$g.conf"
+        sudo rm -rf "$BASE/gen-$g"
+      done
+    }
+
+    install_boot() {
+      prefer="''${1:-classic}"
+      bootfiles=$(readlink -f "$REPO/result")
+      [ -d "$bootfiles/dinit" ] || die "result 不是启动文件构建产物"
+      tl=$(toplevel_of)
+      [ -n "$tl" ] || die "无法从启动项里读出 toplevel"
+      gen=$(( $(max_gen) + 1 ))
+      set_entry "$gen" "$tl" "$prefer"
+      sudo nix-env -p "$SYSTEM_PROFILE" --set "$tl"
+      sudo mkdir -p /nix/var/nix/nrs
+      sudo ln -sfn "$bootfiles" /nix/var/nix/gcroots/nrs-bootfiles
+      echo "$(date +%s)|$gen|$tl|$bootfiles" | sudo tee -a "$HISTORY" >/dev/null
+      prune "$gen"
+      echo "nrs: 已安装 generation $gen（$tl）"
+    }
+
+    restart_changed() {
+      old_etc=$1
+      new_etc=$2
+      changed=""
+      newboot=""
+      removed=""
+      for f in "$new_etc"/*; do
+        [ -f "$f" ] || continue
+        n=$(basename "$f")
+        if [ ! -f "$old_etc/$n" ]; then
+          if [ -L "$new_etc/boot.d/$n" ]; then newboot="$newboot $n"; fi
+        elif ! cmp -s "$f" "$old_etc/$n"; then
+          changed="$changed $n"
+        fi
+      done
+      for f in "$old_etc"/boot.d/*; do
+        n=$(basename "$f")
+        [ -f "$new_etc/$n" ] || removed="$removed $n"
+      done
+      for n in $removed; do
+        echo "nrs: 停止已移除的服务 $n"
+        sudo dinitctl stop "$n" >/dev/null 2>&1 || true
+      done
+      for n in $newboot; do
+        echo "nrs: 启动新服务 $n"
+        sudo dinitctl start "$n" >/dev/null 2>&1 || true
+      done
+      protected=" dbusd elogind polkitd turnstiled greetd udevd NetworkManager accounts-daemon "
+      for n in $changed; do
+        case "$protected" in
+          *" $n "*) echo "nrs: $n 有变化；保持运行（重启后生效）" ;;
+          *)
+            sudo dinitctl reload "$n" >/dev/null 2>&1 || true
+            if sudo dinitctl is-started "$n" >/dev/null 2>&1; then
+              echo "nrs: 重启 $n"
+              sudo dinitctl restart "$n" >/dev/null 2>&1 || echo "nrs: 无法重启 $n" >&2
+            fi
+            ;;
+        esac
+      done
+    }
+
+    do_switch() {
+      do_build "$@"
+      install_boot
+      tl=$(toplevel_of)
+      old_etc=$(readlink -f /etc/dinit.d 2>/dev/null || true)
+      echo "nrs: 正在对 $tl 执行 activation"
+      sudo "$tl/activate"
+      sudo ln -sfn "$tl" /run/current-system
+      new_etc=$(readlink -f /etc/dinit.d 2>/dev/null || true)
+      if [ -n "$old_etc" ] && [ -n "$new_etc" ] && [ "$old_etc" != "$new_etc" ]; then
+        restart_changed "$old_etc" "$new_etc"
+      fi
+      echo "nrs: 已切换到 $tl"
+      echo "nrs: 内核/initrd 重启后生效；会话服务需要重新登录"
+    }
+
+    do_list() {
+      if [ -f "$HISTORY" ]; then
+        while IFS='|' read -r ts gen tl bf; do
+          [ -n "$gen" ] || continue
+          printf '%3s  %s  %s\n' "$gen" "$(date -d "@$ts" '+%Y-%m-%d %H:%M')" "$tl"
+        done <"$HISTORY"
+      else
+        echo "(nothing installed by nrs yet)"
+      fi
+      if sudo test -f "$LOADER_CONF"; then
+        echo "loader default: $(sudo sed -n 's/^default[[:space:]]*//p' "$LOADER_CONF")"
+      fi
+    }
+
+    do_rollback() {
+      [ -f "$HISTORY" ] || die "没有历史记录"
+      gen=$(awk -F'|' 'NF >= 4 { print $2 }' "$HISTORY" | uniq | tail -n 2 | head -n 1)
+      [ -n "$gen" ] || die "没有上一代"
+      line=$(awk -F'|' -v g="$gen" 'NF >= 4 && $2 == g { print; exit }' "$HISTORY")
+      IFS='|' read -r ts gen tl bf <<<"$line"
+      sudo test -f "$ENTRY_DIR/dinit-gen-$gen.conf" || die "generation $gen 已被清理"
+      set_loader_default "$gen"
+      sudo nix-env -p "$SYSTEM_PROFILE" --set "$tl"
+      echo "nrs: loader 默认项现在是 generation $gen（$tl）；重启后生效"
+    }
+
+    cmd=""
+    if [ $# -gt 0 ]; then
+      cmd=$1
+      shift
+    fi
+    [ -n "$cmd" ] || cmd=boot
+    case "$cmd" in
+      build) do_build "$@" ;;
+      boot) do_build "$@"; install_boot classic ;;
+      boot-uki) do_build "$@"; install_boot uki ;;
+      switch) do_switch "$@" ;;
+      list) do_list ;;
+      rollback) do_rollback ;;
+      help | -h | --help) usage ;;
+      *) usage; exit 1 ;;
+    esac
+  '';
+  # rime-ice 必须以*共享*数据目录的形式对 librime 可见，否则
+  # 部署时只会看到空的用户目录，并报错 "missing input
+  # schema: rime_ice"。
+
+in
+{
+  _module.args = {
+    inherit nrs;
+  };
+
+  environment.systemPackages = [ nrs ];
 }

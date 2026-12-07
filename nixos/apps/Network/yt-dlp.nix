@@ -1,4 +1,6 @@
-{ pkgs, ... }:
+{ aohgPkgs, ... }:
 {
-  aohg.packages = [ pkgs.yt-dlp ];
+  environment.systemPackages = [
+    aohgPkgs.yt-dlp
+  ];
 }

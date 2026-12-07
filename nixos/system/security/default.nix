@@ -1,0 +1,99 @@
+# Legion 主机：system/security.nix
+{
+  config,
+  lib,
+  pkgs,
+  agenixSecrets,
+  ...
+}:
+{
+  services.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0 &&
+          subject.isInGroup("networkmanager")) {
+        return polkit.Result.YES;
+      }
+      if (action.id.indexOf("org.freedesktop.udisks2.") === 0 &&
+          subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+      }
+      if (action.id.indexOf("org.freedesktop.login1.") === 0 &&
+          subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+      }
+    });
+  '';
+
+  # umbriel 鼠标按键绑定所需的 ydotool 后端（NixOS 配置也用它）。
+
+  programs.sudo.enable = true;
+
+  dinit.services.agenix = {
+    type = "scripted";
+    command = "${pkgs.writeShellScript "agenix-decrypt" ''
+      set -eu
+      key=/persistent/etc/ssh/ssh_host_ed25519_key
+      [ -r "$key" ] || exit 0
+      mkdir -p /run/agenix
+      decrypt() {
+        name=$1
+        owner=$2
+        ${pkgs.age}/bin/age -d -i "$key" ${agenixSecrets}/"$name".age > /run/agenix/"$name"
+        ${pkgs.coreutils}/bin/chown "$owner" /run/agenix/"$name"
+        ${pkgs.coreutils}/bin/chmod 0400 /run/agenix/"$name"
+      }
+      decrypt github-token aohg:users
+      decrypt musicfox-cookie aohg:users
+      decrypt mihomo-config root:root
+    ''}";
+    depends-on = [
+      "tmpfiles"
+      "local-fs"
+    ];
+    restart = false;
+    "log-type" = "buffer";
+  };
+
+  programs.gnome-keyring.enable = true;
+
+  # gcr-ssh-agent 的 socket；导出到每个 PAM 会话（login、greetd、
+  # sshd、su），终端和 git 都能取到。
+
+  security.pam.environment.SSH_AUTH_SOCK.default = "/run/user/1000/gcr/ssh";
+
+  # 用 PAM 密码解锁登录 keyring（与 NixOS 相同）。
+
+  security.pam.services.login.text = lib.mkAfter ''
+    session optional ${pkgs.gnome-keyring}/lib/security/pam_gnome_keyring.so auto_start
+  '';
+
+  security.pam.services.greetd.text = lib.mkForce ''
+    account required pam_unix.so
+    # 下面的 pam_unix 是 "sufficient"，成功后会终止栈。
+    # pam_gnome_keyring 需要 PAM_AUTHTOK，所以先跑一个 optional 的副本，
+    # 让 sufficient 那条复用已缓存的 token。
+    auth optional pam_unix.so likeauth nullok
+    auth optional ${pkgs.gnome-keyring}/lib/security/pam_gnome_keyring.so use_authtok
+    auth sufficient pam_unix.so likeauth nullok try_first_pass
+    auth required pam_deny.so
+    password sufficient pam_unix.so nullok yescrypt
+    session required pam_env.so conffile=/etc/security/pam_env.conf readenv=0
+    session required pam_unix.so
+    session required pam_loginuid.so
+    session required pam_limits.so
+    session optional ${pkgs.elogind}/lib/security/pam_elogind.so
+    session optional ${pkgs.gnome-keyring}/lib/security/pam_gnome_keyring.so auto_start
+    session optional ${pkgs.turnstile}/lib/security/pam_turnstile.so
+    # 必须放在 pam_turnstile 之后：把用户管理器挂进本会话的
+    # cgroup，好让 logind/polkit 能看到它
+    session optional ${pkgs.pam}/lib/security/pam_exec.so type=open_session quiet_log ${config.dinit.sessionCgroupHook}
+  '';
+
+  security.pam.services.su.text = lib.mkAfter ''
+    auth optional ${pkgs.gnome-keyring}/lib/security/pam_gnome_keyring.so
+    session optional ${pkgs.gnome-keyring}/lib/security/pam_gnome_keyring.so auto_start
+  '';
+
+  # sound-theme-freedesktop + /share/sounds 链接；noctalia 会播放
+  # freedesktop 事件音，主题缺失时会报错。
+}

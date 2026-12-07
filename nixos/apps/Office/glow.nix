@@ -1,4 +1,6 @@
 { pkgs, ... }:
 {
-  aohg.packages = [ pkgs.glow ];
+  environment.systemPackages = [
+    pkgs.glow
+  ];
 }

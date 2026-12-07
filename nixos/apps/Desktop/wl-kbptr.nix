@@ -1,0 +1,6 @@
+{ wlKbptr, ... }:
+{
+  environment.systemPackages = [
+    wlKbptr
+  ];
+}

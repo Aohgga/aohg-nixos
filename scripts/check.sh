@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Runtime sanity check for the Legion dinit system.
+# Usage: scripts/check.sh        (no root needed except where noted)
+set -u
+fail=0
+ok()   { printf 'OK   %s\n' "$*"; }
+bad()  { printf 'FAIL %s\n' "$*"; fail=1; }
+warn() { printf 'WARN %s\n' "$*"; }
+
+# 1. expected commands (system profile or per-user profile).
+# No networkctl: that is a systemd-networkd tool and this system uses
+# NetworkManager (nmcli).
+expected=(
+  noctalia noctalia-greeter-session umbriel
+  kitty mpv fish yazi nvtop
+  dinitctl dinit dinit-monitor nrs
+  nmcli bluetoothctl
+  ssh-add playerctl
+)
+for c in "${expected[@]}"; do
+  if command -v "$c" >/dev/null 2>&1; then ok "command $c"; else
+    # check the system profile explicitly (session PATH may differ)
+    if ls /run/current-system/sw/bin/"$c" >/dev/null 2>&1; then ok "command $c (system profile)"; else bad "command $c missing"; fi
+  fi
+done
+
+# 2. kernel cmdline / nvidia
+grep -q 'nvidia-drm.modeset=1' /proc/cmdline && ok "cmdline nvidia-drm.modeset=1" || bad "cmdline lacks nvidia-drm.modeset=1"
+[ -r /sys/module/nvidia_drm/parameters/modeset ] && {
+  m=$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null)
+  [ "$m" = "Y" ] && ok "nvidia-drm modeset=Y" || warn "nvidia-drm modeset=$m (need sudo to read reliably)"
+}
+
+# 3. graphics environment
+[ -e /run/opengl-driver ] && ok "/run/opengl-driver exists" || bad "/run/opengl-driver missing"
+grep -q LD_LIBRARY_PATH /etc/security/pam_env.conf 2>/dev/null && ok "pam_env has LD_LIBRARY_PATH" || bad "pam_env lacks LD_LIBRARY_PATH"
+grep -q LIBVA_DRIVER_NAME /etc/security/pam_env.conf 2>/dev/null && ok "pam_env has LIBVA_DRIVER_NAME" || warn "pam_env lacks LIBVA_DRIVER_NAME"
+
+# 4. session services (run as the logged-in user)
+if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+  [ -S "$XDG_RUNTIME_DIR/bus" ] && ok "user dbus socket" || bad "user dbus socket missing"
+  [ -S "$XDG_RUNTIME_DIR/gcr/ssh" ] && ok "gcr ssh-agent socket" || warn "gcr ssh-agent socket missing (ssh-agent failed?)"
+fi
+
+# 5. dinit health logs
+[ -f /run/dinit-health.log ] && { grep -q FAIL /run/dinit-health.log && bad "dinit-health reported FAIL (see /run/dinit-health.log)" || ok "dinit-health log clean"; } || warn "no /run/dinit-health.log yet"
+
+echo
+[ "$fail" -eq 0 ] && echo "all critical checks passed" || echo "some checks failed"
+exit "$fail"

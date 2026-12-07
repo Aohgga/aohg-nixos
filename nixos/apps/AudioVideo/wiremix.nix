@@ -1,8 +1,6 @@
 { pkgs, ... }:
 {
-  aohg.packages = [ pkgs.wiremix ];
-
-  aohg.persistence.home.directories = [
-    ".local/state/wireplumber"
+  environment.systemPackages = [
+    pkgs.wiremix
   ];
 }

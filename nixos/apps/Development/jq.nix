@@ -1,4 +1,4 @@
 { pkgs, ... }:
 {
-  aohg.packages = [ pkgs.jq ];
+  environment.systemPackages = [ pkgs.jq ];
 }

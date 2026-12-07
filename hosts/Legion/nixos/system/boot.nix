@@ -1,33 +1,74 @@
-{ modulesPath, pkgs, ... }:
+# Legion 主机：system/boot.nix
 {
-  imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
-
+  config,
+  pkgs,
+  ...
+}:
+{
   boot.initrd.availableKernelModules = [
     "xhci_pci"
     "ahci"
     "nvme"
     "usb_storage"
     "sd_mod"
+    "xfs"
+    "vfat"
   ];
-  boot.initrd.kernelModules = [ ];
-  boot.extraModulePackages = [ ];
 
-  # 用 NVIDIA 闭源驱动，屏蔽 nouveau；Legion 的 ideapad_laptop 会和电源管理冲突。
-  boot.blacklistedKernelModules = [
+  # splash 从 stage 2 启动，在 udev 初始化好真正的 KMS 设备之后
+  # （见下方 dinit.initrd.plymouth 的说明）；因此 i915 必须留在
+  # initrd 之外，好让 UKI 的 .splash 画面一直留在屏幕上，
+  # 直到 plymouth 绘制同一幅画面。
+  boot.initrd.kernelModules = [ ];
+
+  boot.kernelModules = [
+    "kvm-intel"
+    "uinput"
+    "bluetooth"
+    # Proton/Wine 同步（原配置也会加载它）
+    "ntsync"
+    # mihomo TUN 模式需要 tun 驱动和 /dev/net/tun
+    "tun"
+  ];
+
+  # 对应原配置设置的 sysctl（游戏/桌面延迟）
+
+  boot.kernel.sysctl = {
+    "kernel.split_lock_mitigate" = 0;
+    "vm.max_map_count" = 2147483642;
+    "vm.swappiness" = 100;
+  };
+
+  hardware.cpu.intel.updateMicrocode = true;
+  # wireless-regdb 提供 regulatory.db（cfg80211 在启动时加载它）
+
+  hardware.firmware = [
+    pkgs.linux-firmware
+    pkgs.wireless-regdb
+  ];
+
+  # ideapad_laptop 模块会干扰 Legion 的电源管理
+
+  programs.modprobe.blacklist = [
     "ideapad_laptop"
     "kvm_amd"
     "nouveau"
   ];
-  # udev 的 modalias 自动加载不读 modprobe blacklist，用 install 规则拦掉。
-  boot.extraModprobeConfig = ''
+
+  programs.modprobe.extraConfig = ''
     install ideapad_laptop ${pkgs.coreutils}/bin/true
     install kvm_amd ${pkgs.coreutils}/bin/true
   '';
-  boot.kernelModules = [
-    "kvm-intel"
-    "nvidia"
-    "nvidia_modeset"
-    "nvidia_drm"
-    "nvidia_uvm"
-  ];
+
+  # 登录横幅（getty 读取 /etc/issue）
+
+  # 从 stage 2 启动 plymouthd，而不是从 initrd 启动。脚本式 initrd
+  # 没有 udev，所以 stage-1 的 plymouth 要么得跑在 simpledrm 上（当 i915
+  # 接管设备时会卡死），要么跑在未初始化的 i915 设备上
+  # （plymouth/libudev 会跳过没有 /run/udev/data 条目的设备，导致
+  # splash 一片空白）。在 stage 2 中，dinit 的 `plymouth-start` 服务
+  # 会等待 udev 初始化 i915 显卡，然后在它上面绘制；UKI 的 .splash
+  # 画面覆盖这段时间，而 `plymouth-quit` 仍会在 greetd 之前
+  # 用 --retain-splash 释放 DRM 设备。
+
 }

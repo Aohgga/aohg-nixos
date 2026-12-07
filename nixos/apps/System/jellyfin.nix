@@ -1,0 +1,6 @@
+{ jellyfinPkg, ... }:
+{
+  environment.systemPackages = [
+    jellyfinPkg
+  ];
+}

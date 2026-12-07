@@ -1,6 +1,6 @@
+# Legion 主机：system/filesystems.nix
 { lib, ... }:
 {
-  # 根和 /home 是 tmpfs，重启清空；真实分区挂到 /persistent。
   fileSystems = {
     "/" = {
       device = "none";
@@ -29,7 +29,6 @@
       options = [ "x-gvfs-show" ];
     };
 
-    # nix store 还在原分区的 /nix 目录里，bind 到 /nix。
     "/nix" = {
       device = "/persistent/nix";
       fsType = "none";
@@ -54,6 +53,5 @@
     };
   };
 
-  # swap 由 zram-generator 提供，不用磁盘 swap。
   swapDevices = lib.mkForce [ ];
 }
