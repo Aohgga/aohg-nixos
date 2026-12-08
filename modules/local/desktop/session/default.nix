@@ -18,10 +18,17 @@ let
       mv $out/bin/start-umbriel $out/bin/start-umbriel.real
       cat > $out/bin/start-umbriel <<'WRAP'
       #!/bin/sh
+      # 登录时 home 可能还没挂好，或者会话启动器不是 aohg（例如 greeter）；
+      # 先试 home，失败退到 /tmp，日志再失败也绝不能挡住登录。
       log="''${XDG_STATE_HOME:-$HOME/.local/state}/umbriel-session.log"
-      mkdir -p "''${log%/*}" 2>/dev/null || true
+      umask 022
+      if ! ( : >>"$log" ) 2>/dev/null; then
+        log="/tmp/umbriel-session.$(id -u 2>/dev/null || echo 0).log"
+        ( : >>"$log" ) 2>/dev/null || log="/dev/null"
+      fi
       exec >>"$log" 2>&1
-      printf '=== %s start-umbriel %s ===\n' "$(date -Is)" "$*"
+      printf '=== %s start-umbriel uid=%s home=%s args=%s ===\n' \
+        "$(date -Is 2>/dev/null)" "$(id -u 2>/dev/null)" "''${HOME:-}" "$*"
       exec "@out@/bin/start-umbriel.real" "$@"
       WRAP
       substituteInPlace $out/bin/start-umbriel --replace-fail '@out@' "$out"
