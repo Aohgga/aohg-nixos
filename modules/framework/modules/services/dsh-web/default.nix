@@ -15,6 +15,23 @@ let
   home = user.home;
   dshHome = "${home}/.dsh";
   workspace = if cfg.workingDirectory != "" then cfg.workingDirectory else "${dshHome}/workspace";
+
+  dshStart = pkgs.writeShellScript "dsh-web-start" ''
+    export HOME=${lib.escapeShellArg home}
+    export DSH_HOME=${lib.escapeShellArg dshHome}
+    # 开机时 dsh 服务可能比 home 的挂载/激活更早；profile 的 package.json
+    # 还看不到时新版 dsh 会直接报 "profile does not exist" 并退出。
+    i=0
+    while [ ! -f "$DSH_HOME/profiles/${cfg.profile}/package.json" ]; do
+      i=$((i + 1))
+      if [ "$i" -ge 120 ]; then
+        echo "dsh-web: profile ${cfg.profile} not found under $DSH_HOME after 60s" >&2
+        break
+      fi
+      ${pkgs.coreutils}/bin/sleep 0.5
+    done
+    exec ${cfg.package}/bin/dsh --profile ${cfg.profile} --no-open --host ${cfg.host} --port ${toString cfg.port}
+  '';
 in
 {
   options.services.dsh-web = {
@@ -97,7 +114,7 @@ in
 
     dinit.services.dsh-web = {
       type = "process";
-      command = "${cfg.package}/bin/dsh --profile ${cfg.profile} --no-open --host ${cfg.host} --port ${toString cfg.port}";
+      command = "${dshStart}";
       run-as = cfg.user;
       "working-dir" = workspace;
       "env-file" = "/etc/dsh/env";
