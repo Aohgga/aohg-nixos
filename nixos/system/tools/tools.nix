@@ -5,7 +5,6 @@
     bashInteractive
     coreutils
     util-linux
-    vim
     git
     curl
     iproute2

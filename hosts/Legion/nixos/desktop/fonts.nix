@@ -58,15 +58,7 @@
                 <bool>true</bool>
               </edit>
             </match>
-            <!-- Chromium/CEF 的 Skia 拒绝 bitmap-only 字体 -->
-            <match target="pattern">
-              <test name="prgname" qual="any">
-                <string>helium</string>
-              </test>
-              <edit name="family" mode="assign_replace" binding="strong">
-                <string>Noto Sans CJK SC</string>
-              </edit>
-            </match>
+            <!-- Chromium/CEF 的 Skia 拒绝 bitmap-only 字体（helium 在 Mech） -->
             <match target="pattern">
               <test name="prgname" qual="any">
                 <string>steamwebhelper</string>

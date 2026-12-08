@@ -200,6 +200,13 @@ let
       ln -sfn "$systemConfig" /nix/var/nix/gcroots/dinit-system
     fi
 
+    # dinit 的 shutdown helper 会用 /bin/umount -a -r 和 /sbin/swapoff -a
+    # 做最后的卸载；NixOS 的 /bin 只有 sh，所以补上这两个链接。shutdown
+    # hook 末尾返回非 0 时，helper 就会在 splash 还开着的时候执行它们。
+    mkdir -p /sbin
+    ln -sfn ${pkgs.util-linux}/bin/umount /bin/umount
+    ln -sfn ${pkgs.util-linux}/bin/swapoff /sbin/swapoff
+
     ${cfg.stage2Commands}
 
     # Anything in /etc/fstab that the initramfs did not mount (and that needs
@@ -645,7 +652,7 @@ in
           _logline "hook: splash already up"
           # splash 会一直留到 poweroff，这里只等它画完，不用长睡
           ${pkgs.coreutils}/bin/sleep 0.5
-          exit 0
+          exit 1
         fi
 
         # A killed splash leaves the VT in KD_GRAPHICS (nothing is painted);
@@ -655,7 +662,7 @@ in
         printf '\033c' > /dev/tty0 2>/dev/null || true
 
         ${pkgs.coreutils}/bin/mkdir -p /run/plymouth
-        ${config.programs.plymouth.package}/bin/plymouthd --mode="$_mode" --pid-file=/run/plymouth/pid || exit 0
+        ${config.programs.plymouth.package}/bin/plymouthd --mode="$_mode" --pid-file=/run/plymouth/pid || exit 1
         ${config.programs.plymouth.package}/bin/plymouth --show-splash || true
         _logline "hook: splash started"
 
@@ -664,8 +671,12 @@ in
         # the machine powers off.  A short settle is enough; the old 2.5s was
         # pure delay on every shutdown.
         ${pkgs.coreutils}/bin/sleep 0.3
-        _logline "hook: done"
-        exit 0
+
+        # 返回非 0：dinit 的 shutdown helper 会接着执行
+        # /sbin/swapoff -a 和 /bin/umount -a -r。splash 还在屏幕上，
+        # 这些命令的输出（helper 写到 /dev/console）被 KD_GRAPHICS 挡住。
+        _logline "hook: done (let the helper swapoff/umount)"
+        exit 1
       '';
     };
 

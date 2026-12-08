@@ -1,16 +1,14 @@
 # 共享应用：每个应用一个文件（包 + 它的 hjem 配置）。
-# 下面这个 bundle 是两个主机都会 import 的内容；
-# 少数重型/可选应用（System/lact、System/virtualbox）
-# 由需要它们的主机显式 import。
+# 下面这个 bundle 是两个主机都会 import 的内容；主机专属的应用
+# （如 Mech 的 lact、helium、splayer-next、jellyfin-mpv-shim）放在
+# hosts/<host>/nixos/apps/ 里，由主机自己 import。
 { ... }:
 {
   imports = [
     ./AudioVideo/bilibili-tui.nix
     ./AudioVideo/gpu-screen-recorder.nix
-    ./AudioVideo/jellyfin-mpv-shim.nix
     ./AudioVideo/mpv.nix
     ./AudioVideo/musicfox.nix
-    ./AudioVideo/splayer-next.nix
     ./AudioVideo/wiremix.nix
     ./Desktop/mihomo.nix
     ./Desktop/wl-kbptr.nix
@@ -29,7 +27,6 @@
     ./Game/steam.nix
     ./Graphics/swayimg.nix
     ./Network/glide-browser.nix
-    ./Network/helium.nix
     ./Network/localsend.nix
     ./Network/qbittorrent.nix
     ./Network/wev.nix
@@ -48,7 +45,6 @@
     ./System/fish.nix
     ./System/jellyfin.nix
     ./System/kitty.nix
-    ./System/lact.nix
     ./System/luciole.nix
     ./System/nvtop.nix
     ./System/resources.nix

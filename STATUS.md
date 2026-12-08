@@ -12,8 +12,8 @@ Mech 从未真机启动过，而且当前 `mech`/`mech-console` 构建被 virtua
 ## 构建状态（2026-12-08 本轮）
 
 ```
-legion toplevel  zbhcndd9…   (含关机提速)
-legion bootfile  qb23fm8m…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
+legion toplevel  sl6q4ynk…   (含 vim/应用清理 + splash 内 unmount)
+legion bootfile  jdi0ixy7…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
 legion-console   xmax4s3c…
 mech             virtualboxExtpack 打包问题已修，求值/override 通过；
                  完整构建（VirtualBox 源码编译）本轮没跑完
@@ -95,6 +95,26 @@ mech-console     同上
 - **nft CLI** 加进系统包（nftables 服务早就在用，但命令行没有 nft）。
 - `scripts/verify.sh` 增加 sshd/debugfs/cron/greeter 属主检查。
 
+### 第五轮：清理与关机 unmount（2026-12-08）
+
+- 两台机器都删掉 `vim`（保留 `neovim`，`EDITOR` 本来就是 nvim）；顺带
+  `gvim.desktop` 的 verify 警告也消失。
+- Mech 专属应用从共享 bundle 移到 `hosts/Mech/nixos/apps/`：
+  `helium`、`splayer-next`、`jellyfin-mpv-shim`；`lact` 由框架的
+  `services.lact` 提供（不再单独放 app 文件）。Legion 上这四个包都不再安装，
+  Legion 的 helium fontconfig 规则也删了。Jellyfin **服务端**仍两台都有。
+- 关机 unmount：stage2 现在创建 `/bin/umount`（util-linux）和
+  `/sbin/swapoff`；shutdown hook 返回 1，dinit 的 helper 会接着执行
+  `swapoff -a` + `umount -a -r`，输出被 splash 的 KD_GRAPHICS 挡住。
+  注意 `/nix`（以及作为其来源的 `/persistent`）不能真正 umount——helper 和
+  plymouthd 都在 `/nix/store` 里运行；`umount -r` 会尽量把 `/nix` 和
+  `/persistent` remount 成只读，`/boot`、`/data`、home/var 的 bind 会被卸载。
+  要做“连 /nix 都卸载”的完整方案，得把 plymouthd+库+主题拷到 tmpfs 再运行，
+  代价较大，暂不做。
+- `platform_profile`：Y7000（81FW，2019）上 `lenovo-wmi-gamezone` probe 失败；
+  `ideapad-laptop` 目前被 blacklist。先按下面的命令试 `ideapad-laptop`，
+  能出 `platform_profile_choices` 再改配置。
+
 ### 第四轮：关机文字的真正来源（2026-12-08）
 
 前几轮一直以为文字是 fbcon 重绘合成器/会话的缓冲，但查下来不是：
@@ -173,8 +193,10 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
   warn）；sshd、debugfs、cron、greeter、nft 均通过。
 - 已装机验证：第四轮 VT guard（关机不再闪字）；`nrs verify` 全部通过；
   sched_ext = `bpfland_1.1.5`。
-- 未验证：第五轮关机提速（`zbhcndd9…`，需下次关机看 hook done 时间）、
-  `nrs switch` 热切换、`nrs bump/update`。
+- 未验证：第五轮的 splash 内 umount（`sl6q4ynk…`，下次关机看是否正常；
+  `/persistent` 应变成只读或保持挂载）、`nrs switch` 热切换、`nrs bump/update`。
+- Mech：应用迁移后 `nix-instantiate` 求值通过（lact/helium/splayer/
+  jellyfin-mpv-shim 都在），完整构建仍未跑完。
 
 ## 经验（踩过的坑）
 

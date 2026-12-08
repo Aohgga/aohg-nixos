@@ -12,7 +12,9 @@
   imports = [
     ../../nixos/default.nix
     ../../nixos/apps
-    ../../nixos/apps/System/lact.nix
+    ./nixos/apps/helium.nix
+    ./nixos/apps/splayer-next.nix
+    ./nixos/apps/jellyfin-mpv-shim.nix
     ../../nixos/apps/System/virtualbox.nix
     modules.lact
     modules.virtualbox
