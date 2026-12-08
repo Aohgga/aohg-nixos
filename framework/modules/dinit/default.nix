@@ -643,7 +643,8 @@ in
           # daemon may have been restarted somehow
           ${config.programs.plymouth.package}/bin/plymouth --show-splash >/dev/null 2>&1 || true
           _logline "hook: splash already up"
-          ${pkgs.coreutils}/bin/sleep 1.5
+          # splash 会一直留到 poweroff，这里只等它画完，不用长睡
+          ${pkgs.coreutils}/bin/sleep 0.5
           exit 0
         fi
 
@@ -658,9 +659,11 @@ in
         ${config.programs.plymouth.package}/bin/plymouth --show-splash || true
         _logline "hook: splash started"
 
-        # Keep it on screen while the helper finishes (it runs `umount`/`sync`
-        # right after the hook returns 0) and issues the shutdown syscall.
-        ${pkgs.coreutils}/bin/sleep 2.5
+        # The splash stays on screen after this hook returns: the helper only
+        # runs sync() and the reboot syscall, and plymouthd keeps drawing until
+        # the machine powers off.  A short settle is enough; the old 2.5s was
+        # pure delay on every shutdown.
+        ${pkgs.coreutils}/bin/sleep 0.3
         _logline "hook: done"
         exit 0
       '';

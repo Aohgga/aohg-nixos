@@ -12,8 +12,8 @@ Mech 从未真机启动过，而且当前 `mech`/`mech-console` 构建被 virtua
 ## 构建状态（2026-12-08 本轮）
 
 ```
-legion toplevel  k18a40xi…   (含第四轮 VT guard)
-legion bootfile  5p3ryz41…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
+legion toplevel  zbhcndd9…   (含关机提速)
+legion bootfile  qb23fm8m…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
 legion-console   xmax4s3c…
 mech             virtualboxExtpack 打包问题已修，求值/override 通过；
                  完整构建（VirtualBox 源码编译）本轮没跑完
@@ -112,8 +112,17 @@ mech-console     同上
   `KDSETMODE=KD_GRAPHICS`；helper 的 SIGKILL 才把它带走，VT 留在 graphics
   模式，hook 再起新 splash。这样 helper 的 SIGTERM 不会让控制台重新可见。
 - 诊断：hook 现在把 vtcon 状态、`/dev/vcs1` 缓冲、`dmesg` 尾部写到
-  `/persistent/shutdown-debug.log`，下次关机后可以直接确认文字内容和
-  fbcon 是否绑定。
+  `/persistent/shutdown-debug.log`。09:50:31 的实际关机确认：vtcon 只有
+  dummy（fbcon 未绑定），VT 缓冲里是
+  `turnstiled: pam_unix(...): session closed`、
+  `nm-dispatcher: Caught signal 15, shutting down...`、
+  `Sending TERM/KILL to all processes...`、`Executing shutdown hook...`
+  ——guard 生效后这些文字没有再显示，用户确认关机正常。
+- 关机提速：hook 原来在 splash 起来后固定 `sleep 2.5`，但 splash 会一直
+  留到 poweroff，这 2.5 秒是纯延迟；改成 0.3 秒（already-up 分支 1.5→0.5）。
+  实测关机 ~4.8 秒（elogind 到 hook done），改完预计 ~2.6 秒。剩下的 1 秒
+  是 dinit shutdown helper 里 `SIGTERM → 等 1 秒 → SIGKILL` 的硬编码，
+  要再快需要给 dinit 打补丁，风险和收益不成比例，暂不做。
 
 顺带修了 `mouselook`：它比系统服务 ydotoold 先启动时会
 `cannot connect /run/ydotoold/socket: Connection refused`，然后被重启限制
@@ -162,8 +171,10 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
 - 已装机验证（`8ipxa32i…`，第三轮）：`/sys/kernel/sched_ext/root/ops` =
   `bpfland_1.1.5_…`，`nrs verify` 全部通过（仅 gvim.desktop 与 /boot 权限两条
   warn）；sshd、debugfs、cron、greeter、nft 均通过。
-- 未验证：第四轮 VT guard（需要下次关机观察，并看
-  `/persistent/shutdown-debug.log`）、`nrs switch` 热切换、`nrs bump/update`。
+- 已装机验证：第四轮 VT guard（关机不再闪字）；`nrs verify` 全部通过；
+  sched_ext = `bpfland_1.1.5`。
+- 未验证：第五轮关机提速（`zbhcndd9…`，需下次关机看 hook done 时间）、
+  `nrs switch` 热切换、`nrs bump/update`。
 
 ## 经验（踩过的坑）
 
