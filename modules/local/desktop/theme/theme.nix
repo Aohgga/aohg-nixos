@@ -155,8 +155,11 @@ in
     adw-gtk3
     darkly
     kdePackages.kde-gtk-config
+    kdePackages.kconfig
+    kdePackages.kwidgetsaddons
     papirus-icon-theme
     bibata-cursors
+    xrdb
     maple-mono.NL-NF-CN-unhinted
   ] ++ [
     aohgPkgs.unifontexmono

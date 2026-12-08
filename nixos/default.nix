@@ -12,6 +12,7 @@
     ./system/core
     ./system/core/packages.nix
     ./system/core/udev.nix
+    ./system/core/nix-ld.nix
     ./system/health
     ./system/locale
     ./system/logging
@@ -23,6 +24,7 @@
     ./system/ssh
     ./system/time
     ./system/tools/tools.nix
+    ./system/tools/update-notify.nix
     ./system/tools/nrs.nix
     ./system/users
 

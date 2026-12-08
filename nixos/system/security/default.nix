@@ -4,6 +4,7 @@
   lib,
   pkgs,
   agenixSecrets,
+  noctaliaGreeterPkg,
   ...
 }:
 {
@@ -19,6 +20,13 @@
       }
       if (action.id.indexOf("org.freedesktop.login1.") === 0 &&
           subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+      }
+      // 原 passwordless-sync-users：aohg 可在欢迎界面无密码同步外观。
+      if (action.id == "org.noctalia.greeter.sync-appearance" &&
+          action.lookup("program") == "${noctaliaGreeterPkg}/bin/noctalia-greeter-apply-appearance" &&
+          action.lookup("user") == "root" &&
+          subject.local && subject.active && subject.user == "aohg") {
         return polkit.Result.YES;
       }
     });

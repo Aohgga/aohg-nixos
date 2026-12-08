@@ -40,6 +40,7 @@
   programs.dconf.enable = true;
 
   environment.pathsToLink = [
+    "/share"
     "/share/umbriel/effects"
     "/share/fcitx5"
     "/share/rime-data"
