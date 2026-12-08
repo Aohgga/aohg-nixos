@@ -82,6 +82,14 @@ let
   activate = user: files: pkgs.writeShellScript "home-activate-${user}" ''
     set -eu
     home=${lib.escapeShellArg (config.users.users.${user}.home)}
+    user=${lib.escapeShellArg config.users.users.${user}.name}
+    group=${lib.escapeShellArg config.users.users.${user}.group}
+    # 激活脚本以 root 运行，mkdir -p 会把中间目录建在 root 名下；用户实例
+    # 的日志/依赖目录（~/.local/state/dinit、~/.config/dinit.d）在登录时
+    # 必须属于用户，否则 dinit 打不开服务日志、dbus-setenv 等一列服务失败。
+    install -d -m 0755 -o "$user" -g "$group" \
+      "$home" "$home/.config" "$home/.local" "$home/.cache" \
+      "$home/.local/state/dinit" "$home/.config/dinit.d"
     ${lib.concatStrings (lib.mapAttrsToList (path: file: ''
       target="$home/${path}"
       ${pkgs.coreutils}/bin/mkdir -p "$(dirname "$target")"
