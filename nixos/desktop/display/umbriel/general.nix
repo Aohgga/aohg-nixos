@@ -18,9 +18,6 @@
     environment = {
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
       SDL_VIDEODRIVER = "wayland";
-      # 15" 1080p 的 1.6 缩放；Xwayland 用 autostart 的 Xft.dpi=154，
-      # Wayland 的 GTK/Firefox 用这个，否则 dsh 网页 UI 会按 1.0 渲染。
-      GDK_DPI_SCALE = "1.6";
     };
     events = { };
     screencast = {
