@@ -37,6 +37,11 @@
       "d /var/log 0755 - - -"
       "d /var/log/dinit 0755 root root -"
       "d /var/log/dinit/user 0755 aohg users -"
+      # 用户 dinit 实例的服务日志目录和依赖目录。必须在用户登录前存在：
+      # 否则 dinit 打开第一个服务日志（dbus-setenv 等）失败，用户实例
+      # 一连串服务跟着 FAILED（gen16 登录黑屏的根因）。
+      "d /home/aohg/.local/state/dinit 0755 aohg users -"
+      "d /home/aohg/.config/dinit.d 0755 aohg users -"
       "d /var/lib/logrotate 0755 root root -"
       "d /run/ydotoold 0755 aohg users -"
       "d /run/resolvconf 0755 root root -"
