@@ -68,10 +68,25 @@
     "/etc/lact"
     "/var/lib/flatpak"
   ];
-  # 原 flatpak 配置的 home 持久化条目（flatpak 只在 Mech 启用）。
+  # 用户数据目录（保留现有行为：这些目录必须在 wipe 后存活。
+  # 应用配置按原配置逐个登记在各应用文件里）。
   aohg.persistence.home.directories = [
     ".local/share/flatpak"
     ".var/app"
+    "Applications"
+    "Archive"
+    "Desktop"
+    "Documents"
+    "Downloads"
+    "Games"
+    "Music"
+    "Pictures"
+    "Projects"
+    "Public"
+    "Templates"
+    "Videos"
+    "VMs"
+    "vm-space"
   ];
 
   # activation 里的 userborn 会读 /var/lib/nixos 的 uid/gid 映射和
