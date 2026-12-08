@@ -18,6 +18,10 @@ let
   # 配置锁定的同一修订版
 in
 {
+  # dsh TUI 和 dsh-web 服务共用同一个包；之前只装进服务，PATH 里
+  # 没有 dsh 命令。
+  environment.systemPackages = [ dshPkg ];
+
   _module.args = {
     inherit dshSrc dshPkg;
   };
