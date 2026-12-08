@@ -2,7 +2,7 @@
 { pkgs, ... }:
 {
   environment.systemPackages = [ pkgs.yazi ];
-  hjem.users.aohg = let
+  aohg.home.users.aohg = let
   toml = pkgs.formats.toml { };
 in
 {

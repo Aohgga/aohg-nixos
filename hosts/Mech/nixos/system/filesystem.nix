@@ -3,7 +3,12 @@
 # root 与 home-root 每次启动都会重置（btrfs-wipe，与 aohg-nixos 相同）：
 # 旧子卷被重命名到 old_roots/old_home_roots，并新建一个全新的；
 # /persistent 与 /persist-home 保留数据。
-{ config, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   fileSystems = {
     "/" = {
@@ -55,4 +60,10 @@
       oldDir = "old_home_roots";
     }
   ];
+
+  # btrfs scrub：旧 systemd 配置用 services.btrfs.autoScrub（每月 1 日）。
+  # 框架没有对应服务，用 cron 补（/ 与 /home 是两块不同设备）。
+  environment.etc."crontab".text = lib.mkAfter ''
+    0 5 1 * * root ${pkgs.btrfs-progs}/bin/btrfs scrub start -B -c 3 / /home
+  '';
 }

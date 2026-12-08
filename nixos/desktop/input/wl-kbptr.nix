@@ -5,7 +5,7 @@
   # 点阵字体只有 13/15/16px 三档原生尺寸，其他字号都会被缩放成模糊字形，所以字体
   # 改用 fontconfig 的 monospace（Legion 上是 Terminess），并把各模式的字号钉死成
   # 同一个值：所有标签大小一致，且任意字号都是矢量渲染，不会发虚。
-  xdg.config.files = {
+  aohg.home.users.aohg.xdg.config.files = {
     "noctalia/templates/wl-kbptr/config".text = ''
       [general]
       # 本地补丁提供的项：标签整体上移的像素数，0 为垂直居中

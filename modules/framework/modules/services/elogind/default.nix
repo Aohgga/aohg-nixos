@@ -1,0 +1,85 @@
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
+let
+  cfg = config.services.elogind;
+
+  format = pkgs.formats.systemd { };
+in
+{
+  options.services.elogind = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Whether to enable [elogind](${pkgs.elogind.meta.homepage}) as a system service.
+      '';
+    };
+
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.elogind;
+      defaultText = lib.literalExpression "pkgs.elogind";
+      description = ''
+        The package to use for `elogind`.
+      '';
+    };
+
+    debug = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Whether to enable debug logging.
+      '';
+    };
+
+    settings.Login = lib.mkOption {
+      inherit ((pkgs.formats.keyValue { })) type;
+      default = { };
+      description = ''
+        `elogind` login manager configuration. See {manpage}`logind.conf(5)`
+        for additional details.
+      '';
+    };
+
+    settings.Sleep = lib.mkOption {
+      inherit ((pkgs.formats.keyValue { })) type;
+      default = { };
+      description = ''
+        `elogind` suspend and hibernation configuration. See {manpage}`sleep.conf(5)`
+        for additional details.
+      '';
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    dinit.services.elogind = {
+      type = "process";
+      command = pkgs.writeShellScript "elogind-start" ''
+        export SYSTEMD_LOG_TARGET=syslog
+        ${lib.optionalString cfg.debug "export SYSTEMD_LOG_LEVEL=debug"}
+        exec ${cfg.package}/libexec/elogind
+      '';
+      depends-on = [ "dbusd" ];
+      restart = true;
+      "restart-delay" = 1;
+      "log-type" = "buffer";
+    };
+
+    services.dbus.enable = true;
+    services.dbus.packages = [ cfg.package ];
+    services.udev.packages = [ cfg.package ];
+
+    environment.systemPackages = [ cfg.package ];
+
+    environment.etc."elogind/logind.conf.d/00-nixos.conf".source = format.generate "logind.conf" {
+      inherit (cfg.settings) Login;
+    };
+    environment.etc."elogind/sleep.conf.d/00-nixos.conf".source = format.generate "sleep.conf" {
+      inherit (cfg.settings) Sleep;
+    };
+  };
+}

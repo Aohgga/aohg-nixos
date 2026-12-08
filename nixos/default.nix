@@ -10,6 +10,7 @@
     ./system/audio
     ./system/bluetooth
     ./system/boot/kernel.nix
+    ./system/boot/loader.nix
     ./system/boot/plymouth.nix
     ./system/core
     ./system/core/packages.nix
@@ -29,17 +30,17 @@
     ./system/tools/nrs.nix
     ./system/users
 
-    # 桌面
-    ./desktop/display/umbriel.nix
-    ./desktop/input/input.nix
-    ./desktop/session
-    ./desktop/theme/theme.nix
-
-    # home 连接（hjem 模块本身位于 nixos/home/）
-    ./home.nix
+    # 系统配置（值）与本地模块（封装）
+    ./desktop/umbriel.nix
+    ./desktop/input.nix
+    ./desktop/theme.nix
+    ../modules/default.nix
 
     # 框架功能模块
     modules.accounts-daemon
+    modules.agenix
+    modules.chronyd
+    modules.cron
     modules.dconf
     modules.bluetooth
     modules.fish
@@ -48,6 +49,11 @@
     modules.greetd
     modules.gvfs
     modules.networkmanager
+    modules.mihomo
+    modules.smartd
+    modules."scx-loader"
+    modules.zram-swap
+    modules.dinit-health
     modules.getty
     modules.nix-daemon
     modules.openssh

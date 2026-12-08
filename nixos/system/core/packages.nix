@@ -7,7 +7,7 @@ let
   # 在合成器环境之外启动的 kitty（普通 getty、dinit 子进程等）
   # 没有 WAYLAND_DISPLAY，会回退到 X11 并失败；这里自动为
   # 当前 uid 找到正在运行的 Wayland socket。
-  kittyWrapper = pkgs.writeShellScriptBin "kitty" ''
+  kittyStart = pkgs.writeShellScript "kitty-dinit-start" ''
     if [ -z "''${XDG_RUNTIME_DIR:-}" ]; then
       export XDG_RUNTIME_DIR=/run/user/$(id -u)
     fi
@@ -22,6 +22,16 @@ let
       export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
     fi
     exec ${pkgs.kitty}/bin/kitty "$@"
+  '';
+
+  kittyWrapper = pkgs.runCommand "kitty-dinit" { } ''
+    mkdir -p $out/bin $out/share/applications $out/share/icons
+    ln -s ${kittyStart} $out/bin/kitty
+    # 启动器（noctalia 等）从 XDG_DATA_DIRS 里找 .desktop；wrapper 包必须
+    # 一并带上这些文件，否则启动器里看不到 kitty。
+    ln -s ${pkgs.kitty}/share/applications/kitty.desktop $out/share/applications/kitty.desktop
+    ln -s ${pkgs.kitty}/share/applications/kitty-open.desktop $out/share/applications/kitty-open.desktop
+    cp -r ${pkgs.kitty}/share/icons/. $out/share/icons/
   '';
 
   kittenWrapper = pkgs.runCommand "kitten-dinit" { } ''
@@ -43,7 +53,11 @@ let
   zen-browser = aohgPkgs.zen-browser;
 
   steamPkg = pkgs.steam;
-  gpuRecorderPkg = pkgs.gpu-screen-recorder;
+  # cursor-bgra 补丁修复录屏时光标颜色错乱（xdg-desktop-portal-umbriel
+  # 发送的是 BGRA/BGRx，而 GL 上传按 RGBA 处理）。
+  gpuRecorderPkg = pkgs.gpu-screen-recorder.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ../../../patches/gpu-screen-recorder-cursor-bgra.patch ];
+  });
   jellyfinPkg = pkgs.jellyfin;
   appimageSrc = (import ../../../.tack)."appimage-manager".outPath;
   noctaliaSrc = (import ../../../.tack).noctalia.outPath;

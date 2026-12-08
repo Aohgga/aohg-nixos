@@ -16,8 +16,8 @@
     })
     aohgPkgs.mpv-handler
   ];
-  hjem.users.aohg = let
-  user = "aohg";
+  aohg.home.users.aohg = let
+  user = config.users.users.aohg.name;
 in
 {
   xdg.config.files = {
@@ -54,11 +54,15 @@ in
       ab_loop_color={{ colors.tertiary.default.hex }}
     '';
 
-    "mpv-handler/config.toml".source = (pkgs.formats.toml { }).generate "mpv-handler.toml" {
-      mpv = "/etc/profiles/per-user/${user}/bin/mpv";
-      ytdl = "${pkgs.yt-dlp}/bin/yt-dlp";
-      proxy = "http://127.0.0.1:7890";
-    };
+    "mpv-handler/config.toml".source = (pkgs.formats.toml { }).generate "mpv-handler.toml" (
+      {
+        mpv = "/etc/profiles/per-user/${user}/bin/mpv";
+        ytdl = "${pkgs.yt-dlp}/bin/yt-dlp";
+      }
+      // lib.optionalAttrs (config.networking.proxy.default != null) {
+        proxy = config.networking.proxy.default;
+      }
+    );
 
     "mpv/mpv.conf".text = ''
       vo=gpu-next

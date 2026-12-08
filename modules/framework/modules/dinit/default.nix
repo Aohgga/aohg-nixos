@@ -1,0 +1,704 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.dinit;
+
+  # dinit-service(5) accepts both `key = value` and `key: value`.  Values that
+  # may occur more than once (depends-on, waits-for, env-file, ...) are written
+  # with the colon form; everything else uses `=`.
+  render =
+    attrs:
+    lib.concatStrings (
+      lib.mapAttrsToList (
+        k: v:
+        if k == "enable" then
+          ""
+        else if lib.isList v then
+          lib.concatMapStrings (x: "${k}: ${toString x}\n") v
+        else
+          "${k} = ${if lib.isBool v then (if v then "true" else "false") else toString v}\n"
+      ) attrs
+    );
+
+  # One-shot tasks merged into a single service per group (see taskGroups).
+  groupedTaskNames = lib.concatLists (lib.attrValues cfg.taskGroups);
+  ungroupedTasks = lib.filterAttrs (n: _: !(lib.elem n groupedTaskNames)) cfg.tasks;
+  taskGroupServices = lib.mapAttrs (
+    group: names:
+    {
+      type = "scripted";
+      command = pkgs.writeShellScript "dinit-task-group-${group}" (
+        lib.concatMapStrings (n: ''
+          ${cfg.tasks.${n}.command}
+        '') (lib.filter (n: cfg.tasks ? ${n}) names)
+      );
+      depends-on = [ "tmpfiles" ];
+      restart = false;
+      "log-type" = "buffer";
+    }
+  ) cfg.taskGroups;
+
+  # One-shot tasks (sysctl, tmpfiles, modprobe, ...).  Only dinit settings are
+  # carried over; finit-only keys such as conditions/runlevel are dropped.
+  taskServices = lib.mapAttrs (
+    name: task:
+    {
+      type = "scripted";
+      # tasks come from the old task DSL and may use shell syntax such as
+      # redirections; dinit executes commands directly, so wrap them.
+      command = pkgs.writeShellScript "dinit-task-${name}" ''
+        ${task.command}
+      '';
+      restart = false;
+      "log-type" = "buffer";
+    }
+    // lib.optionalAttrs (task ? depends-on) {
+      depends-on = if lib.isList task.depends-on then task.depends-on else [ task.depends-on ];
+    }
+    // lib.optionalAttrs (task ? user) { "run-as" = task.user; }
+    // lib.optionalAttrs (task ? env-file) { "env-file" = task.env-file; }
+    // lib.optionalAttrs (task ? "working-dir") { "working-dir" = task."working-dir"; }
+    // lib.optionalAttrs (task ? "start-timeout") { "start-timeout" = task."start-timeout"; }
+    // lib.optionalAttrs (task ? "stop-timeout") { "stop-timeout" = task."stop-timeout"; }
+    // lib.optionalAttrs (task ? restart) { inherit (task) restart; }
+  ) ungroupedTasks;
+
+  # `enable = false` keeps the service file around (so it can be started
+  # manually) but does not pull it into boot.d.
+  enabled = lib.filterAttrs (_: s: s.enable or true) services;
+
+  # dinit --system starts the `boot` service, which in turn starts everything
+  # symlinked into boot.d (the same convention KaOS/Chimera use).
+  services = taskServices // taskGroupServices // cfg.services // {
+    boot = {
+      type = "internal";
+      "waits-for.d" = "/etc/dinit.d/boot.d";
+    }
+    // (cfg.services.boot or { });
+  };
+
+  # With dinit.logDir set, services that do not choose their own logfile get
+  # a persistent file log instead of the in-memory buffer (there is no
+  # journald here).  Internal services and ones with an explicit logfile keep
+  # whatever they configured.
+  stampLog =
+    name: s:
+    if cfg.logDir == null || s ? logfile || !(s ? command) then
+      s
+    else
+      s
+      // {
+        log-type = "file";
+        logfile = "${cfg.logDir}/${name}.log";
+        logfile-permissions = "0644";
+      };
+
+  loggedServices = lib.mapAttrs stampLog services;
+
+  files = lib.mapAttrs (n: s: pkgs.writeText "dinit-${n}" (render s)) loggedServices;
+
+  dir = pkgs.runCommand "dinit-services" { } ''
+    mkdir -p $out/boot.d
+    ${lib.concatStrings (lib.mapAttrsToList (n: f: "cp ${f} $out/${n}\n") files)}
+    ${lib.concatStrings (
+      lib.mapAttrsToList (n: _: "ln -s ../${n} $out/boot.d/${n}\n") (lib.removeAttrs enabled [ "boot" ])
+    )}
+    find $out -type f -exec chmod 0644 {} +
+    find $out -type d -exec chmod 0755 {} +
+  '';
+
+  # Stage-2 entry point.  Stage 1 (modules/dinit/initrd.nix
+  # dinit.initrd.enable = false) has already mounted the root filesystem and
+  # switch_root'ed into $systemConfig.  Like finit's early-setup plugin
+  # we have to run the activation script before starting the service manager,
+  # otherwise /etc (and therefore /etc/dinit.d) does not exist.
+  stage2 = pkgs.writeShellScript "dinit-stage2" ''
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.util-linux
+        pkgs.gnugrep
+        pkgs.gnused
+        pkgs.findutils
+      ]
+    }:/run/current-system/sw/bin:/bin:/sbin
+
+    mountpoint -q /proc || mount -t proc proc /proc
+    mountpoint -q /sys || mount -t sysfs sysfs /sys
+    mountpoint -q /dev || mount -t devtmpfs devtmpfs /dev
+
+    # dinit has cgroup support; without cgroup2 mounted it logs
+    # "could not determine cgroup root path" and skips cgroup handling.
+    mkdir -p /sys/fs/cgroup
+    mountpoint -q /sys/fs/cgroup || mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null || true
+
+    # sched_ext（scx_lavd / scx_bpfland）在初始化时要求 debugfs；systemd
+    # 会按需挂载它，脚本化 stage 2 必须自己挂，否则 scx_loader 报
+    # "No debugfs mount found" 并让调度器崩溃退出。
+    mkdir -p /sys/kernel/debug
+    mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null || true
+
+    # wlroots allocates shared-memory buffers in /dev/shm; a devtmpfs-only
+    # /dev has no writable shm, which breaks format tables and linux-dmabuf.
+    mkdir -p /dev/shm
+    mountpoint -q /dev/shm || mount -t tmpfs -o mode=1777,nodev,nosuid,size=50% tmpfs /dev/shm 2>/dev/null || true
+
+    mkdir -p /run /tmp /var /root
+    mountpoint -q /run || mount -t tmpfs -o mode=0755 tmpfs /run
+    mountpoint -q /tmp || mount -t tmpfs -o mode=1777 tmpfs /tmp
+
+    # elogind/dbus look up /var/run, which must be the same tmpfs as /run.
+    rm -rf /var/run
+    ln -s /run /var/run
+    : > /run/utmp
+
+    # Boot timing markers (read by `boottime`).  /run/boot/greeter is created
+    # world-writable so the unprivileged greeter session can timestamp itself.
+    mkdir -p /run/boot
+    read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/stage2
+    install -m 0666 /dev/null /run/boot/greeter 2>/dev/null || true
+
+    # `init=` is reduced by finit stage 1 to the stage-2 toplevel entry point.
+    systemConfig=
+    for o in $(cat /proc/cmdline); do
+      case "$o" in
+        init=*) systemConfig=$(dirname "''${o#init=}") ;;
+      esac
+    done
+
+    echo "<7>dinit-stage2: systemConfig=$systemConfig" > /dev/kmsg 2>/dev/null || true
+
+    ${cfg.stage2PreActivation}
+
+    if [ -n "$systemConfig" ] && [ -x "$systemConfig/activate" ]; then
+      # The activation script prints "setting up /etc..." (and possibly
+      # warnings); a console write would bind fbcon and paint text over the
+      # splash, so keep its output in a log and only show failures.
+      if ! "$systemConfig/activate" >/run/activate.log 2>&1; then
+        echo "dinit-stage2: activation failed" > /dev/console
+        ${pkgs.coreutils}/bin/tail -n 10 /run/activate.log > /dev/console 2>/dev/null || true
+      fi
+    else
+      echo "dinit-stage2: no activation script, /etc will be incomplete" > /dev/console
+    fi
+
+    read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/activate
+
+    if [ -n "$systemConfig" ]; then
+      ln -sfn "$systemConfig" /run/current-system
+      ln -sfn "$systemConfig" /run/booted-system
+      # /run is tmpfs, so the only durable reference to the booted system
+      # used to be the init= on the kernel command line.  A nix-collect-garbage
+      # run (the weekly cron job) would then delete the store path the boot
+      # entry points at and leave the machine unbootable.  Keep a GC root in
+      # /nix, which is on the persistent partition.
+      mkdir -p /nix/var/nix/gcroots
+      ln -sfn "$systemConfig" /nix/var/nix/gcroots/dinit-system
+    fi
+
+    # dinit 的 shutdown helper 会用 /bin/umount -a -r 和 /sbin/swapoff -a
+    # 做最后的卸载；NixOS 的 /bin 只有 sh，所以补上这两个链接。shutdown
+    # hook 末尾返回非 0 时，helper 就会在 splash 还开着的时候执行它们。
+    mkdir -p /sbin
+    ln -sfn ${pkgs.util-linux}/bin/umount /bin/umount
+    ln -sfn ${pkgs.util-linux}/bin/swapoff /sbin/swapoff
+
+    ${cfg.stage2Commands}
+
+    # Anything in /etc/fstab that the initramfs did not mount (and that needs
+    # the device manager, e.g. by-uuid paths) is mounted by the local-fs
+    # service once the device manager has coldplugged.
+
+    # Rescue shell: add dinit.rescue to the kernel command line.
+    case " $(cat /proc/cmdline) " in
+      *" dinit.rescue "*)
+        echo "dinit-stage2: rescue shell (dinit.rescue)" > /dev/console
+        exec ${pkgs.bashInteractive}/bin/bash -i
+        ;;
+    esac
+
+    # dinit refuses to start without its env file; provide a sane fallback for
+    # the (unsupported) case where activation did not create one.
+    if [ ! -e /etc/dinit/environment ]; then
+      mkdir -p /etc/dinit
+      echo "PATH=/run/current-system/sw/bin:/bin:/sbin" > /etc/dinit/environment
+    fi
+
+    read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/dinit
+    echo "<7>dinit-stage2: handing PID 1 to dinit" > /dev/kmsg 2>/dev/null || true
+
+    ${lib.optionalString (cfg.logDir != null) ''
+      mkdir -p ${cfg.logDir}
+    ''}
+
+    # --quiet keeps dinit's own "service started" lines off the console (they
+    # are still in the --log-file); a console write would bind fbcon and paint
+    # text over the splash.
+    # dinit's own messages go to --log-file, but the `shutdown(8)` helper it
+    # execs writes to stdout ("Executing shutdown hook..."), which would land on
+    # /dev/console and show text over the shutdown splash.
+    exec ${cfg.package}/bin/dinit --system --system-mgr --quiet \
+      --services-dir /etc/dinit.d --env-file /etc/dinit/environment \
+      --socket-path /run/dinitctl --log-file ${
+        if cfg.logDir != null then "${cfg.logDir}/dinit.log" else "/run/dinit.log"
+      } >>/run/dinit-console.log 2>&1
+  '';
+
+  # systemd-analyze style boot timing.  Stage 1 (initrd/switchroot), stage 2
+  # (stage2/activate/dinit), greetd and the greeter session write uptime
+  # markers to /run/boot; the boot-timing service appends every service status
+  # change to /run/boot/services.log.
+  bootTimePkg = pkgs.writeShellScriptBin "boottime" ''
+    boot=/run/boot
+    mark() {
+      if [ -r "$boot/$1" ]; then ${pkgs.coreutils}/bin/cat "$boot/$1"; else echo 0; fi
+    }
+
+    initrd=$(mark initrd)
+    initrd_mods=$(mark initrd-modules)
+    initrd_root=$(mark initrd-root)
+    switchroot=$(mark switchroot)
+    stage2=$(mark stage2)
+    activate=$(mark activate)
+    dinit=$(mark dinit)
+    greetd=$(mark greetd)
+    greeter=$(mark greeter)
+
+    if [ "$greeter" = "0" ]; then
+      greeter=$(${pkgs.coreutils}/bin/cut -d' ' -f1 /proc/uptime)
+    fi
+
+    # Firmware/bootloader times come from the EFI variables systemd-boot and
+    # the systemd UKI stub write (microseconds since power-on, stored as
+    # UTF-16 text after a 4-byte attribute header).
+    efi_usec() {
+      _f=
+      for _c in /sys/firmware/efi/efivars/"$1"-*; do
+        [ -r "$_c" ] && { _f="$_c"; break; }
+      done
+      [ -n "$_f" ] || return 0
+      ${pkgs.coreutils}/bin/dd if="$_f" bs=1 skip=4 2>/dev/null \
+        | ${pkgs.coreutils}/bin/tr -d '\000' \
+        | ${pkgs.coreutils}/bin/tr -cd '0-9'
+    }
+    _fw=$(efi_usec LoaderTimeInitUSec)
+    _ldr=$(efi_usec LoaderTimeExecUSec)
+
+    fmt() { ${pkgs.gawk}/bin/awk -v a="$1" -v b="$2" -v l="$3" 'BEGIN { printf "  %-19s %7.3fs\n", l, b-a }'; }
+
+    echo "Boot time (dinit):"
+    if [ -n "$_fw" ] && [ -n "$_ldr" ]; then
+      fmt 0 "$(${pkgs.gawk}/bin/awk -v v="$_fw" 'BEGIN { print v/1000000 }')" "firmware (POST)"
+      fmt "$(${pkgs.gawk}/bin/awk -v v="$_fw" 'BEGIN { print v/1000000 }')" "$(${pkgs.gawk}/bin/awk -v v="$_ldr" 'BEGIN { print v/1000000 }')" "bootloader"
+    fi
+    fmt 0 "$initrd" "kernel + initrd"
+    if [ "$initrd_mods" != "0" ]; then
+      fmt "$initrd" "$initrd_mods" "  initrd modules"
+      fmt "$initrd_mods" "$initrd_root" "  initrd root mount"
+      fmt "$initrd_root" "$switchroot" "  switch_root"
+    else
+      fmt "$initrd" "$switchroot" "stage 1 (initrd)"
+    fi
+    if [ "$stage2" != "0" ] && [ "$activate" != "0" ]; then
+      fmt "$switchroot" "$stage2" "stage 2 mounts"
+      fmt "$stage2" "$activate" "activation"
+      fmt "$activate" "$dinit" "dinit start"
+    else
+      fmt "$switchroot" "$dinit" "stage 2 (activate)"
+    fi
+    fmt "$dinit" "$greetd" "dinit + services"
+    fmt "$greetd" "$greeter" "greetd -> greeter"
+    echo "  ---------------------------------"
+    fmt 0 "$greeter" "total (kernel)"
+    if [ -n "$_ldr" ]; then
+      ${pkgs.gawk}/bin/awk -v l="$_ldr" -v g="$greeter" 'BEGIN { printf "  %-19s %7.3fs\n", "total (power-on)", l/1000000 + g }'
+    fi
+
+    if [ -s "$boot/services.log" ]; then
+      echo
+      echo "Services (started, seconds since dinit):"
+      ${pkgs.gawk}/bin/awk -v d="$dinit" '$3 == "started" { printf "  %6.3f  %s\n", $1-d, $2 }' "$boot/services.log" \
+        | ${pkgs.coreutils}/bin/sort -n
+    else
+      echo
+      echo "No per-service timing: /run/boot/services.log is missing"
+      echo "(boot-timing service did not run; reboot with the dinit boot markers)."
+    fi
+  '';
+in
+{
+  imports = [
+    ./initrd.nix
+    ./services.nix
+    ./user.nix
+  ];
+
+  options.dinit = {
+    enable = lib.mkEnableOption "dinit as stage-2 init";
+
+    initrd = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Replace the stock initramfs with a scripted stage 1 that
+          only mounts the root filesystem and switch_roots into dinit.
+        '';
+      };
+
+      plymouth = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Start plymouthd from the scripted stage 1 so the boot splash covers
+          the whole boot, not just stage 2.  The daemon is carried across
+          switch_root through a moved /run and is quit in stage 2 right before
+          the display manager takes the DRM device.  Requires
+          `programs.plymouth.enable`.
+        '';
+      };
+
+      wipeSubvolumes = lib.mkOption {
+        type = lib.types.listOf (
+          lib.types.submodule {
+            options = {
+              device = lib.mkOption {
+                type = lib.types.str;
+                description = "Block device holding the btrfs subvolume.";
+              };
+              subvolume = lib.mkOption {
+                type = lib.types.str;
+                description = "Subvolume that is renamed away and recreated.";
+              };
+              oldDir = lib.mkOption {
+                type = lib.types.str;
+                default = "old_roots";
+                description = "Directory (inside the btrfs root) that keeps the renamed subvolumes.";
+              };
+              mountDir = lib.mkOption {
+                type = lib.types.str;
+                default = "/btrfs_wipe";
+                description = "Temporary mount point used by the initrd.";
+              };
+            };
+          }
+        );
+        default = [ ];
+        description = ''
+          btrfs subvolumes that are reset before the root filesystem is
+          mounted (btrfs-wipe / impermanence style): the old subvolume is
+          renamed into {option}`oldDir` with a timestamp, entries older than 14
+          days are deleted, and a fresh empty subvolume is created.
+        '';
+      };
+    };
+
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.dinit;
+      description = "dinit package to run as PID 1.";
+    };
+
+    stage2PreActivation = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = ''
+        Shell commands injected into stage 2 before activation.  Needed for
+        things activation consumes, such as the hashed user password.
+      '';
+    };
+
+    stage2Commands = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = ''
+        Shell commands injected into stage 2 after activation and before dinit
+        starts.  Useful for profile-specific setup such as bind-mounting
+        persistent home directories onto a tmpfs /home.
+      '';
+    };
+
+    services = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
+      default = { };
+      description = ''
+        dinit-service(5) settings, keyed by service name.  List values are
+        rendered as repeated `key: value` lines.  `enable = false` keeps the
+        service file but leaves it out of boot.d.
+      '';
+    };
+
+    tasks = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        freeformType = lib.types.attrsOf lib.types.anything;
+      });
+      default = { };
+      description = ''
+        One-shot tasks rendered as scripted dinit services (e.g. sysctl,
+        modprobe, tmpfiles).  Only {option}`dinit.services` settings are
+        honoured; extra attributes are ignored.
+      '';
+    };
+
+
+    taskGroups = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+      default = { };
+      description = ''
+        Merge several one-shot tasks into one scripted service per group
+        (Chimera/KaOS style `rcboot`): the members' commands run in order in a
+        single dinit service instead of one service each.
+      '';
+    };
+
+    tmpfiles.rules = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Lines for {file}`/etc/tmpfiles.d/dinit.conf`.
+      '';
+    };
+
+    environment = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = ''
+        Extra variables written to {file}`/etc/dinit/environment`, inherited by
+        every system service.
+      '';
+    };
+
+    ttys = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        freeformType = lib.types.attrsOf lib.types.anything;
+      });
+      default = { };
+      description = ''
+        Declarative virtual-terminal descriptions.  Kept so modules that
+        describe VTs keep evaluating; dinit's getty service uses
+        {option}`services.getty`.
+      '';
+    };
+
+    legacy = {
+      services = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.submodule {
+          freeformType = lib.types.attrsOf lib.types.anything;
+        });
+        default = { };
+        description = ''
+          Unported service-manager definitions carried over from the framework.  They
+          are deliberately inert: the services the system actually runs are
+          declared in {option}`dinit.services`.
+        '';
+      };
+      run = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.submodule {
+          freeformType = lib.types.attrsOf lib.types.anything;
+        });
+        default = { };
+        description = "Inert, see {option}`dinit.legacy.services`.";
+      };
+      settings = lib.mkOption {
+        type = lib.types.attrsOf lib.types.anything;
+        default = { };
+        description = "Inert, see {option}`dinit.legacy.services`.";
+      };
+      readiness = lib.mkOption {
+        type = lib.types.anything;
+        default = null;
+        description = "Inert, see {option}`dinit.legacy.services`.";
+      };
+      runlevel = lib.mkOption {
+        type = lib.types.anything;
+        default = null;
+        description = "Inert, see {option}`dinit.legacy.services`.";
+      };
+      cgroups = lib.mkOption {
+        type = lib.types.anything;
+        default = null;
+        description = "Inert, see {option}`dinit.legacy.services`.";
+      };
+      rlimits = lib.mkOption {
+        type = lib.types.anything;
+        default = null;
+        description = "Inert, see {option}`dinit.legacy.services`.";
+      };
+      sysv = lib.mkOption {
+        type = lib.types.anything;
+        default = null;
+        description = "Inert, see {option}`dinit.legacy.services`.";
+      };
+    };
+
+    logDir = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        Directory for persistent per-service log files.  When set, the
+        system manager logs every service that does not set its own `logfile`
+        to `''${logDir}/''${service}.log` (and its own messages to
+        `''${logDir}/dinit.log`) instead of keeping them in the in-memory
+        buffer, where they would be lost on reboot.
+      '';
+    };
+
+    userLogDir = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        Like {option}`dinit.logDir`, but for the per-user manager.  The
+        directory must be writable by the user.
+      '';
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    boot.init = lib.mkForce stage2;
+    system.build.dinitServices = dir;
+    # Fail the build (instead of the boot) when a rendered service refers to
+    # an env-file that no module creates or to a service that does not exist.
+    assertions =
+      let
+        names = lib.attrNames services;
+        envOk =
+          svc:
+          let
+            p = svc."env-file" or null;
+          in
+          p == null || !(lib.hasPrefix "/etc/" p) || config.environment.etc ? ${lib.removePrefix "/etc/" p};
+        depsOk =
+          svc:
+          let
+            deps = lib.toList (svc."depends-on" or [ ]) ++ lib.toList (svc."waits-for" or [ ]);
+          in
+          lib.all (d: lib.elem d names) deps;
+      in
+      lib.mapAttrsToList (n: s: {
+        assertion = envOk s;
+        message = "dinit service '${n}': env-file is not provided by environment.etc";
+      }) services
+      ++ lib.mapAttrsToList (n: s: {
+        assertion = depsOk s;
+        message = "dinit service '${n}' depends on missing: " + lib.concatStringsSep " " (lib.filter (d: !(lib.elem d names)) (lib.toList (s."depends-on" or [ ]) ++ lib.toList (s."waits-for" or [ ])));
+      }) services;
+
+    environment.etc."dinit.d".source = dir;
+    environment.etc."dinit/environment".text =
+      "PATH=/run/current-system/sw/bin:/bin:/sbin\n"
+      + lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") cfg.environment);
+    environment.etc."tmpfiles.d/dinit.conf".text = lib.concatStrings (
+      map (line: line + "\n") cfg.tmpfiles.rules
+    );
+    # dinit's shutdown(8) runs this hook after all services have stopped and
+    # just before it performs the poweroff/reboot syscall.  Its own
+    # `kill(-1, SIGTERM/SIGKILL)` kills the splash that plymouth-shutdown's
+    # stop-command started at the beginning of the rollback, so this hook is
+    # where the final splash lives until the syscall.
+    environment.etc."dinit/shutdown-hook" = lib.mkIf (config.programs.plymouth.enable or false) {
+      mode = "0755";
+      text = ''
+        #!/bin/sh
+        # $1 is one of: poweroff, halt, reboot, soft
+        _log=/persistent/shutdown-splash.log
+        _now() { ${pkgs.coreutils}/bin/date +%s.%N; }
+        _logline() { echo "$* $(_now)" >> "$_log" 2>/dev/null || true; }
+
+        _logline "hook $1 start"
+
+        # 关机诊断：下一次启动后看 /persistent/shutdown-debug.log。
+        # 记录 VT 是否被切回文本、控制台缓冲里到底是什么文字、以及 dmesg
+        # 里有没有 fbcon takeover。
+        {
+          echo "== $(${pkgs.coreutils}/bin/date '+%F %T') =="
+          echo "active VT: $(${pkgs.coreutils}/bin/cat /sys/class/tty/tty0/active 2>/dev/null)"
+          for _v in /sys/class/vtconsole/vtcon*; do
+            echo "$_v name=$(${pkgs.coreutils}/bin/cat "$_v/name" 2>/dev/null) bind=$(${pkgs.coreutils}/bin/cat "$_v/bind" 2>/dev/null)"
+          done
+          echo "-- vt1 buffer --"
+          ${pkgs.coreutils}/bin/dd if=/dev/vcs1 bs=1 count=4096 2>/dev/null | ${pkgs.coreutils}/bin/tr '\0' ' '
+          echo
+          echo "-- dmesg --"
+          ${pkgs.util-linux}/bin/dmesg -T | tail -30
+        } > /persistent/shutdown-debug.log 2>&1 || true
+
+        # The helper writes its own progress ("Sending TERM/KILL...",
+        # "Executing shutdown hook..." ...) to /dev/console; no kernel output
+        # may paint over the splash on top of that.
+        ${pkgs.util-linux}/bin/dmesg -n 1 2>/dev/null || true
+
+        case "$1" in
+          reboot|soft) _mode=reboot ;;
+          *) _mode=shutdown ;;
+        esac
+
+        if [ -e /run/plymouth/pid ] && ${pkgs.procps}/bin/kill -0 "$(${pkgs.coreutils}/bin/cat /run/plymouth/pid)" 2>/dev/null; then
+          # should be rare (the helper kills every process first), but the
+          # daemon may have been restarted somehow
+          ${config.programs.plymouth.package}/bin/plymouth --show-splash >/dev/null 2>&1 || true
+          _logline "hook: splash already up"
+          # splash 会一直留到 poweroff，这里只等它画完，不用长睡
+          ${pkgs.coreutils}/bin/sleep 0.5
+          exit 1
+        fi
+
+        # A killed splash leaves the VT in KD_GRAPHICS (nothing is painted);
+        # if anything did switch it back to KD_TEXT, wipe the text buffer so
+        # the first console write paints a blank screen instead of old logs.
+        printf '\033c' > /dev/tty1 2>/dev/null || true
+        printf '\033c' > /dev/tty0 2>/dev/null || true
+
+        ${pkgs.coreutils}/bin/mkdir -p /run/plymouth
+        ${config.programs.plymouth.package}/bin/plymouthd --mode="$_mode" --pid-file=/run/plymouth/pid || exit 1
+        ${config.programs.plymouth.package}/bin/plymouth --show-splash || true
+        _logline "hook: splash started"
+
+        # The splash stays on screen after this hook returns: the helper only
+        # runs sync() and the reboot syscall, and plymouthd keeps drawing until
+        # the machine powers off.  A short settle is enough; the old 2.5s was
+        # pure delay on every shutdown.
+        ${pkgs.coreutils}/bin/sleep 0.3
+
+        # 返回非 0：dinit 的 shutdown helper 会接着执行
+        # /sbin/swapoff -a 和 /bin/umount -a -r。splash 还在屏幕上，
+        # 这些命令的输出（helper 写到 /dev/console）被 KD_GRAPHICS 挡住。
+        _logline "hook: done (let the helper swapoff/umount)"
+        exit 1
+      '';
+    };
+
+    # the framework's /etc/profile only sources profile.d; unlike NixOS it does not add
+    # the system profile to PATH.  Login may also reset PATH to its built-in
+    # default, which has no /run/current-system/sw.  Make the system profile
+    # win for both login and interactive non-login shells.
+    environment.etc."profile.d/00-nixos-dinit-path.sh".text = ''
+      case ":''${PATH:-}:" in
+        *:/run/current-system/sw/bin:*) ;;
+        *) export PATH="/run/current-system/sw/bin:/run/wrappers/bin''${PATH:+:$PATH}" ;;
+      esac
+    '';
+    environment.etc.bashrc.text = lib.mkAfter ''
+      case ":''${PATH:-}:" in
+        *:/run/current-system/sw/bin:*) ;;
+        *) export PATH="/run/current-system/sw/bin:/run/wrappers/bin''${PATH:+:$PATH}" ;;
+      esac
+    '';
+
+    # login(1) may install its built-in default PATH before PAM runs, and
+    # pam_env's DEFAULT would then be ignored.  OVERRIDE always wins, so every
+    # PAM session (login, greetd, sshd, su) sees the Nix system profile.
+    security.pam.environment.PATH.override = [
+      "/run/wrappers/bin"
+      "/etc/profiles/per-user/@{PAM_USER}/bin"
+      "/run/current-system/sw/bin"
+    ];
+    environment.systemPackages = [
+      (lib.hiPrio cfg.package)
+      bootTimePkg
+    ];
+  };
+}

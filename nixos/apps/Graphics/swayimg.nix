@@ -1,14 +1,23 @@
 # 用户模块：swayimg 配色模板。
+#
+# 补丁修复点阵字体（WenQuanYi Bitmap Song 等）在 MONO bitmap 模式下的
+# 字形偏移和逐位拷贝问题。旧 systemd 配置里只有 Legion 打了它；Mech 的
+# 中文同样走点阵字体，所以这里改成两台共用。
 {
   lib,
   pkgs,
   ...
 }:
+let
+  swayimg = pkgs.swayimg.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ../../../patches/swayimg-mono-bitmap.patch ];
+  });
+in
 {
   environment.systemPackages = [
-    pkgs.swayimg
+    swayimg
   ];
-  hjem.users.aohg = {
+  aohg.home.users.aohg = {
   # 配色跟着 noctalia 主题走：模板渲染到缓存目录，主题（壁纸）变化后重新渲染，
   # 下次启动 swayimg 生效。渲染结果是一个 Lua 片段，由系统配置里的 init.lua 载入。
   xdg.config.files = {

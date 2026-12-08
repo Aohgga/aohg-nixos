@@ -36,9 +36,12 @@ let
   srcDirRules = map (e: "d ${systemRoot}${e.path} 0755 root root -") systemDirs
     ++ map (e: "d ${homeRoot}/${e.path} 0755 ${user.name} users -") homeDirs
     ++ map (e: "f ${homeRoot}/${e.path} 0644 ${user.name} users -") homeFiles;
-  targetRules = map (e: "d ${e.path} 0755 root root -") systemDirs
-    ++ map (e: "d ${home}/${e.path} 0755 ${user.name} users -") homeDirs
-    ++ map (e: "f ${home}/${e.path} 0644 ${user.name} users -") homeFiles;
+  # 目标目录由 initrd 的 bind 挂载预先创建（见 dinit/initrd.nix），这里只
+  # 调整属主/权限：用 `z` 而不是 `d`，否则会和各模块自己的 `d` 规则重复，
+  # tmpfiles 每次启动都报 "Duplicate line"。
+  targetRules = map (e: "z ${e.path} 0755 root root -") systemDirs
+    ++ map (e: "z ${home}/${e.path} 0755 ${user.name} users -") homeDirs
+    ++ map (e: "z ${home}/${e.path} 0644 ${user.name} users -") homeFiles;
 
   rule = e: "d ${homeRoot}/${e.path} 0755 ${user.name} users -";
 in

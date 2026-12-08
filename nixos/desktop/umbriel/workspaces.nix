@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（hjem 模块）：workspaces
 { ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.aohg.programs.umbriel.settings = {
     workspaces = {
       back_and_forth = false;
       empty_above = false;

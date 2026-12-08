@@ -112,8 +112,3 @@ nixpkgs = "nixpkgs"
 [inputs.umbriel]
 url = "github:noctalia-dev/umbriel/cachix"
 
-[inputs.hjem]
-url = "github:feel-co/hjem"
-
-[inputs.hjem.follows]
-nixpkgs = "nixpkgs"

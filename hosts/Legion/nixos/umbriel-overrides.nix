@@ -1,7 +1,7 @@
 # 用户模块：Legion 的 umbriel 配置（只写和共享模块不同的部分，覆盖项用 lib.mkForce）。
 { lib, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.aohg.programs.umbriel.settings = {
     layout = {
       mode = lib.mkForce "scrolling";
     };

@@ -1,4 +1,4 @@
-# Legion 主机：system/nix.nix
+# 共享：system/nix.nix —— Nix daemon 的 settings（native 服务在框架模块里）。
 {
   config,
   pkgs,
@@ -8,6 +8,9 @@
   services.nix-daemon = {
     enable = true;
     settings = {
+      # <nixpkgs> 指向系统使用的 nixpkgs（NixOS 下由 channel/registry 提供；
+      # 这里显式设置，保证 nix-shell -p / nix-build NIX_PATH 可用）。
+      nix-path = "nixpkgs=${pkgs.path}";
       experimental-features = [
         "flakes"
         "nix-command"
@@ -41,31 +44,5 @@
     '';
   };
 
-  environment.etc."nix/daemon.env".text = ''
-    CURL_CA_BUNDLE=${config.security.pki.caBundle}
-  '';
-
-  dinit.services.nix-daemon = {
-    type = "process";
-    command = "${pkgs.nix}/bin/nix-daemon --daemon";
-    "env-file" = "/etc/nix/daemon.env";
-    depends-on = [
-      "tmpfiles"
-      "local-fs"
-    ];
-    waits-for = [
-      "nix-store-perms"
-      "agenix"
-    ];
-    restart = true;
-    "restart-delay" = 1;
-    "log-type" = "file";
-    logfile = "/var/log/nix-daemon.log";
-  };
-
-
-  # 运行 NixOS 配置生成的 hjem 激活。它只是 hjem CLI 把清单应用到
-  # /home/aohg；由 dinit 启动即可。Legion 的 home 是 tmpfs；XDG 目录
-  # 是指向 /data 的链接，与 hosts/Legion/nixos/system/xdg-dirs.nix
-  # 完全一致。
+  # CURL_CA_BUNDLE 由框架 nix-daemon 模块生成到 /etc/nix/daemon.env。
 }

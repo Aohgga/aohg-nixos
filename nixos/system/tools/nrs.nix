@@ -5,7 +5,7 @@
 #
 # systemd 版里的子命令（build/boot/test/update/bump/check/verify/diff/
 # rollback/generations/gc/doctor）是这里的蓝本；`test`/`dry-activate` 在
-# 没有 systemd 的情况下没有意义，换成了 dinit 的 boot-uki/switch。
+# 没有 systemd 的情况下没有意义，换成了 dinit 的 boot/switch。
 { lib, pkgs, ... }:
 let
   nrs = pkgs.writeShellScriptBin "nrs" ''
@@ -24,13 +24,27 @@ let
 
     # /proc/sys/kernel/hostname 一定有；这台 dinit 系统没有装 hostname(1)。
     host="''${NRS_HOST:-$(cat /proc/sys/kernel/hostname)}"
+    # bootloader 参数由 boot.loader 选项生成到 /etc/nrs/bootloader.conf；
+    # 环境变量（NRS_KEEP 等）优先，便于临时覆盖。
+    max_generations=5
+    install_base=/boot/dinit
+    entries_dir=/boot/loader/entries
+    loader_conf_path=/boot/loader/loader.conf
+    history_path=/nix/var/nix/nrs/history
+    system_profile_path=/nix/var/nix/profiles/system
+    timeout=3
+    console_mode=max
+    if [ -r /etc/nrs/bootloader.conf ]; then
+      . /etc/nrs/bootloader.conf
+    fi
+
     nom_on="''${NRS_NOM:-1}"
-    keep="''${NRS_KEEP:-5}"
-    base=/boot/dinit
-    entry_dir=/boot/loader/entries
-    loader_conf=/boot/loader/loader.conf
-    history=/nix/var/nix/nrs/history
-    system_profile=/nix/var/nix/profiles/system
+    keep="''${NRS_KEEP:-$max_generations}"
+    base="''${NRS_BOOT_BASE:-$install_base}"
+    entry_dir="''${NRS_ENTRY_DIR:-$entries_dir}"
+    loader_conf="''${NRS_LOADER_CONF:-$loader_conf_path}"
+    history="''${NRS_HISTORY:-$history_path}"
+    system_profile="''${NRS_SYSTEM_PROFILE:-$system_profile_path}"
 
     # profile 选择：PROFILE/NRS_PROFILE > ./hosts/<主机>/profiles/<kind>.nix
     # > Legion 的 dsh profile。kind 可以用 NRS_VARIANT 换成 console。
@@ -66,7 +80,7 @@ let
       NRS_PROFILE      不设时用 ./hosts/<主机>/profiles/<NRS_VARIANT>.nix
       NRS_VARIANT      dsh（默认）或 console
       NRS_NOM=0        关闭 nom 的输出渲染
-      NRS_KEEP         保留的 /boot generation 数，默认 5
+      NRS_KEEP         覆盖 boot.loader.maxGenerations（默认读 /etc/nrs/bootloader.conf）
       NRS_GC_AGE       nrs gc 传给 nix-collect-garbage 的年龄，默认 14d
       NRS_DIFF=1       nrs bump/update 后打印完整 diff（默认只打 --stat）
 
@@ -74,8 +88,7 @@ let
 
     示例:
       nrs                    # 等于 nrs switch
-      nrs boot               # 只装成下次启动的 classic 条目
-      nrs boot-uki           # 只装成下次启动的 UKI 条目
+      nrs boot               # 只装成下次启动的启动项
       nrs build --no-out-link
       nrs list               # 已安装的 generation 和 loader 默认项
       nrs rollback           # 回滚到上一代
@@ -92,7 +105,8 @@ let
     # ---- 构建 ------------------------------------------------------------
 
     toplevel_of() {
-      sed -n 's/.*init=\(.*\)\/init/\1/p' "$dir/result/loader/entries/dinit.conf"
+      # toplevel 是构建产物（result-sys），entry 里没有它。
+      readlink -f "$dir/result-sys"
     }
 
     do_build() {
@@ -104,6 +118,8 @@ let
         nix-build profiles/system.nix -A bootFiles --arg profile "$profile" \
           --log-format internal-json "$@" 2>&1 | nom --json
       fi
+      # toplevel 单独构建/链接为 result-sys（activate 与 nix-env 需要它）。
+      nix-build profiles/system.nix -A toplevel --arg profile "$profile" -o result-sys >/dev/null
     }
 
     do_check() {
@@ -137,94 +153,20 @@ let
       fi
     }
 
-    # 当前 loader 用的条目类型（uki / classic），switch 沿用，避免把默认项
-    # 从 UKI 悄悄换成 classic。
-    boot_flavor() {
-      local d
-      d=$(sudo sed -n 's/^default[[:space:]]*//p' "$loader_conf" 2>/dev/null || true)
-      case "$d" in
-        *uki*) echo uki ;;
-        *) echo classic ;;
-      esac
-    }
-
     set_loader_default() {
       local gen=$1
       local entry="''${2:-dinit-gen-$gen.conf}"
       if sudo test -f "$loader_conf"; then
-        sudo sed -i -e '/^default[[:space:]]/d' -e '/^timeout[[:space:]]/d' "$loader_conf"
+        sudo sed -i -e '/^default[[:space:]]/d' -e '/^timeout[[:space:]]/d' \
+          -e '/^console-mode[[:space:]]/d' "$loader_conf"
       else
         echo "# managed by nrs" | sudo tee "$loader_conf" >/dev/null
       fi
       {
         echo "default $entry"
-        echo "timeout 3"
+        echo "timeout ''${timeout:-3}"
+        echo "console-mode ''${console_mode:-keep}"
       } | sudo tee -a "$loader_conf" >/dev/null
-    }
-
-    set_entry() {
-      local gen=$1
-      local tl=$2
-      local prefer="''${3:-classic}"
-      local built machine_id pretty tmp
-      built=$(date +%Y-%m-%d)
-      machine_id=$(cat /etc/machine-id 2>/dev/null || true)
-      # 用于 title 的 NixOS 版本标签，例如 "27.05 (Axolotl)"
-      pretty=$(
-        . /etc/os-release 2>/dev/null || true
-        printf '%s' "''${VERSION:-}"
-      )
-      sudo mkdir -p "$base/gen-$gen" "$entry_dir"
-      sudo cp "$dir/result/dinit/bzImage" "$dir/result/dinit/initrd" "$base/gen-$gen/"
-      if [ -f "$dir/result/dinit/uki.efi" ]; then
-        sudo cp "$dir/result/dinit/uki.efi" "$base/gen-$gen/uki.efi"
-      fi
-      tmp=$(mktemp)
-      # 布局与 NixOS 的 systemd-boot 构建器相同：title 携带 generation 和
-      # 构建日期，`version` 是纯 generation 编号，`options` 以 init= 开头，
-      # `sort-key` 把各 generation 分组，使 systemd-boot 只显示最新的一项
-      # （version 高的排前面）。
-      if [ "$prefer" = "uki" ] && [ -f "$dir/result/dinit/uki.efi" ]; then
-        {
-          if [ -n "$pretty" ]; then
-            echo "title NixOS (Generation $gen dinit UKI $pretty, built on $built)"
-          else
-            echo "title NixOS (Generation $gen dinit UKI, built on $built)"
-          fi
-          echo "version $gen"
-          echo "efi /dinit/gen-$gen/uki.efi"
-          [ -z "$machine_id" ] || echo "machine-id $machine_id"
-          echo "sort-key nixos-dinit"
-        } >"$tmp"
-        sudo cp "$tmp" "$entry_dir/dinit-uki-gen-$gen.conf"
-        rm -f "$tmp"
-        sudo rm -f "$entry_dir/dinit-gen-$gen.conf"
-        set_loader_default "$gen" "dinit-uki-gen-$gen.conf"
-      else
-        # classic 条目的 cmdline 直接取构建产物里的那一行：它已经包含
-        # boot.kernelParams（nvidia-drm.modeset=1 等）和 init=。UKI 的
-        # cmdline 内嵌在 .efi 里，不需要写在这里。
-        local options
-        options=$(sed -n 's/^options[[:space:]]*//p' "$dir/result/loader/entries/dinit.conf")
-        [ -n "$options" ] || die "result/loader/entries/dinit.conf 里没有 options 行"
-        {
-          if [ -n "$pretty" ]; then
-            echo "title NixOS (Generation $gen dinit $pretty, built on $built)"
-          else
-            echo "title NixOS (Generation $gen dinit, built on $built)"
-          fi
-          echo "version $gen"
-          echo "linux /dinit/gen-$gen/bzImage"
-          echo "initrd /dinit/gen-$gen/initrd"
-          echo "options $options"
-          [ -z "$machine_id" ] || echo "machine-id $machine_id"
-          echo "sort-key nixos-dinit"
-        } >"$tmp"
-        sudo cp "$tmp" "$entry_dir/dinit-gen-$gen.conf"
-        rm -f "$tmp"
-        sudo rm -f "$entry_dir/dinit-uki-gen-$gen.conf"
-        set_loader_default "$gen"
-      fi
     }
 
     prune() {
@@ -233,35 +175,31 @@ let
       [ -f "$history" ] || return 0
       old=$(awk -F'|' -v k="$keep_from" 'NF >= 4 && ($2 + 0) < k { print $2 }' "$history" | sort -n -u)
       for old_gen in $old; do
-        # 删除两种 entry 变体（classic 和 UKI）以及该 generation 的
+        # 删除该 generation 的 entry 与内核/initrd 目录
         # kernel/initrd 目录
-        sudo rm -f "$entry_dir/dinit-gen-$old_gen.conf" "$entry_dir/dinit-uki-gen-$old_gen.conf"
+        sudo rm -f "$entry_dir/dinit-gen-$old_gen.conf"
         sudo rm -rf "$base/gen-$old_gen"
       done
     }
 
     install_boot() {
-      local prefer="''${1:-classic}"
-      local bootfiles tl gen last last_gen last_tl last_bf reused=0
+      local tl gen last last_gen last_tl last_bf reused=0
       bootfiles=$(readlink -f "$dir/result")
       [ -d "$bootfiles/dinit" ] || die "result 不是启动文件构建产物（先 nrs build）"
+      [ -f "$bootfiles/loader/entries/dinit.conf" ] || die "result 里没有 loader/entries/dinit.conf"
       tl=$(toplevel_of)
       [ -n "$tl" ] || die "无法从启动项里读出 toplevel"
 
       # 重复 nrs 会生成一堆内容完全相同的 generation（/boot 和 store 都会
-      # 被它们撑大）。最新一代的 toplevel 和启动文件都没变、且请求的条目
-      # 类型已经存在时，只把 loader 默认项指回去，不再复制 85MB。
+      # 被它们撑大）。最新一代的 toplevel 和启动文件都没变时，只把 loader
+      # 默认项指回去，不再复制。
       if [ -f "$history" ] && [ -s "$history" ]; then
         last=$(tail -n1 "$history")
         IFS='|' read -r _last_ts last_gen last_tl last_bf <<<"$last"
-        if [ "''${last_tl:-}" = "$tl" ] && [ "''${last_bf:-}" = "$bootfiles" ]; then
-          if [ "$prefer" = "uki" ] && sudo test -f "$entry_dir/dinit-uki-gen-$last_gen.conf"; then
-            set_loader_default "$last_gen" "dinit-uki-gen-$last_gen.conf"
-            reused=1
-          elif [ "$prefer" != "uki" ] && sudo test -f "$entry_dir/dinit-gen-$last_gen.conf"; then
-            set_loader_default "$last_gen"
-            reused=1
-          fi
+        if [ "''${last_tl:-}" = "$tl" ] && [ "''${last_bf:-}" = "$bootfiles" ] &&
+           sudo test -f "$entry_dir/dinit-gen-$last_gen.conf"; then
+          set_loader_default "$last_gen"
+          reused=1
         fi
       fi
       if [ "$reused" = 1 ]; then
@@ -272,14 +210,16 @@ let
       fi
 
       gen=$(( $(max_gen) + 1 ))
-      set_entry "$gen" "$tl" "$prefer"
+      sudo env NRS_TIMEOUT="$timeout" NRS_CONSOLE_MODE="$console_mode" \
+        "$bootfiles/install" "$gen" "$base" "$entry_dir" "$loader_conf" \
+        "$(cat /etc/machine-id 2>/dev/null || true)"
       sudo nix-env -p "$system_profile" --set "$tl"
       sudo mkdir -p /nix/var/nix/nrs
       sudo ln -sfn "$bootfiles" /nix/var/nix/gcroots/nrs-bootfiles
       echo "$(date +%s)|$gen|$tl|$bootfiles" | sudo tee -a "$history" >/dev/null
       prune "$gen"
       echo "nrs: 已安装 generation $gen（$tl）"
-      echo "nrs: 内核/initrd 重启后生效（sudo reboot 或 loginctl reboot）"
+      echo "nrs: 启动文件重启后生效（sudo reboot 或 loginctl reboot）"
     }
 
     # ---- switch ----------------------------------------------------------
@@ -337,7 +277,7 @@ let
     do_switch() {
       need_root
       do_build "$@"
-      install_boot "$(boot_flavor)"
+      install_boot
       local tl old_etc new_etc
       tl=$(toplevel_of)
       old_etc=$(readlink -f /etc/dinit.d 2>/dev/null || true)
@@ -360,16 +300,13 @@ let
       default=$(sudo sed -n 's/^default[[:space:]]*//p' "$loader_conf" 2>/dev/null || true)
       current=$(readlink -f /run/current-system 2>/dev/null || true)
       if [ -f "$history" ] && [ -s "$history" ]; then
-        printf '%s%3s  %-16s  %-7s  %s\n' " " "gen" "installed" "entry" "toplevel"
+        printf '%s%3s  %-16s  %s\n' " " "gen" "installed" "toplevel"
         while IFS='|' read -r ts gen tl bf; do
           [ -n "$gen" ] || continue
-          flavor="-"
-          case " $entries " in *" dinit-uki-gen-$gen.conf "*) flavor="uki" ;; esac
-          case " $entries " in *" dinit-gen-$gen.conf "*) [ "$flavor" = "uki" ] || flavor="classic" ;; esac
           mark=" "
           [ "$tl" = "$current" ] && mark="*"
-          printf '%s%3s  %-16s  %-7s  %s\n' "$mark" "$gen" \
-            "$(date -d "@$ts" '+%Y-%m-%d %H:%M')" "$flavor" "$tl"
+          printf '%s%3s  %-16s  %s\n' "$mark" "$gen" \
+            "$(date -d "@$ts" '+%Y-%m-%d %H:%M')" "$tl"
         done <"$history"
         echo "  * = 当前运行的系统"
       else
@@ -397,9 +334,7 @@ let
       fi
       [ -n "$line" ] || die "没有可回滚的上一代（当前 $cur）"
       IFS='|' read -r ts gen tl bf <<<"$line"
-      if sudo test -f "$entry_dir/dinit-uki-gen-$gen.conf"; then
-        set_loader_default "$gen" "dinit-uki-gen-$gen.conf"
-      elif sudo test -f "$entry_dir/dinit-gen-$gen.conf"; then
+      if sudo test -f "$entry_dir/dinit-gen-$gen.conf"; then
         set_loader_default "$gen"
       else
         die "generation $gen 在 /boot 里已被清理"
@@ -574,7 +509,7 @@ let
         echo "[!] /boot 没有单独挂载"
       fi
       free=$(df -Pm /boot 2>/dev/null | awk 'NR==2 { print $4 }')
-      # 每个 generation 会存 bzImage (~14MB) + initrd (~27MB) + UKI (~44MB)
+      # 每个 generation 会存内核/initrd 或其打包镜像（几十 MB）
       # ≈ 85MB；装新的一代之前要先有这么多空间（安装完才会 prune）。
       if [ -n "$free" ] && [ "$free" -gt 150 ]; then
         echo "[✓] /boot 剩余 ''${free}MB（一代约 85MB，保留 $keep 代）"
@@ -652,12 +587,7 @@ let
       boot)
         need_root
         do_build "$@"
-        install_boot classic
-        ;;
-      boot-uki)
-        need_root
-        do_build "$@"
-        install_boot uki
+        install_boot
         ;;
       switch)
         do_switch "$@"
@@ -709,8 +639,7 @@ let
   # 子命令的唯一来源：usage、bash 补全和 fish 补全都由它生成。
   ops = [
     { name = "build"; desc = "只构建启动文件"; }
-    { name = "boot"; desc = "构建并安装为新的启动项（classic）"; }
-    { name = "boot-uki"; desc = "构建并安装为新的启动项（UKI）"; }
+    { name = "boot"; desc = "构建并安装为新的启动项"; }
     { name = "switch"; desc = "构建 + 安装 + 立即 activate（默认）"; }
     { name = "list"; desc = "列出已安装的 generation 与 loader 默认项"; }
     { name = "rollback"; desc = "把 loader 指回上一代"; }

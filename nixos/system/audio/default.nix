@@ -8,6 +8,12 @@
   programs.pipewire = {
     enable = true;
     alsa.enable = true;
+    # libpipewire-module-x11-bell 只在 X11 下有意义；本机是纯 Wayland，
+    # 加载它会在连接 display :0 时报 fatal X11 I/O error。关掉对应
+    # condition（pipewire.conf 里的 `module.x11.bell = !false`）。
+    settings = {
+      "module.x11.bell" = false;
+    };
   };
 
   services.rtkit.enable = true;
@@ -18,6 +24,7 @@
     enable = true;
     portals = [
       pkgs.xdg-desktop-portal-gtk
+      pkgs.xdg-desktop-portal-umbriel
       luciolePkg
     ];
   };

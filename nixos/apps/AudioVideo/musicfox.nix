@@ -4,7 +4,7 @@
   environment.systemPackages = [
     pkgs.go-musicfox
   ];
-  hjem.users.aohg = {
+  aohg.home.users.aohg = {
   xdg.config.files."go-musicfox/config.toml".source =
     (pkgs.formats.toml { }).generate "go-musicfox-config.toml" {
       main = {

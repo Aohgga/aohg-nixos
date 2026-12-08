@@ -8,7 +8,7 @@
   environment.systemPackages = [
     aohgPkgs.bookokrat
   ];
-  hjem.users.aohg = let
+  aohg.home.users.aohg = let
   home = config.users.users.${"aohg"}.home;
 in
 {

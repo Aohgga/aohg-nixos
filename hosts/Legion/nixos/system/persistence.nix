@@ -26,7 +26,6 @@
     "/var/lib/fwupd"
     "/var/log"
     "/var/lib/logrotate"
-    "/var/lib/hjem"
     # sshd 主机密钥：/var 是 tmpfs，不持久化的话每次启动都会换密钥
     "/var/lib/sshd"
   ];
@@ -37,6 +36,8 @@
     ".config"
     ".local"
     ".ssh"
+    ".steam"
+    ".aspnet"
     ".cache"
     "Applications"
     "Desktop"

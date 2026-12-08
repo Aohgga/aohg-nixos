@@ -12,7 +12,7 @@
 #
 # 图形登录器是 noctalia-greeter，它会启动 `umbriel`
 # 会话；noctalia 作为该会话内的 dinit 用户服务运行。
-{ ... }:
+{ modules, ... }:
 {
   imports = [
     ../../nixos/default.nix
@@ -21,10 +21,13 @@
     ./nixos/apps/glide-browser.nix
     ./nixos/apps/zen-browser.nix
     ./nixos/apps/mouselook.nix
+    modules.ydotool
     ./nixos/desktop/fonts.nix
+    ./nixos/desktop/cursors.nix
     ./nixos/desktop/mouselook.nix
     ./packages
-    ./nixos/home.nix
+    ./nixos/umbriel-overrides.nix
+    ./nixos/desktop/kitty-fonts.nix
     ./nixos/hardware/graphics.nix
     ./nixos/system/boot.nix
     ./nixos/system/filesystem.nix
@@ -36,6 +39,8 @@
 
 
   networking.hostName = "Legion";
+
+  programs.ydotool.enable = true;
 
   dinit.enable = true;
   dinit.logDir = "/var/log/dinit";

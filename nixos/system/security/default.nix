@@ -28,30 +28,23 @@
 
   programs.sudo.enable = true;
 
-  dinit.services.agenix = {
-    type = "scripted";
-    command = "${pkgs.writeShellScript "agenix-decrypt" ''
-      set -eu
-      key=/persistent/etc/ssh/ssh_host_ed25519_key
-      [ -r "$key" ] || exit 0
-      mkdir -p /run/agenix
-      decrypt() {
-        name=$1
-        owner=$2
-        ${pkgs.age}/bin/age -d -i "$key" ${agenixSecrets}/"$name".age > /run/agenix/"$name"
-        ${pkgs.coreutils}/bin/chown "$owner" /run/agenix/"$name"
-        ${pkgs.coreutils}/bin/chmod 0400 /run/agenix/"$name"
-      }
-      decrypt github-token aohg:users
-      decrypt musicfox-cookie aohg:users
-      decrypt mihomo-config root:root
-    ''}";
-    depends-on = [
-      "tmpfiles"
-      "local-fs"
-    ];
-    restart = false;
-    "log-type" = "buffer";
+  services.agenix = {
+    enable = true;
+    identityFile = "/persistent/etc/ssh/ssh_host_ed25519_key";
+    secrets = {
+      github-token = {
+        source = agenixSecrets + "/github-token.age";
+        owner = "aohg:users";
+      };
+      musicfox-cookie = {
+        source = agenixSecrets + "/musicfox-cookie.age";
+        owner = "aohg:users";
+      };
+      mihomo-config = {
+        source = agenixSecrets + "/mihomo-config.age";
+        owner = "root:root";
+      };
+    };
   };
 
   programs.gnome-keyring.enable = true;

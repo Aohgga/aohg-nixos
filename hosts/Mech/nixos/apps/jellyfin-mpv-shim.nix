@@ -4,7 +4,7 @@
 {
   environment.systemPackages = [ pkgs.jellyfin-mpv-shim ];
 
-  hjem.users.aohg = {
+  aohg.home.users.aohg = {
     xdg.config.files."jellyfin-mpv-shim/mpv.conf".text = ''
       vo=gpu-next
       hwdec=vulkan

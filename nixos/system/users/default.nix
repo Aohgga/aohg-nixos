@@ -5,43 +5,10 @@
   ...
 }:
 {
-  users.users.aohg = {
-    isNormalUser = true;
-    # rootless podman/docker 需要 /etc/subuid + /etc/subgid；userborn
-    # 会在 >=100000 处分配稳定的 65536 宽区间。
-    autoSubIdRange = true;
-    # agenix 不属于 dinit 框架；从正在运行的 NixOS 里复制一次解密后的
-    # 密码哈希：
-    #   sudo mkdir -p /persistent/secrets
-    #   sudo cp /run/agenix/user-password /persistent/secrets/user-password
-    #   sudo chmod 600 /persistent/secrets/user-password
-    passwordFile = "/run/agenix/user-password";
-    uid = 1000;
-    home = "/home/aohg";
-    shell = "${pkgs.fish}/bin/fish";
-    extraGroups = [
-      "wheel"
-      "video"
-      "render"
-      "input"
-      "audio"
-      "networkmanager"
-      "seat"
-    ];
-  };
 
   users.users.root.shell = lib.mkForce "/bin/sh";
 
   users.groups.clock = { };
-
-  users.users.chrony = {
-    isSystemUser = true;
-    group = "chrony";
-    home = "/var/lib/chrony";
-    description = "chrony 守护进程用户";
-  };
-
-  users.groups.chrony = { };
 
   users.users.greeter.home = lib.mkForce "/var/lib/greetd";
 

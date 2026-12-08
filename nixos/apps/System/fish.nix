@@ -2,7 +2,7 @@
 { pkgs, ... }:
 {
   environment.systemPackages = [ pkgs.fish ];
-  hjem.users.aohg = 
+  aohg.home.users.aohg = 
 {
   xdg.config.files."fish/config.fish".text = ''
     function fish_greeting

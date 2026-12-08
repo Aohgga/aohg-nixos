@@ -6,7 +6,7 @@
 }:
 {
   environment.systemPackages = [ kittyWrapper ];
-  hjem.users.aohg = let
+  aohg.home.users.aohg = let
   font = {
     name = "Maple Mono NL NF CN";
     size = 10;

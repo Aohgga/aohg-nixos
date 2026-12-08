@@ -1,7 +1,7 @@
 # 用户模块：fcitx5 / rime 与 fcitx5-mellow 主题。
 { lib, ... }:
 {
-  xdg = {
+  aohg.home.users.aohg.xdg = {
     # rime 的文件配置；fcitx5 自己的选项留给 fcitx5-configtool，这里只补默认方案。
     data.files."fcitx5/rime/default.custom.yaml".text = ''
       patch:

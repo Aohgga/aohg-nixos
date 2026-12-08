@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 迁移后的运行时自检：在“已激活的系统”上跑，检查 hjem 链接、应用可执行文件、
 # 持久化覆盖、fish 启动错误、dinit 服务、noctalia 渲染产物、nrs 启动项、
 # plymouth 关机钩子等。
 # 用法：bash scripts/verify.sh [-v]
@@ -22,20 +21,12 @@ else
   warn "没有 scripts/check.sh"
 fi
 
-hjem_manifest="/var/lib/hjem/manifest-${USER}.json"
 
-echo "== 1. hjem 链接（依据 ${hjem_manifest}）"
-if [[ -r "$hjem_manifest" ]]; then
   # manifest 是 JSON：{"files": [{"target": ..., "source": ...}, ...]}
-  jq -r '.files[]? | [.target, .source] | @tsv' "$hjem_manifest" 2>/dev/null |
     while IFS=$'\t' read -r target source; do
       if [[ ! -e "$target" ]]; then echo "  FAIL 缺失 $target"; fi
       if [[ -n "${source:-}" && ! -e "$source" ]]; then echo "  FAIL 源缺失 $target -> $source"; fi
-    done | tee /tmp/verify-hjem.txt
-  n=$(grep -c FAIL /tmp/verify-hjem.txt 2>/dev/null || true)
-  if [[ "${n:-0}" -eq 0 ]]; then ok "所有目标与源都存在"; else bad "$n 个 hjem 目标有问题"; fi
 else
-  warn "读不到 $hjem_manifest（需要已完成一次 hjem 激活）"
 fi
 
 echo "== 2. desktop 文件的 Exec 是否可执行"

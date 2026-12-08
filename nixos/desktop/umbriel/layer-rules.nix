@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（hjem 模块）：layer_rule
 { ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.aohg.programs.umbriel.settings = {
     layer_rule = [
       {
         blur = true;

@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（hjem 模块）：input
 { ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.aohg.programs.umbriel.settings = {
     input = {
       keyboard = {
         layout = "";

@@ -24,8 +24,7 @@
   支持 live switch。
 - 现：框架的 dinit 系统构建入口 → nixosConfigurations.{Legion,Mech}，另外暴露
   packages.x86_64-linux.{legion,legion-console,mech,mech-console}
-  （UKI + bzImage + initrd + loader entry，由共享的 profiles/system.nix 生成）。
-  - nrs 取代 nixos-rebuild：`switch`（默认）/ build / boot / boot-uki / list /
+  - nrs 取代 nixos-rebuild：`switch`（默认）/ build / boot / list /
     rollback / generations / diff / check / verify / update / bump / gc / doctor /
     version；改动 = 构建 + 安装 /boot + 重启，`switch` 只是尽力而为的热切换，
     核心服务不热重启、内核/initrd 仍需重启。
@@ -37,13 +36,7 @@
 - 原：systemd-boot，NixOS 默认 entry。
 - 现：nrs 生成同样格式的 entry：title NixOS (Generation N dinit <os-release VERSION>,
   built on D)、version 为裸数字、options 以 init= 开头、machine-id、sort-key nixos-dinit；
-  UKI 与 classic 二选一写入，prune 同时删除两种 entry 并保留最近 5 代；
   systemd 的旧 entry 保留作回退。
-- UKI cmdline 由 boot.kernelParams 生成（nvidia-drm.modeset=1 等）；
-  以前硬编码，参数会被静默丢掉（NVIDIA 完全不参与 PRIME/硬解）。
-- splash：plymouth 两段式主题（黑底 + 220px NixOS 雪花，与 UKI .splash 对齐），
-  boot-up / shutdown / reboot 三段共用；stage 2 启动、greetd 前带
-  --retain-splash 退出；boottime 用 /run/boot 标记 + EFI LoaderTime*USec 统计。
 - 关机 splash：`plymouth-shutdown` 不进 boot.d，而是 greetd 的硬依赖，dinit 关机时
   紧跟 greetd 停止；stop-command 先 `dmesg -n 1`，再 SIGKILL 持有 DRM 的合成器
   （避免优雅退出把 VT 切回 KD_TEXT、fbcon 重绘出文字），清空 VT 后启动

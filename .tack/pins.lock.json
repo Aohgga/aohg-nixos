@@ -3,7 +3,6 @@
     "agenix": "github:ryantm/agenix",
     "appimage-manager": "github:Aohgga/appimage-manager",
     "deepseek-harness": "github:moraxyc/deepseek-harness.nix",
-    "hjem": "github:feel-co/hjem",
     "luciole": "github:noctalia-dev/luciole/cachix",
     "millennium": "github:SteamClientHomebrew/Millennium",
     "nix-flatpak": "github:gmodena/nix-flatpak",
@@ -35,27 +34,18 @@
     "type": "github",
     "owner": "moraxyc",
     "repo": "deepseek-harness.nix",
-    "rev": "f65fa012f0b5b4db5847e1c0bdf7c31264465540",
-    "narHash": "sha256-XSOztNZJL8uzbjDfsx+WEoXaxSU3AznjuVvT08U1ZVg=",
-    "lastModified": 1796421747,
-    "public": true
-  },
-  "hjem": {
-    "type": "github",
-    "owner": "feel-co",
-    "repo": "hjem",
-    "rev": "ac916fbd74489f393eace13ad36e46c780cee273",
-    "narHash": "sha256-3baDGAqh9WHnXmWUvf/lAuwhY0+yIeNYvGhOcfUg7cw=",
-    "lastModified": 1796127263,
+    "rev": "d49a7cbb788402930a8af94e7d06673c03199914",
+    "narHash": "sha256-9fNj4cksm2oZNzq0WxpTyvpncl5UyoXLfNrwH4M/9vk=",
+    "lastModified": 1796494547,
     "public": true
   },
   "luciole": {
     "type": "github",
     "owner": "noctalia-dev",
     "repo": "luciole",
-    "rev": "5faaa0f4b79634784708ebe42493fc8dab3a4cc8",
-    "narHash": "sha256-Ti9xY4XV4QwJ3Jy+LAJe+KECCU0vj+OcA7S7o2EYkDc=",
-    "lastModified": 1796463830,
+    "rev": "50ef3ec4456fedfac2739f92e14dbcaca00b1aef",
+    "narHash": "sha256-jknDmn9KRylcc24tB0TDgkizz5o7dgQUrKoHPFPUHw4=",
+    "lastModified": 1796528737,
     "public": true
   },
   "millennium": {
@@ -89,9 +79,9 @@
     "type": "github",
     "owner": "noctalia-dev",
     "repo": "noctalia",
-    "rev": "16e4fbe501dfc93813905a981a6b9e8724870577",
-    "narHash": "sha256-6HOX1VaaED+4PUlTkJTtDDi7NO59TFObTVfbjsy11fc=",
-    "lastModified": 1796393461,
+    "rev": "8ec4e50f1adb1bfbe5990eb04b4a2244bafd128a",
+    "narHash": "sha256-WhB+MZs+ypNqT3wVREYu6eMafzsnxRntEtXUnBs3Gng=",
+    "lastModified": 1796528724,
     "public": true
   },
   "noctalia-greeter": {
@@ -116,9 +106,9 @@
     "type": "github",
     "owner": "noctalia-dev",
     "repo": "umbriel",
-    "rev": "8cdbefca3f41668b10ff24fac1db139c3f83298a",
-    "narHash": "sha256-FnGs6xsaTslcZu5CynPG5JonQYPyAz9lCL8AU/I+uVw=",
-    "lastModified": 1796467266,
+    "rev": "462da223c7883ee2007ae88111dd8604f4490f82",
+    "narHash": "sha256-g/190lI+UiQ3AKZgaGVdCWieLmHe97Wd965DUcumc8U=",
+    "lastModified": 1796528699,
     "public": true
   }
 }

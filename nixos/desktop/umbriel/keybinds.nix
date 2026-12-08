@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（hjem 模块）：keybinds
 { ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.aohg.programs.umbriel.settings = {
     keybinds = {
       "Mod+1" = "workspace-switch 1";
       "Mod+2" = "workspace-switch 2";

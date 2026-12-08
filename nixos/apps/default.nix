@@ -12,7 +12,6 @@
     ./AudioVideo/wiremix.nix
     ./Desktop/mihomo.nix
     ./Desktop/wl-kbptr.nix
-    ./Desktop/ydotool.nix
     ./Development/android-tools.nix
     ./Development/gcc.nix
     ./Development/jdk.nix

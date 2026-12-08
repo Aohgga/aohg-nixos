@@ -1,18 +1,14 @@
-# Legion 主机：system/logging.nix
+# 共享：system/logging.nix（syslogd 日志轮转 + cron 任务）
+{ pkgs, ... }:
 {
-  config,
-  pkgs,
-  healthCheck,
-  ...
-}:
-{
-  environment.etc."crontab".text = ''
-    SHELL=/bin/sh
-    PATH=/run/current-system/sw/bin
-    0 3 * * 0 root ${pkgs.nix}/bin/nix-collect-garbage --delete-older-than 14d
-    0 4 * * 0 root ${pkgs.util-linux}/bin/fstrim -av
-    30 2 * * * root ${pkgs.logrotate}/bin/logrotate /etc/logrotate.conf
-  '';
+  services.cron = {
+    enable = true;
+    systab = [
+      "0 3 * * 0 root ${pkgs.nix}/bin/nix-collect-garbage --delete-older-than 14d"
+      "0 4 * * 0 root ${pkgs.util-linux}/bin/fstrim -av"
+      "30 2 * * * root ${pkgs.logrotate}/bin/logrotate /etc/logrotate.conf"
+    ];
+  };
 
   environment.etc."logrotate.conf".text = ''
     include /etc/logrotate.d/dinit
@@ -47,26 +43,4 @@
     }
   '';
 
-  dinit.services.crond = {
-    type = "process";
-    command = "${pkgs.cronie}/bin/crond -n";
-    depends-on = [ "tmpfiles" ];
-    restart = true;
-    "restart-delay" = 1;
-    "log-type" = "buffer";
-  };
-
-  dinit.services.dinit-health = {
-    type = "scripted";
-    command = "${healthCheck}";
-    depends-on = [ "local-fs" ];
-    restart = false;
-    "log-type" = "buffer";
-  };
-
-  # hjem 会根据当前 manifest 重写 ~/.config/umbriel/config.toml。因此
-  # 当前会话使用的配置始终是 Legion 的。
-  # 相同的默认策略（丢弃输入，允许 loopback/established/SSH/DHCP）。
-
-  environment.systemPackages = [ pkgs.cronie ];
 }

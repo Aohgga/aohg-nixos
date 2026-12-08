@@ -6,14 +6,13 @@
 
 本仓库现在是 **Legion / Mech 的 dinit 系统配置**（systemd 版已被覆盖，GitHub 有备份）。
 Legion 的上一版已装机并验证通过；仓库在这之后又补全了 nrs（恢复 systemd 版的功能，
-按 dinit 重写）、修了关机时 flash 文字的 bug，**下一次 `nrs boot-uki` + 重启才会生效**。
+按 dinit 重写）、修了关机时 flash 文字的 bug，**下一次 `nrs boot` + 重启才会生效**。
 Mech 从未真机启动过，而且当前 `mech`/`mech-console` 构建被 virtualbox 扩展包挡住（见下）。
 
 ## 构建状态（2026-12-08 本轮）
 
 ```
 legion toplevel  hxnbmf53…   (含应用归属对齐)
-legion bootfile  csgmrj52…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
 legion-console   xmax4s3c…
 mech             virtualboxExtpack 打包问题已修，求值/override 通过；
                  完整构建（VirtualBox 源码编译）本轮没跑完
@@ -29,18 +28,15 @@ mech-console     同上
 ### nrs 补全（`nixos/system/tools/nrs.nix`）
 
 - 恢复 systemd 版 nrs 的功能面，按 dinit 重写：
-  `build / boot / boot-uki / switch / list / rollback / generations / diff / check /
+  `build / boot / switch / list / rollback / generations / diff / check /
   verify / update / bump / gc / doctor / version / help`。
 - 子命令单一来源（`ops` 列表）生成 usage、fish 补全和 bash 补全；fish 补全装进
   `share/fish/vendor_completions.d/nrs.fish`，bash 补全装进
   `share/bash-completion/completions/nrs`（这个框架没有 `programs.bash` 模块，
   不能再用 `programs.bash.interactiveShellInit`）。
 - 默认操作改回 `switch`（与 systemd 版 `nrs` 一致）；`switch` 安装启动项时沿用当前
-  loader 默认条目的类型（UKI/classic），不会把 UKI 悄悄换成 classic。
 - classic 条目的 `options` 直接取构建产物 `result/loader/entries/dinit.conf` 的那一行，
   因此带上 `boot.kernelParams`（以前是硬编码 `loglevel=4`，会丢 `nvidia-drm.modeset=1`）。
-- `rollback` 支持 `nrs rollback <gen>`，并且能识别 UKI 条目（以前只认
-  `dinit-gen-N.conf`，回滚 UKI 世代会误报“已被清理”）。
 - `list` 显示条目类型、当前系统标记；`doctor` 检查 /boot 空间、持久化根、secrets、
   PID 1、dinit-health、代理。
 - 新增 `scripts/update-pkgs.nix`（`nrs bump/update` 的 nix-update 入口）和
@@ -67,7 +63,6 @@ mech-console     同上
    拉起 splash（也加了 `dmesg -n 1` 和清 VT），一直覆盖到 poweroff/reboot。
 4. `nrs switch` 的热切换**绝不能停 `plymouth-shutdown`**（它的 stop-command 会杀当前
    会话），已把它加进 `restart_changed` 的 protected 列表。
-
 
 ### 第二轮：运行时审计修复（2026-12-08）
 
@@ -232,7 +227,6 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
 
 1. **`_module.args` 不装包**：服务用 `mihomoPkg` 这类参数只是拿到绝对路径，
    CLI 不会进 PATH。删"应用条目"前要确认它真的被别的**已安装包**拉进来。
-2. **内核参数必须从 `boot.kernelParams` 生成进 UKI cmdline**：以前硬编码，
    把 `nvidia-drm.modeset=1` 丢了，NVIDIA 完全不参与（PRIME/硬解全废）。
    classic 条目同理，`options` 要用构建产物那一行，不要手写。
 3. **图形会话变量要走 pam_env**：`environment.variables` 只对登录 shell 生效。
@@ -241,7 +235,6 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
 6. **btrfs-wipe 在 initrd 挂 root 之前**：脚本里多行 `if` 要用子 shell 包起来。
 7. **bootloader entry 按 NixOS builder 格式**：`title NixOS (Generation N …, built on D)`、
    `version` 裸数字、`options` 以 `init=` 开头、`machine-id`、`sort-key` 分组；
-   prune 要同时删 classic 和 UKI 两种 entry。
 8. **Nix 参数表里 `...` 必须最后且不带逗号**。
 9. **`/boot` 是 `fmask=0077`**：普通用户（含 fish 通配符）读不了目录，命令要放
    `sudo sh -c '...'` 里；`/boot` 只有 1G，每代 85M，`NRS_KEEP=5` 已经比较紧。
@@ -280,7 +273,7 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
    `nix-collect-garbage --delete-older-than 14d`；注意它会删掉旧 systemd
    generation（那几条 fallback 启动项会失效），需要保底就把 `NRS_KEEP` 调大。
 3. **`/boot` 只剩 349MB**（一代约 85MB，保留 5 代）。紧的时候用
-   `NRS_KEEP=3 nrs boot-uki`，或 `nrs gc` 清旧代。
+   `NRS_KEEP=3 nrs boot`，或 `nrs gc` 清旧代。
 4. **持久化残留已清理**：26 个未登记的小文件（`.android`、`.steam`、`.mozilla`、
    `.aspnet`、`.bash_history`）和 2 个 nix channel 断链已移到
    `/data/backup/persistent-leftovers-2026-12-08/`（可原样移回）；现在

@@ -4,7 +4,7 @@
   environment.systemPackages = [
     pkgs.ttyper
   ];
-  hjem.users.aohg = {
+  aohg.home.users.aohg = {
   xdg.config.files."ttyper/config.toml".source =
     (pkgs.formats.toml { }).generate "ttyper.toml" {
       default_language = "english1000";
