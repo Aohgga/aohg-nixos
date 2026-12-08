@@ -261,7 +261,8 @@ let
       command = "${sessionBusCommand}";
       "ready-notification" = "pipefd:4";
       "smooth-recovery" = true;
-      "log-type" = "buffer";
+      "log-type" = "file";
+      logfile = "$HOME/.dbus-dinit.log";
     };
   };
 
