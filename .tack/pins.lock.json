@@ -34,9 +34,9 @@
     "type": "github",
     "owner": "moraxyc",
     "repo": "deepseek-harness.nix",
-    "rev": "09e60eed9642c3f92ec4a5c4ca0e68a0c544ab3f",
-    "narHash": "sha256-EBDLmbT+H4NfpCYtaRcLNl8r07I3E2+xXvkLu5kbd94=",
-    "lastModified": 1796719549,
+    "rev": "f65fa012f0b5b4db5847e1c0bdf7c31264465540",
+    "narHash": "sha256-XSOztNZJL8uzbjDfsx+WEoXaxSU3AznjuVvT08U1ZVg=",
+    "lastModified": 1796421747,
     "public": true
   },
   "luciole": {
