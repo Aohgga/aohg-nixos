@@ -27,6 +27,9 @@
     ./nixos/system/boot.nix
     ./nixos/system/filesystem.nix
     ./nixos/hardware/graphics.nix
+    ./nixos/hardware/audio.nix
+    ./nixos/hardware/bluetooth.nix
+    ./nixos/hardware/power.nix
     ./nixos/hardware/lact.nix
     ./nixos/hardware/virtualbox.nix
     ./nixos/hardware/reims-vgpu.nix

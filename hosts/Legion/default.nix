@@ -29,6 +29,9 @@
     ./nixos/umbriel-overrides.nix
     ./nixos/desktop/kitty-fonts.nix
     ./nixos/hardware/graphics.nix
+    ./nixos/hardware/audio.nix
+    ./nixos/hardware/bluetooth.nix
+    ./nixos/hardware/power.nix
     ./nixos/system/boot.nix
     ./nixos/system/filesystem.nix
     ./nixos/system/xdg-dirs.nix

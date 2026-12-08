@@ -2,6 +2,7 @@
 {
   config,
   pkgs,
+  lib,
   ...
 }:
 {
@@ -29,6 +30,7 @@
     "ntsync"
     # mihomo TUN 模式需要 tun 驱动和 /dev/net/tun
     "tun"
+    "ntsync"
   ];
 
   # 对应原配置设置的 sysctl（游戏/桌面延迟）
@@ -65,4 +67,13 @@
   # 画面覆盖这段时间，而 `plymouth-quit` 仍会在 greetd 之前
   # 用 --retain-splash 释放 DRM 设备。
 
+  # Linux 内核：跟踪最新上游版本（与旧共享模块一致）。
+  boot.kernelPackages = pkgs.linuxPackages_latest;
+
+
+  boot.kernel.sysctl = {
+    "kernel.split_lock_mitigate" = 0;
+    "vm.max_map_count" = 2147483642;
+    "vm.swappiness" = 100;
+  };
 }

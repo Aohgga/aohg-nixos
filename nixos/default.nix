@@ -7,9 +7,6 @@
 {
   imports = [
     # 系统
-    ./system/audio
-    ./system/bluetooth
-    ./system/boot/kernel.nix
     ./system/boot/loader.nix
     ./system/boot/plymouth.nix
     ./system/core
@@ -22,7 +19,6 @@
     ./system/nix
     ./system/persistence/btrfs-wipe.nix
     ./system/persistence/impermanence.nix
-    ./system/power
     ./system/security
     ./system/ssh
     ./system/time
