@@ -18,13 +18,9 @@
     environment = {
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
       SDL_VIDEODRIVER = "wayland";
-      # 新 triggered 会话里 start-umbriel 会 unset 这几个变量；不补回来，
-      # 合成器 spawn 出来的程序（dsh、noctalia、portal 客户端）会没有
-      # 桌面/会话类型和 session bus，global shortcuts / portal 就走不通。
-      XDG_CURRENT_DESKTOP = "Umbriel";
-      XDG_SESSION_DESKTOP = "Umbriel";
-      XDG_SESSION_TYPE = "wayland";
-      DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/1000/bus";
+      # 15" 1080p 的 1.6 缩放；Xwayland 用 autostart 的 Xft.dpi=154，
+      # Wayland 的 GTK/Firefox 用这个，否则 dsh 网页 UI 会按 1.0 渲染。
+      GDK_DPI_SCALE = "1.6";
     };
     events = { };
     screencast = {

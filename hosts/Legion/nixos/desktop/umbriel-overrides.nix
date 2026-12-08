@@ -1111,8 +1111,5 @@
         unfocused = lib.mkForce "#3a3a3a80";
       };
     };
-    general = {
-      autostart = lib.mkForce [ ];
-    };
   };
 }
