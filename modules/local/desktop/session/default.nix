@@ -15,7 +15,10 @@ let
     # 新 start-umbriel 在登录会话里启动合成器；把它的 stdout/stderr 记到
     # 持久化文件，合成器启动失败时不用靠 VT 上的滚动文字猜原因。
     postFixup = (old.postFixup or "") + ''
-      mv $out/bin/start-umbriel $out/bin/start-umbriel.real
+      # 旧架构的 start-umbriel（dinit process 服务）；二进制仍是新版
+      # umbriel 包里的 $out/bin/umbriel。
+      install -m 0755 ${../../../../patches/umbriel-start-old.sh} $out/bin/start-umbriel.real
+      substituteInPlace $out/bin/start-umbriel.real --replace-fail '@UMBRIEL@' "$out/bin/umbriel"
       cat > $out/bin/start-umbriel <<'WRAP'
       #!/bin/sh
       # 登录时 home 可能还没挂好，或者会话启动器不是 aohg（例如 greeter）；

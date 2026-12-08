@@ -16,6 +16,20 @@ let
   dshHome = "${home}/.dsh";
   workspace = if cfg.workingDirectory != "" then cfg.workingDirectory else "${dshHome}/workspace";
 
+  dshStart = pkgs.writeShellScript "dsh-web-start" ''
+    export HOME=${lib.escapeShellArg home}
+    export DSH_HOME=${lib.escapeShellArg dshHome}
+    i=0
+    while [ ! -f "$DSH_HOME/profiles/${cfg.profile}/package.json" ]; do
+      i=$((i + 1))
+      if [ "$i" -ge 120 ]; then
+        echo "dsh-web: profile ${cfg.profile} not found under $DSH_HOME after 60s" >&2
+        break
+      fi
+      ${pkgs.coreutils}/bin/sleep 0.5
+    done
+    exec ${cfg.package}/bin/dsh --profile ${cfg.profile} --no-open --host ${cfg.host} --port ${toString cfg.port}
+  '';
 in
 {
   options.services.dsh-web = {
@@ -98,9 +112,9 @@ in
 
     dinit.services.dsh-web = {
       type = "process";
-      command = "${cfg.package}/bin/dsh --profile ${cfg.profile} --no-open --host ${cfg.host} --port ${toString cfg.port}";
+      command = "${dshStart}";
       run-as = cfg.user;
-      "working-dir" = home;
+      "working-dir" = workspace;
       "env-file" = "/etc/dsh/env";
       depends-on = [ "tmpfiles" ];
       waits-for = [ "local-fs" ];

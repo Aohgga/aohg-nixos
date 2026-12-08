@@ -16,6 +16,10 @@
   services.dsh-web = {
     enable = true;
     package = dshPkg;
+    environment = lib.optionalAttrs (config.networking.proxy.default != null) {
+      HTTP_PROXY = config.networking.proxy.default;
+      HTTPS_PROXY = config.networking.proxy.default;
+    };
   };
     aohg.persistence.home.directories = [
       ".dsh"

@@ -65,27 +65,42 @@ let
     find $out -type d -exec chmod 0755 {} +
   '';
 
+  umbrielStart = pkgs.writeShellScript "umbriel-dinit-start" ''
+    cfg="$HOME/.config/umbriel/config.dinit.toml"
+    if [ -f "$cfg" ]; then
+      exec ${umbriel.package}/bin/umbriel -c "$cfg"
+    fi
+    exec ${umbriel.package}/bin/umbriel
+  '';
+
   umbrielServices = lib.optionalAttrs umbriel.enable {
     umbriel = {
-      # 新 umbriel 的 dinit 架构：start-umbriel 在登录会话里启动合成器，
-      # 就绪后 trigger 这个服务来释放会话服务；服务本身不启动合成器。
-      type = "triggered";
+      type = "process";
+      command = "${umbrielStart}";
+      "working-dir" = "$HOME";
       restart = false;
-      "log-type" = "buffer";
-      depends-on = [ "dbus" ];
+      options = "start-interruptible";
+      "failure-conditions" = "process-fails";
+      "start-timeout" = 30;
+      "stop-timeout" = 5;
+      "log-type" = "file";
+      logfile = "$HOME/.umbriel-dinit.log";
+      "ready-notification" = "pipevar:UMBRIEL_DINIT_READY_FD";
+      depends-on = [
+        "dbus"
+        "dbus-setenv"
+      ];
       boot = false;
     };
 
     umbriel-session = {
       type = "internal";
       restart = false;
-      # 和 umbriel 自带的服务文件保持一致：只硬依赖 umbriel 这个
-      # triggered 标记。pipewire 等会话服务用 waits-for（软依赖）：
-      # 其中一个挂了不应该让 umbriel-session 停掉，否则 start-umbriel
-      # 的 watcher 会立刻给合成器发 TERM，整个登录会话退出。
-      depends-on = [ "umbriel" ];
-      waits-for = [
+      depends-on = [
+        "umbriel"
         "pipewire"
+      ];
+      waits-for = [
         "wireplumber"
         "pipewire-pulse"
       ]
