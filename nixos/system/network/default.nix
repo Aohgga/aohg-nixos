@@ -65,8 +65,7 @@
           udp dport 68 accept
           udp dport 546 accept
           tcp dport 22 accept
-          tcp dport 8096 accept
-          tcp dport 53317 accept
+          ${lib.optionalString (config.dinit.services ? jellyfin) "tcp dport 8096 accept\n    "}tcp dport 53317 accept
           udp dport 53317 accept
         }
         chain forward {

@@ -118,6 +118,8 @@ mech-console     同上
   但 `.mozilla/glide` 没有登记。如果以后用 glide 且发现书签/配置不持久，
   把 `.mozilla/glide` 加进 Legion 的 home 持久化即可。
 - Mech 不再安装 Jellyfin 服务端（只剩 `jellyfin-mpv-shim` 客户端）。
+  nftables 的 `tcp/8096` 也改成按 `config.dinit.services ? jellyfin` 生成：
+  Legion 有该服务所以放行，Mech 不再放行（22/53317 等共享规则不变）。
 - 2018 款 Y7000 没有 ACPI `platform_profile`（`lenovo-wmi-gamezone` probe
   失败是固件限制，LenovoLegionLinux 也从 2020 款起支持），保持
   power-profiles-daemon 只控 CPU governor/EPP 的现状，不再尝试。
