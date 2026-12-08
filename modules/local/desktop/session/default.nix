@@ -5,14 +5,29 @@
   ...
 }:
 let
-  # 用 .tack pin 的最新 umbriel（noctalia-dev/umbriel 462da223），
-  # 与配置片段（appearance/keybinds/...）保持同一版本；系统包与 dinit
-  # 服务都使用它。
+  # 用 .tack pin 的最新 umbriel（noctalia-dev/umbriel 2b933e2a，dinit
+  # triggered 架构），与配置片段（appearance/keybinds/...）保持同一版本。
   umbrielSrc = (import ../../../../.tack).umbriel.outPath;
 
-  umbrielPkg = pkgs.callPackage (umbrielSrc + "/nix/package.nix") {
-    rev = "462da223c7883ee2007ae88111dd8604f4490f82";
-  };
+  umbrielPkg = (pkgs.callPackage (umbrielSrc + "/nix/package.nix") {
+    rev = "2b933e2a0261058b45bd7f18da73ed180122065c";
+  }).overrideAttrs (old: {
+    # 新 start-umbriel 在登录会话里启动合成器；把它的 stdout/stderr 记到
+    # 持久化文件，合成器启动失败时不用靠 VT 上的滚动文字猜原因。
+    postFixup = (old.postFixup or "") + ''
+      mv $out/bin/start-umbriel $out/bin/start-umbriel.real
+      cat > $out/bin/start-umbriel <<'WRAP'
+      #!/bin/sh
+      log="''${XDG_STATE_HOME:-$HOME/.local/state}/umbriel-session.log"
+      mkdir -p "''${log%/*}" 2>/dev/null || true
+      exec >>"$log" 2>&1
+      printf '=== %s start-umbriel %s ===\n' "$(date -Is)" "$*"
+      exec "@out@/bin/start-umbriel.real" "$@"
+      WRAP
+      substituteInPlace $out/bin/start-umbriel --replace-fail '@out@' "$out"
+      chmod +x $out/bin/start-umbriel
+    '';
+  });
   # noctalia 和 noctalia-greeter 由各自锁定版本的源码构建（见
   # lon.lock），而不引用另一个系统上的 store 路径。
 
