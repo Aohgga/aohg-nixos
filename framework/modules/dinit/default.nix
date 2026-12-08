@@ -612,6 +612,22 @@ in
 
         _logline "hook $1 start"
 
+        # 关机诊断：下一次启动后看 /persistent/shutdown-debug.log。
+        # 记录 VT 是否被切回文本、控制台缓冲里到底是什么文字、以及 dmesg
+        # 里有没有 fbcon takeover。
+        {
+          echo "== $(${pkgs.coreutils}/bin/date '+%F %T') =="
+          echo "active VT: $(${pkgs.coreutils}/bin/cat /sys/class/tty/tty0/active 2>/dev/null)"
+          for _v in /sys/class/vtconsole/vtcon*; do
+            echo "$_v name=$(${pkgs.coreutils}/bin/cat "$_v/name" 2>/dev/null) bind=$(${pkgs.coreutils}/bin/cat "$_v/bind" 2>/dev/null)"
+          done
+          echo "-- vt1 buffer --"
+          ${pkgs.coreutils}/bin/dd if=/dev/vcs1 bs=1 count=4096 2>/dev/null | ${pkgs.coreutils}/bin/tr '\0' ' '
+          echo
+          echo "-- dmesg --"
+          ${pkgs.util-linux}/bin/dmesg -T | tail -30
+        } > /persistent/shutdown-debug.log 2>&1 || true
+
         # The helper writes its own progress ("Sending TERM/KILL...",
         # "Executing shutdown hook..." ...) to /dev/console; no kernel output
         # may paint over the splash on top of that.

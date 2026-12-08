@@ -28,6 +28,40 @@ let
   rtkit = config.services.rtkit or { enable = false; };
   plymouth = config.programs.plymouth or { enable = false; };
 
+  # 关机时把 VT 钉在 KD_GRAPHICS 的守护进程。dinit 的 shutdown helper 在
+  # 最后阶段会先 kill(-1, SIGTERM)，plymouthd 收到 SIGTERM 会调用
+  # deactivate_console 把 VT 切回 KD_TEXT；fbcon 随即把控制台缓冲里 helper
+  # 自己写的 "Sending TERM/KILL..." 重绘出来——这就是关机时闪出的文字。
+  # 这个进程忽略 SIGTERM，每 20ms 重新设置 KD_GRAPHICS，直到 helper 在 1 秒
+  # 后发 SIGKILL 把它带走；最后一次 ioctl 留下 graphics 模式，hook 再起新的
+  # splash。SIGKILL 不会触发 plymouth 的 deactivate，所以文字不会再出现。
+  vtGuard = pkgs.writeCBin "dinit-vt-guard" ''
+    #include <fcntl.h>
+    #include <linux/kd.h>
+    #include <signal.h>
+    #include <time.h>
+    #include <unistd.h>
+    #include <sys/ioctl.h>
+
+    int main(void)
+    {
+      signal(SIGTERM, SIG_IGN);
+      signal(SIGINT, SIG_IGN);
+      signal(SIGHUP, SIG_IGN);
+      signal(SIGQUIT, SIG_IGN);
+
+      int fd = open("/dev/tty1", O_RDWR | O_CLOEXEC);
+      if (fd < 0)
+        return 1;
+
+      struct timespec ts = { 0, 20000000 };
+      for (;;) {
+        ioctl(fd, KDSETMODE, KD_GRAPHICS);
+        nanosleep(&ts, NULL);
+      }
+    }
+  '';
+
   tasks = config.dinit.tasks;
 
   # Create every mount point before mount -a: with a tmpfs root, /boot and
@@ -493,7 +527,13 @@ in
             #    takeover，把文本画到 splash 上。
             ${pkgs.util-linux}/bin/dmesg -n 1 2>/dev/null || true
 
-            # 2. 立刻收回显示。greetd 已经停了，但 greeter 合成器（登录后是
+            # 2. 先启动 VT guard（见 let 里的 vtGuard）：它把 VT 钉在
+            #    KD_GRAPHICS 并忽略 SIGTERM，挡住 helper 最后 kill(-1) 时
+            #    plymouthd 退出导致的文字重绘。放后台、setsid 脱离本服务的
+            #    进程组。
+            ${pkgs.util-linux}/bin/setsid ${vtGuard}/bin/dinit-vt-guard >/dev/null 2>&1 &
+
+            # 3. 立刻收回显示。greetd 已经停了，但 greeter 合成器（登录后是
             #    用户会话的合成器）在独立 session 里，仍持有 DRM master。
             #    这里用 SIGKILL 而不是 loginctl terminate-seat：后者同步等
             #    每个进程退出（实测约 5 秒，正好是关机时文字停留的时间），
@@ -504,7 +544,7 @@ in
               ${pkgs.psmisc}/bin/fuser -k -9 "$_c" >/dev/null 2>&1 || true
             done
 
-            # 3. 等 DRM 释放（SIGKILL 后通常 <50ms；上限 3 秒）。
+            # 4. 等 DRM 释放（SIGKILL 后通常 <50ms；上限 3 秒）。
             _i=0
             while [ "$_i" -lt 60 ]; do
               _busy=
@@ -521,12 +561,12 @@ in
             done
             _logline "drm wait done ($_i)"
 
-            # 4. 清空 VT 文本缓冲：如果 seatd 已经把 VT 切回 KD_TEXT，下一次
+            # 5. 清空 VT 文本缓冲：如果 seatd 已经把 VT 切回 KD_TEXT，下一次
             #    console 写只会画出空屏，而不是旧的启动/会话日志。
             printf '\033c' > /dev/tty1 2>/dev/null || true
             printf '\033c' > /dev/tty0 2>/dev/null || true
 
-            # 5. 启动 shutdown splash。设备刚释放时 plymouthd 偶尔抢不到
+            # 6. 启动 shutdown splash。设备刚释放时 plymouthd 偶尔抢不到
             #    DRM master，所以最多重试三次。
             _start_splash() {
               if [ -e /run/plymouth/pid ] && ${pkgs.procps}/bin/kill -0 "$(${pkgs.coreutils}/bin/cat /run/plymouth/pid)" 2>/dev/null; then
@@ -548,7 +588,7 @@ in
               _try=$((_try + 1))
             done
 
-            # 6. splash 已经在屏幕上了，再让 elogind 收掉 session（SIGTERM，
+            # 7. splash 已经在屏幕上了，再让 elogind 收掉 session（SIGTERM，
             #    应用有机会保存）。放后台，不阻塞 rollback；剩下的进程
             #    dinit 的 shutdown helper 会再用 SIGTERM/SIGKILL 清理。
             ${pkgs.elogind}/bin/loginctl terminate-seat seat0 >/dev/null 2>&1 &

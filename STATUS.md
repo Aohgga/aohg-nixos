@@ -12,8 +12,8 @@ Mech 从未真机启动过，而且当前 `mech`/`mech-console` 构建被 virtua
 ## 构建状态（2026-12-08 本轮）
 
 ```
-legion toplevel  8ipxa32i…   (含第三轮 scx 修复)
-legion bootfile  1v15hiq6…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
+legion toplevel  k18a40xi…   (含第四轮 VT guard)
+legion bootfile  5p3ryz41…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
 legion-console   xmax4s3c…
 mech             virtualboxExtpack 打包问题已修，求值/override 通过；
                  完整构建（VirtualBox 源码编译）本轮没跑完
@@ -95,6 +95,43 @@ mech-console     同上
 - **nft CLI** 加进系统包（nftables 服务早就在用，但命令行没有 nft）。
 - `scripts/verify.sh` 增加 sshd/debugfs/cron/greeter 属主检查。
 
+### 第四轮：关机文字的真正来源（2026-12-08）
+
+前几轮一直以为文字是 fbcon 重绘合成器/会话的缓冲，但查下来不是：
+
+- 正常运行时 `vtcon` 只有 dummy console，fbcon 一直处于
+  `Deferring console take-over`，**从未绑定**；所以文字不是 VT 控制台画的。
+- 真正的时间线在 dinit 的 shutdown helper（`shutdown.cc`）里：
+  `kill(-1, SIGTERM)` → 等 1 秒 → `kill(-1, SIGKILL)` → 跑 hook。
+  `plymouthd` 实现了 SIGTERM 处理（`received SIGTERM`、`deactivate_console`），
+  被 SIGTERM 后会**把 VT 切回 KD_TEXT** 并退出；随后 helper 写
+  `/dev/console` 的 "Executing shutdown hook..."（以及之前写入缓冲的
+  "Sending TERM/KILL..."）在 KD_TEXT 下触发 fbcon takeover，文字就这样闪出来。
+- 修复：新增 `dinit-vt-guard`（[services.nix](/home/aohg/.config/aohg-nixos/framework/modules/dinit/services.nix)），
+  在 early splash 之前启动，忽略 SIGTERM，每 20ms 对 `/dev/tty1` 重新
+  `KDSETMODE=KD_GRAPHICS`；helper 的 SIGKILL 才把它带走，VT 留在 graphics
+  模式，hook 再起新 splash。这样 helper 的 SIGTERM 不会让控制台重新可见。
+- 诊断：hook 现在把 vtcon 状态、`/dev/vcs1` 缓冲、`dmesg` 尾部写到
+  `/persistent/shutdown-debug.log`，下次关机后可以直接确认文字内容和
+  fbcon 是否绑定。
+
+顺带修了 `mouselook`：它比系统服务 ydotoold 先启动时会
+`cannot connect /run/ydotoold/socket: Connection refused`，然后被重启限制
+停掉；现在启动脚本先等 socket 再 exec。
+
+日志里其他错误（本轮只记录，未改）：
+- NetworkManager 自带 `90-nm-cloud-setup.sh` 在每次联网时调用 `systemctl`
+  （不存在）→ dbusd 日志里两行噪音，功能无影响。
+- accounts-daemon：`/etc/tcb`、`org.freedesktop.home1` 不存在，属正常警告。
+- jellyfin：插件 manifest 拉取失败（网络）；
+- dsh-web：DeepSeek model listing 偶尔超时（网络/代理），另外会把带
+  `?token=` 的本地 URL 写进日志（仅本机）。
+- mihomo：`GeoSite.dat` 缺失的 GEO 更新时间错误（不影响代理），关机时
+  `TUN default interface lost` 属正常。
+- dinit.log 里的 `umbriel-config-patch`/`remount-nix-store`、scx-loader 里的
+  `No debugfs mount found` 都是旧 boot 的历史行；当前 boot 干净，scx 已加载
+  `bpfland_1.1.5`。
+
 ### 第三轮：scx 仍然没加载（2026-12-08）
 
 debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext/state`
@@ -122,8 +159,11 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
 - 已装机验证（`3k37x130…`，第二轮）：sshd 监听 22、debugfs 挂载、`/etc/cron.d`
   与 cron spool 正确、greeter 目录属主正确、nft 可用；`nrs verify` 只剩
   sched_ext 一项失败（第三轮才修）和已清理的持久化残留。
-- 未验证（需下次重启）：scx 是否加载 `scx_bpfland`、`nrs switch` 热切换、
-  `nrs bump/update`（要网络/GitHub token）。
+- 已装机验证（`8ipxa32i…`，第三轮）：`/sys/kernel/sched_ext/root/ops` =
+  `bpfland_1.1.5_…`，`nrs verify` 全部通过（仅 gvim.desktop 与 /boot 权限两条
+  warn）；sshd、debugfs、cron、greeter、nft 均通过。
+- 未验证：第四轮 VT guard（需要下次关机观察，并看
+  `/persistent/shutdown-debug.log`）、`nrs switch` 热切换、`nrs bump/update`。
 
 ## 经验（踩过的坑）
 
