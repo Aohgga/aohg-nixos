@@ -31,7 +31,7 @@ let
 
   pname = "glide-browser-bin-unwrapped";
 
-  version = "0.1.66a";
+  version = "0.1.67a";
 in
 
 stdenv.mkDerivation {

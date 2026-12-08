@@ -36,8 +36,7 @@ let
   homeFiles = map (p: { path = p; }) cfg.home.files;
 
   systemBinds = map (e: mkBind (systemRoot + e.path) e.path) systemDirs;
-  homeBinds =
-    map (e: mkBind (homeRoot + "/" + e.path) (home + "/" + e.path)) (homeDirs ++ homeFiles);
+  homeBinds = map (e: mkBind (homeRoot + "/" + e.path) (home + "/" + e.path)) homeDirs;
 
   srcDirRules = map (e: "d ${systemRoot}${e.path} 0755 root root -") systemDirs
     ++ map (e: "d ${homeRoot}/${e.path} ${e.mode} ${user.name} users -") homeDirs
@@ -46,8 +45,11 @@ let
   # 调整属主/权限：用 `z` 而不是 `d`，否则会和各模块自己的 `d` 规则重复，
   # tmpfiles 每次启动都报 "Duplicate line"。
   targetRules = map (e: "z ${e.path} 0755 root root -") systemDirs
-    ++ map (e: "z ${home}/${e.path} ${e.mode} ${user.name} users -") homeDirs
-    ++ map (e: "z ${home}/${e.path} 0644 ${user.name} users -") homeFiles;
+    ++ map (e: "z ${home}/${e.path} ${e.mode} ${user.name} users -") homeDirs;
+
+  # home.files 用符号链接而不是 bind：文件 bind 在 initrd 阶段需要目标
+  # 文件已存在，而 tmpfiles 太晚；符号链接由 stage 2 的 tmpfiles 创建。
+  homeFileLinks = map (e: "L+ ${home}/${e.path} - - - - ${homeRoot}/${e.path}") homeFiles;
 
   rule = e: "d ${homeRoot}/${e.path} 0755 ${user.name} users -";
 in
@@ -101,6 +103,6 @@ in
       (lib.listToAttrs (map (e: lib.nameValuePair (home + "/" + e.path) (mkBind (homeRoot + "/" + e.path) (home + "/" + e.path))) (homeDirs ++ homeFiles)))
     ];
 
-    dinit.tmpfiles.rules = srcDirRules ++ targetRules;
+    dinit.tmpfiles.rules = srcDirRules ++ targetRules ++ homeFileLinks;
   };
 }

@@ -159,14 +159,20 @@ let
       '';
 
   bindLine = fs: ''
-    # The source of a bind mount may not exist yet on a fresh filesystem (the
-    # directory is normally created by tmpfiles in stage 2, which runs too
-    # late); create it so the bind cannot fail.
-    mkdir -p ${lib.escapeShellArg ("/newroot" + fs.device)}
-    mkdir -p ${lib.escapeShellArg (targetOf fs)}
-    if ! mount --bind ${
-      lib.escapeShellArg ("/newroot" + fs.device)
-    } ${lib.escapeShellArg (targetOf fs)}; then
+    _bind_src=${lib.escapeShellArg ("/newroot" + fs.device)}
+    _bind_dst=${lib.escapeShellArg (targetOf fs)}
+    # The source may not exist yet on a fresh filesystem (tmpfiles runs in
+    # stage 2, too late).  For directories create both ends; for a file bind
+    # (e.g. home.files) only create the parents and make sure the target
+    # exists as a file, otherwise mount --bind fails.
+    if [ -d "$_bind_src" ] || [ ! -e "$_bind_src" ]; then
+      mkdir -p "$_bind_src" "$_bind_dst"
+    else
+      [ -d "$_bind_dst" ] && rmdir "$_bind_dst" 2>/dev/null || true
+      mkdir -p "$(dirname "$_bind_src")" "$(dirname "$_bind_dst")"
+      touch "$_bind_dst"
+    fi
+    if ! mount --bind "$_bind_src" "$_bind_dst"; then
       echo "dinit-initrd: failed to bind ${fs.device} to ${fs.mountPoint}" > /dev/console
       exec sh
     fi
