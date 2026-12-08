@@ -2,6 +2,9 @@
 { pkgs, ... }:
 {
   environment.systemPackages = [ pkgs.fish ];
+
+  # bash 历史属于 shell 配置（原 core/environment.nix 的持久化条目）。
+  aohg.persistence.home.files = [ ".bash_history" ];
   aohg.home.users.aohg = 
 {
   xdg.config.files."fish/config.fish".text = ''

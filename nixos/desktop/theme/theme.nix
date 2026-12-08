@@ -1,6 +1,9 @@
 # 系统配置：主题的取值 + 系统级 GTK/dconf（对应原 systemd 配置的 theme.nix）。
 { ... }:
 {
+  # 原配置：把系统 profile 的 /share 全部链接出来。
+  environment.pathsToLink = [ "/share" ];
+
   aohg.desktop.theme = {
     cursorTheme = "Bibata-Modern-Ice";
     cursorSize = 24;

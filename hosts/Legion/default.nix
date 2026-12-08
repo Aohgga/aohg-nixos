@@ -28,6 +28,7 @@
     ./packages
     ./nixos/desktop/umbriel-overrides.nix
     ./nixos/desktop/kitty-fonts.nix
+    ./nixos/desktop/swayimg.nix
     ./nixos/hardware/graphics.nix
     ./nixos/hardware/audio.nix
     ./nixos/hardware/bluetooth.nix

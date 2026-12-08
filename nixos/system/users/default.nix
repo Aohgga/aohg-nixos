@@ -58,10 +58,4 @@
 
   # noctalia-greeter 会读这个；它启动的会话是 umbriel，
   # 其 desktop entry 指向 start-umbriel。
-  # 原配置的 home 文件持久化（.config/.local 已整体持久化，
-  # 这两个在 home 根下，需要单独声明）。
-  aohg.persistence.home.files = [
-    ".gitconfig"
-    ".bash_history"
-  ];
 }

@@ -47,7 +47,6 @@
     ./System/virtualbox.nix
     ./System/vm-curator.nix
     ./System/yazi.nix
-    ./Utility/app2unit.nix
     ./Utility/tree.nix
   ];
 }
