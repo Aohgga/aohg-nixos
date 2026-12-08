@@ -12,7 +12,8 @@ let
     ];
     text = ''
       # cron 拉起时没有图形会话环境，手动补上（通知要走会话总线）。
-      export XDG_RUNTIME_DIR=/run/user/$(id -u)
+      XDG_RUNTIME_DIR="/run/user/$(id -u)"
+      export XDG_RUNTIME_DIR
       export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
       export WAYLAND_DISPLAY=wayland-0
       export http_proxy=http://127.0.0.1:7890
