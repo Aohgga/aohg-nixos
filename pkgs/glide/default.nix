@@ -39,7 +39,7 @@ stdenv.mkDerivation {
 
   src = fetchurl {
     url = "https://github.com/glide-browser/glide/releases/download/${version}/glide.linux-x86_64.tar.xz";
-    sha256 = "sha256-hUtwR5VXqFoyki9mze7t4cWhunryr52BfKdUqq/fMPE=";
+    sha256 = "sha256-G/VXOBdsNWYObia6omRDfufkaz9zk/ygTkv2MLsgPZA=";
   };
 
   nativeBuildInputs = [
