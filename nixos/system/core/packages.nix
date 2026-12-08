@@ -47,7 +47,7 @@ let
   };
 
   wlKbptr = pkgs.wl-kbptr.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../../../patches/wl-kbptr-label-tweaks.patch ];
+    patches = (old.patches or [ ]) ++ [ ../../../modules/local/desktop/input/wl-kbptr/label-tweaks.patch ];
   });
 
   zen-browser = aohgPkgs.zen-browser;
@@ -56,7 +56,7 @@ let
   # cursor-bgra 补丁修复录屏时光标颜色错乱（xdg-desktop-portal-umbriel
   # 发送的是 BGRA/BGRx，而 GL 上传按 RGBA 处理）。
   gpuRecorderPkg = pkgs.gpu-screen-recorder.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../../../patches/gpu-screen-recorder-cursor-bgra.patch ];
+    patches = (old.patches or [ ]) ++ [ ../../../nixos/apps/AudioVideo/gpu-screen-recorder/cursor-bgra.patch ];
   });
   jellyfinPkg = pkgs.jellyfin;
   appimageSrc = (import ../../../.tack)."appimage-manager".outPath;

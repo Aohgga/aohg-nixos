@@ -66,12 +66,8 @@ in
       "log-type" = "buffer";
     };
 
-    services.udev.packages = [
-      (pkgs.writeTextDir "etc/udev/rules.d/99-uinput.rules" ''
-        KERNEL=="uinput", GROUP="input", MODE="0660", TAG+="uaccess"
-      '')
-      pkgs.steam-devices-udev-rules
-    ];
+    # uinput 规则属于 ydotool（只在 Legion 启用），放在主机层。
+    services.udev.packages = [ pkgs.steam-devices-udev-rules ];
 
     environment.systemPackages = with pkgs; [
       fcitx5

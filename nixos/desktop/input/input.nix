@@ -2,7 +2,7 @@
 { ... }:
 {
   imports = [
-    ./input/input-method.nix
-    ./input/wl-kbptr.nix
+    ./input-method.nix
+    ./wl-kbptr.nix
   ];
 }

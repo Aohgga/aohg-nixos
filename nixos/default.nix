@@ -27,9 +27,9 @@
     ./system/users
 
     # 系统配置（值）与本地模块（封装）
-    ./desktop/umbriel.nix
-    ./desktop/input.nix
-    ./desktop/theme.nix
+    ./desktop/display/umbriel.nix
+    ./desktop/input/input.nix
+    ./desktop/theme/theme.nix
     ../modules/default.nix
 
     # 框架功能模块

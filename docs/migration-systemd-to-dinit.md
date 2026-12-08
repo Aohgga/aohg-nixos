@@ -6,7 +6,7 @@
 - 原：systemd 作为 PID 1，使用 NixOS 标准模块；journald / logind / resolved /
   timesyncd / systemd-udev 全部存在。
 - 现：dinit 0.23 作为 PID 1（dinit 框架，位于
-  framework/ 目录），仓库内不再包含 systemd 模块。
+  modules/framework/ 目录），仓库内不再包含 systemd 模块。
   - 无 journald → syslogd + /var/log 持久化；logind → elogind；resolved →
     resolvconf；timesyncd → chrony；systemd-udev → eudev 3.3.0；
     tmpfiles 仍用 systemd-tmpfiles；会话用 turnstile + seatd。

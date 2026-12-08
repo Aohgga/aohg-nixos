@@ -42,7 +42,7 @@ mech-console     同上
 - 新增 `scripts/update-pkgs.nix`（`nrs bump/update` 的 nix-update 入口）和
   `scripts/verify.sh`（装机后自检，`nrs verify` 调用）。
 
-### 关机 Plymouth 文字（`framework/modules/dinit/{services,default}.nix`）
+### 关机 Plymouth 文字（`modules/framework/modules/dinit/{services,default}.nix`）
 
 根因有两个，叠在一起就是关机时先看到约 5 秒控制台文字、最后才闪一下 splash：
 
@@ -151,7 +151,7 @@ mech-console     同上
   被 SIGTERM 后会**把 VT 切回 KD_TEXT** 并退出；随后 helper 写
   `/dev/console` 的 "Executing shutdown hook..."（以及之前写入缓冲的
   "Sending TERM/KILL..."）在 KD_TEXT 下触发 fbcon takeover，文字就这样闪出来。
-- 修复：新增 `dinit-vt-guard`（[services.nix](/home/aohg/.config/aohg-nixos/framework/modules/dinit/services.nix)），
+- 修复：新增 `dinit-vt-guard`（[services.nix](/home/aohg/.config/aohg-nixos/modules/framework/modules/dinit/services.nix)），
   在 early splash 之前启动，忽略 SIGTERM，每 20ms 对 `/dev/tty1` 重新
   `KDSETMODE=KD_GRAPHICS`；helper 的 SIGKILL 才把它带走，VT 留在 graphics
   模式，hook 再起新 splash。这样 helper 的 SIGTERM 不会让控制台重新可见。
@@ -193,7 +193,7 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
 根因是 `dbusd` 的 `depends-on` 只保证进程 fork 了、不等 socket；
 `scx_loader` 在 `/run/dbus/system_bus_socket` 出现前连 D-Bus 失败，就永久
 退化成 monitor 模式，`default_sched` 自然不会加载。
-修复（[power/default.nix](/home/aohg/.config/aohg-nixos/nixos/system/power/default.nix)）：
+修复（[power/default.nix](hosts/<Host>/nixos/hardware/power.nix)）：
 启动脚本先等 socket，再 exec `scx_loader -a`；另加一次性 `scx-sched` 任务
 用 `scxctl restore` 兜底。`scripts/verify.sh` 增加
 `/sys/kernel/sched_ext/root/ops` 检查。

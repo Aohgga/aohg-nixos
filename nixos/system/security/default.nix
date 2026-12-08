@@ -24,7 +24,6 @@
     });
   '';
 
-  # umbriel 鼠标按键绑定所需的 ydotool 后端（NixOS 配置也用它）。
 
   programs.sudo.enable = true;
 

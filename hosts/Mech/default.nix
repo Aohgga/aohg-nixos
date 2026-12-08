@@ -35,7 +35,7 @@
     ./nixos/hardware/reims-vgpu.nix
     ./nixos/desktop/fonts.nix
     ./nixos/desktop/greeter.nix
-    ./nixos/home.nix
+    ./nixos/desktop/umbriel-overrides.nix
   ];
 
   networking.hostName = "Mech";

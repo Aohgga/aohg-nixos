@@ -10,7 +10,7 @@
 }:
 let
   swayimg = pkgs.swayimg.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../../../patches/swayimg-mono-bitmap.patch ];
+    patches = (old.patches or [ ]) ++ [ ./swayimg/mono-bitmap.patch ];
   });
 in
 {

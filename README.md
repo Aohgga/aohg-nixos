@@ -6,8 +6,9 @@
 
 | 层 | 位置 | 内容 |
 |---|---|---|
-| 框架 | `framework/` | dinit 本体，以及改写成 dinit 服务的 NixOS 模块（udev、elogind、greetd、NetworkManager、plymouth、nvidia…），提供系统构建入口、每个服务的 dinit 描述和系统选项 |
-| 共享配置 | `nixos/` | 两台机器共用的系统与用户配置：服务、桌面、主题、持久化、应用 |
+| 框架 | `modules/framework/` | dinit 本体，以及改写成 dinit 服务的 NixOS 模块（udev、elogind、greetd、NetworkManager、plymouth、nvidia…），提供系统构建入口、每个服务的 dinit 描述和系统选项 |
+| 共享配置 | `nixos/` | 两台机器共用的系统配置：服务、桌面、主题、持久化、应用 |
+| 本地模块 | `modules/local/` | 仓库自己的模块：用户、home 文件部署、XDG 目录、umbriel/主题/输入法/会话 |
 | 机器差异 | `hosts/Legion/`、`hosts/Mech/` | hostName、分区、硬件、字体、屏幕布局、本机包、nrs profile |
 | 包与密文 | `pkgs/`、`secrets/` | 包 overlay（zen、helium、bookokrat、mpv 脚本等）、agenix 密文 |
 
@@ -59,26 +60,26 @@ profile 按主机自动选 `./hosts/<主机>/profiles/dsh.nix`（`NRS_HOST`、`N
 ```
 default.nix / outputs.nix       入口和 outputs
 .tack/                          依赖清单与锁定
-framework/                      dinit 与 NixOS 模块的移植版
+modules/
+  default.nix                   本地模块入口
+  local/                        本地模块（user/home/xdg/desktop）
+  framework/                    dinit 与 NixOS 模块的移植版
 nixos/
   default.nix                   共享模块列表
-  apps/<大类>/<app>.nix         应用的包 + 它的 hjem 配置（同一个文件）
+  apps/<大类>/<app>.nix         应用的包 + 配置片段
   desktop/
-    umbriel.nix + umbriel/      umbriel 用户配置（布局、键位、外观、窗口规则）
-    display/umbriel.nix         系统侧的 umbriel / noctalia 服务
+    display/umbriel.nix + display/umbriel/   umbriel 系统配置 + 用户配置片段
     input/                      输入法、wl-kbptr
-    session/                    umbriel / noctalia / noctalia-greeter 的包与 greeter 命令
-    theme/theme.nix             主题：系统级 GTK/Qt + 用户级 noctalia 模板
+    theme/theme.nix             主题取值
   system/
-    audio/ bluetooth/ boot/ core/ health/ locale/ logging/ network/ nix/
-    persistence/ power/ security/ ssh/ time/ tools/ users/
-  home.nix                      hjem 接线（用户、家目录、umbriel 的 hjem 模块）
+    boot/ core/ health/ locale/ logging/ network/ nix/
+    persistence/ security/ ssh/ time/ tools/ users/
 hosts/Legion/  hosts/Mech/
   default.nix                   hostName 与 import 列表
-  nixos/{system,hardware,desktop,apps}/   机器差异
+  nixos/{system,hardware,desktop,apps,services}/   机器差异（硬件配置只写这里）
   packages/  profiles/          本机包、nrs 的 profile
-pkgs/ patches/ scripts/ secrets/
-STATUS.md                       状态、验证清单、未完成项
+pkgs/ scripts/ secrets/
+STATUS.md  AGENTS.md  README.md
 docs/                           迁移对比等文档
 ```
 
@@ -101,8 +102,8 @@ docs/                           迁移对比等文档
   fbcon 重绘出文字），清空 VT 缓冲并启动 shutdown splash。dinit 的 shutdown helper
   随后会杀掉这个 splash，`/etc/dinit/shutdown-hook` 再把它重新拉起来，一直覆盖到
   poweroff/reboot。调试日志：`/persistent/shutdown-splash.log`。
-- **应用**：`nixos/apps/<大类>/<app>.nix` 里同时写 `environment.systemPackages` 和这个
-  应用的 hjem 配置；主题相关的包集中在 `nixos/desktop/theme/theme.nix`。
+- **应用**：`nixos/apps/<大类>/<app>.nix` 里写应用的包和它的配置片段；
+  用户 home 文件由 `modules/local/home.nix` 部署（`aohg.home.users`）。
 - **服务**：全部是 dinit 服务（boot 目标下 47 个），用户服务由 dinit 用户实例
   （turnstile）管理；没有 systemd 的 journald/logind/resolved，对应使用
   syslogd、elogind、resolvconf。
