@@ -50,4 +50,10 @@
       53317
     ];
   };
+  # 原 networking.nix + proxy.nix 的持久化条目。
+  aohg.persistence.system.directories = [
+    "/etc/NetworkManager/system-connections"
+    "/var/lib/NetworkManager"
+    "/var/lib/private/mihomo"
+  ];
 }

@@ -21,4 +21,7 @@
       HTTPS_PROXY = config.networking.proxy.default;
     };
   };
+    aohg.persistence.home.directories = [
+      ".dsh"
+    ];
 }

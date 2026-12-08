@@ -96,4 +96,12 @@
 
   # sound-theme-freedesktop + /share/sounds 链接；noctalia 会播放
   # freedesktop 事件音，主题缺失时会报错。
+  aohg.persistence.home.directories = [
+    ".local/share/keyrings"
+    {
+      directory = ".ssh";
+      mode = "0700";
+    }
+  ];
+  aohg.persistence.system.directories = [ "/etc/ssh" ];
 }

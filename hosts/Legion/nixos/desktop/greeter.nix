@@ -51,4 +51,7 @@
 
   # Umbriel 自己的 dinit 用户服务；start-umbriel 会接上 turnstiled
   # 生成的用户管理器。
+    aohg.persistence.system.directories = [
+      "/var/lib/noctalia-greeter"
+    ];
 }

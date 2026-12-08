@@ -31,4 +31,7 @@
   };
 
   services.getty.enable = true;
+    aohg.persistence.system.directories = [
+      "/var/lib/noctalia-greeter"
+    ];
 }

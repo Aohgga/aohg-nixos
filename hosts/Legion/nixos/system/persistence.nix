@@ -31,21 +31,7 @@
   ];
 
   aohg.persistence.home.root = "/persistent/home/aohg";
-  aohg.persistence.home.directories = [
-    ".dsh"
-    ".config"
-    ".local"
-    ".ssh"
-    ".steam"
-    ".aspnet"
-    ".cache"
-    "Applications"
-    "Desktop"
-    "Projects"
-    "Public"
-    "Templates"
-    "vm-space"
-  ];
+
 
   dinit.stage2PreActivation = ''
     mkdir -p /run/agenix

@@ -60,53 +60,18 @@
   # 在 btrfs-wipe 之后保留。清单对齐旧 systemd 配置的实际 bind 目标
   # （home 侧用整目录覆盖，避免逐个登记漏项）。
   aohg.persistence.system.directories = [
-    "/etc/NetworkManager/system-connections"
-    "/var/lib/NetworkManager"
-    "/var/lib/AccountsService"
-    "/var/lib/bluetooth"
-    "/var/lib/udisks2"
-    "/var/lib/upower"
-    "/var/lib/power-profiles-daemon"
-    "/var/lib/colord"
-    "/var/lib/fwupd"
-    "/var/lib/noctalia-greeter"
-    "/var/lib/private/mihomo"
-    # machine-id（/etc/machine-id 链到这里）；不持久化的话每次启动都换
+    # dinit/本实现需要：machine-id、sshd 主机密钥、logrotate 状态。
     "/var/lib/dbus"
-    "/var/log"
-    "/var/lib/logrotate"
-    # sshd 主机密钥（/var 每次启动重置）
     "/var/lib/sshd"
+    "/var/lib/logrotate"
     # Mech 专属
     "/etc/lact"
     "/var/lib/flatpak"
   ];
+  # 原 flatpak 配置的 home 持久化条目（flatpak 只在 Mech 启用）。
   aohg.persistence.home.directories = [
-    ".android"
-    ".cache"
-    ".cargo"
-    ".config"
-    ".dsh"
-    ".local"
-    ".rustup"
-    ".ssh"
-    ".steam"
-    ".aspnet"
+    ".local/share/flatpak"
     ".var/app"
-    "Applications"
-    "Archive"
-    "Desktop"
-    "Documents"
-    "Downloads"
-    "Games"
-    "Music"
-    "Pictures"
-    "Projects"
-    "Public"
-    "Templates"
-    "Videos"
-    "VMs"
-    "vm-space"
   ];
 
   # activation 里的 userborn 会读 /var/lib/nixos 的 uid/gid 映射和

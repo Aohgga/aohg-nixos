@@ -706,4 +706,7 @@ in
 
   # 否则 writeTextDir 里的 share/bash-completion 不会被链接进 system profile。
   environment.pathsToLink = [ "/share/bash-completion" ];
+    aohg.persistence.home.directories = [
+      ".config/aohg-nixos"
+    ];
 }

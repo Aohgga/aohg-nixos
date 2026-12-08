@@ -72,4 +72,8 @@ in
     '';
   };
 };
+    aohg.persistence.home.directories = [
+      ".config/yazi"
+      ".local/state/yazi"
+    ];
 }

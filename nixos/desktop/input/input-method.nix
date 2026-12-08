@@ -38,4 +38,8 @@
       "noctalia/templates/fcitx5-mellow/apply.sh".source = ./input-method/fcitx5-mellow/apply.sh;
     };
   };
+    aohg.persistence.home.directories = [
+      ".config/fcitx5"
+      ".local/share/fcitx5"
+    ];
 }

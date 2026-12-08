@@ -2,4 +2,8 @@
 { luciolePkg, ... }:
 {
   environment.systemPackages = [ luciolePkg ];
+    aohg.persistence.home.directories = [
+      ".config/luciole"
+      ".local/state/luciole"
+    ];
 }

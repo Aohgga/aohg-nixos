@@ -2,4 +2,7 @@
 { pkgs, ... }:
 {
   environment.systemPackages = [ pkgs.virtualbox ];
+    aohg.persistence.home.directories = [
+      ".config/VirtualBox"
+    ];
 }

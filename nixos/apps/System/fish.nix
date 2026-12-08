@@ -19,4 +19,11 @@
     fish_add_path --append $HOME/.cargo/bin
   '';
 };
+  aohg.persistence.home.directories = [
+    ".cache/fish"
+    ".config/environment.d"
+    ".config/fish"
+    ".local/bin"
+    ".local/share/fish"
+  ];
 }

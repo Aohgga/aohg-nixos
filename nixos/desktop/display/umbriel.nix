@@ -27,4 +27,10 @@
     default=gtk
     org.freedesktop.impl.portal.FileChooser=luciole
   '';
+  aohg.persistence.home.directories = [
+    ".cache/noctalia"
+    ".config/noctalia"
+    ".config/umbriel"
+    ".local/state/noctalia"
+  ];
 }

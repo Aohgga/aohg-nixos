@@ -45,4 +45,7 @@
   };
 
   # CURL_CA_BUNDLE 由框架 nix-daemon 模块生成到 /etc/nix/daemon.env。
+    aohg.persistence.system.directories = [
+      "/var/lib/nixos"
+    ];
 }

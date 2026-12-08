@@ -45,4 +45,20 @@
       gtk-font-name=苹方-简 10
     '';
   };
+  # 原 theme.nix + fonts.nix 的持久化条目。
+  aohg.persistence.home.directories = [
+    ".config/dconf"
+    ".config/gtk-3.0"
+    ".config/gtk-4.0"
+    ".local/share/applications"
+    ".local/share/color-schemes"
+    ".local/share/icons"
+    ".cache/fontconfig"
+    ".config/fontconfig"
+    ".local/share/fonts"
+  ];
+  aohg.persistence.home.files = [
+    ".config/mimeapps.list"
+    ".local/share/recently-used.xbel"
+  ];
 }

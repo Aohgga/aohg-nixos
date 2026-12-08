@@ -17,4 +17,10 @@
       exec "$HOME/.cargo/bin/reims-ctl" "$@"
     '')
   ];
+    aohg.persistence.home.directories = [
+      ".cargo"
+      ".config/reims-ctl"
+      ".local/share/reims-ctl"
+      ".rustup"
+    ];
 }

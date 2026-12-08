@@ -58,4 +58,12 @@
 
   # noctalia-greeter 会读这个；它启动的会话是 umbriel，
   # 其 desktop entry 指向 start-umbriel。
+  aohg.persistence.home.directories = [
+    "Applications"
+    "Desktop"
+    "Projects"
+    "Public"
+    "Templates"
+  ];
+  aohg.persistence.system.directories = [ "/var/lib/AccountsService" ];
 }

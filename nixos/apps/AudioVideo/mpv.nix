@@ -138,4 +138,9 @@ in
     lib.replaceStrings [ "Exec=mpv --player-operation-mode=pseudo-gui -- %U" ] [ "Exec=mpv -- %U" ]
       (builtins.readFile "${pkgs.mpv}/share/applications/mpv.desktop");
 };
+    aohg.persistence.home.directories = [
+      ".config/mpv"
+      ".config/mpv-handler"
+      ".local/state/mpv"
+    ];
 }

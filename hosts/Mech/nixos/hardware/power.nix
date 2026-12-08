@@ -15,4 +15,8 @@
     memoryPercent = 50;
     algorithm = "lz4";
   };
+    aohg.persistence.system.directories = [
+      "/var/lib/power-profiles-daemon"
+      "/var/lib/upower"
+    ];
 }

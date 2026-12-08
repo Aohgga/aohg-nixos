@@ -43,4 +43,7 @@
     }
   '';
 
+    aohg.persistence.system.directories = [
+      "/var/log"
+    ];
 }
