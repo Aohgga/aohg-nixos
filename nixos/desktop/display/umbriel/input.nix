@@ -4,7 +4,7 @@
   aohg.home.users.aohg.programs.umbriel.settings = {
     input = {
       keyboard = {
-        layout = "us";
+        layout = "";
         variant = "";
         options = "";
         model = "";
