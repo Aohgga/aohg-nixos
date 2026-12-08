@@ -106,9 +106,9 @@
     "type": "github",
     "owner": "noctalia-dev",
     "repo": "umbriel",
-    "rev": "2b933e2a0261058b45bd7f18da73ed180122065c",
-    "narHash": "sha256-22mAh3IXSzFP8mvTvcK4nnwl9vKZVCQTXjQLj8eQmSk=",
-    "lastModified": 1796704196,
+    "rev": "462da223c7883ee2007ae88111dd8604f4490f82",
+    "narHash": "sha256-g/190lI+UiQ3AKZgaGVdCWieLmHe97Wd965DUcumc8U=",
+    "lastModified": 1796528699,
     "public": true
   }
 }

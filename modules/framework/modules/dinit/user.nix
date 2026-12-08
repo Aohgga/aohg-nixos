@@ -65,14 +65,34 @@ let
     find $out -type d -exec chmod 0755 {} +
   '';
 
+  umbrielStart = pkgs.writeShellScript "umbriel-dinit-start" ''
+    cfg="$HOME/.config/umbriel/config.dinit.toml"
+    if [ -f "$cfg" ]; then
+      exec ${umbriel.package}/bin/umbriel -c "$cfg"
+    fi
+    exec ${umbriel.package}/bin/umbriel
+  '';
+
   umbrielServices = lib.optionalAttrs umbriel.enable {
     umbriel = {
-      # 新 umbriel 的 dinit 架构：start-umbriel 在登录会话里启动合成器，
-      # 就绪后 trigger 这个服务来释放会话服务；服务本身不启动合成器。
-      type = "triggered";
+      type = "process";
+      command = "${umbrielStart}";
+      "working-dir" = "$HOME";
       restart = false;
-      "log-type" = "buffer";
-      depends-on = [ "dbus" ];
+      options = "start-interruptible";
+      "failure-conditions" = "process-fails";
+      # 新版 umbriel（0-unstable）在 dinit 用户实例下会注册 pipevar 但
+      # 迟迟不写 READY=1，服务永远停在 STARTING，进而拖死 umbriel-session
+      # 及其 waits-for（pipewire/fcitx5/noctalia）。合成器本身启动正常，
+      # 这里改成进程启动即视为 ready，会话服务并行拉起。
+      "start-timeout" = 120;
+      "stop-timeout" = 5;
+      "log-type" = "file";
+      logfile = "$HOME/.umbriel-dinit.log";
+      depends-on = [
+        "dbus"
+        "dbus-setenv"
+      ];
       # started on demand by start-umbriel, not at user-manager boot
       boot = false;
     };
