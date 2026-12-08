@@ -173,8 +173,11 @@ let
   };
 
   sessionBusCommand = pkgs.writeShellScript "dinit-session-dbus" ''
+    # PAM 一般会提供 XDG_RUNTIME_DIR；缺失时回退到 /run/user/<uid>，
+    # 否则 dbus-daemon 会拿到 unix:path=/bus 而启动失败。
+    export XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
     exec ${pkgs.dbus}/bin/dbus-daemon --session --nofork \
-      --address="unix:path=''${XDG_RUNTIME_DIR}/bus" --print-address=4
+      --address="unix:path=$XDG_RUNTIME_DIR/bus" --print-address=4
   '';
 
   pipewireEnabled = (config.programs ? pipewire) && config.programs.pipewire.enable;
@@ -243,7 +246,10 @@ let
   userDirs = {
     user-dirs = {
       type = "scripted";
-      command = "${pkgs.coreutils}/bin/mkdir -p $HOME/.config/dinit.d/boot.d $HOME/.config/dinit.d/umbriel-session.d";
+      command = pkgs.writeShellScript "dinit-user-dirs" ''
+        home="''${HOME:-${config.users.users.aohg.home}}"
+        ${pkgs.coreutils}/bin/mkdir -p "$home/.config/dinit.d/boot.d" "$home/.config/dinit.d/umbriel-session.d"
+      '';
       restart = false;
       "log-type" = "buffer";
     };
