@@ -12,8 +12,8 @@ Mech 从未真机启动过，而且当前 `mech`/`mech-console` 构建被 virtua
 ## 构建状态（2026-12-08 本轮）
 
 ```
-legion toplevel  sl6q4ynk…   (含 vim/应用清理 + splash 内 unmount)
-legion bootfile  jdi0ixy7…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
+legion toplevel  hxnbmf53…   (含应用归属对齐)
+legion bootfile  csgmrj52…   (bzImage 14M + initrd 27M + uki.efi 44M ≈ 85M/代)
 legion-console   xmax4s3c…
 mech             virtualboxExtpack 打包问题已修，求值/override 通过；
                  完整构建（VirtualBox 源码编译）本轮没跑完
@@ -94,6 +94,33 @@ mech-console     同上
   一个 generation。
 - **nft CLI** 加进系统包（nftables 服务早就在用，但命令行没有 nft）。
 - `scripts/verify.sh` 增加 sshd/debugfs/cron/greeter 属主检查。
+
+### 第六轮：应用归属对齐 pre-dinit（2026-12-08）
+
+对照 dinit 迁移前的 5883723，恢复“主机专属应用”的边界：
+
+| 应用 | 迁移前 | 本轮后 |
+|---|---|---|
+| Jellyfin 服务端 | Legion | Legion（`hosts/Legion/nixos/apps/jellyfin.nix`） |
+| glide-browser | Legion | Legion |
+| zen-browser | Legion | Legion |
+| mouselook（含用户服务） | Legion | Legion（服务移到 `hosts/Legion/nixos/desktop/mouselook.nix`，健康检查改为按需） |
+| jellyfin-mpv-shim | Mech | Mech |
+| splayer-next | Mech | Mech |
+| helium | Mech | Mech |
+| reims-ctl | Mech | Mech（`hosts/Mech/nixos/apps/reims-ctl.nix`） |
+| lact | Mech | Mech（框架 `services.lact`，无独立 app 文件） |
+| mpv/musicfox/…、virtualbox | 共享 | 共享 |
+
+- 迁移前这些 host 专属的应用文件还各自声明了持久化（glide 的
+  `.config/glide` + `.mozilla/glide`、zen 的 `.config/zen`）；现在统一由
+  `hosts/*/nixos/system/persistence.nix` 管理，`.config` 已覆盖 glide/zen，
+  但 `.mozilla/glide` 没有登记。如果以后用 glide 且发现书签/配置不持久，
+  把 `.mozilla/glide` 加进 Legion 的 home 持久化即可。
+- Mech 不再安装 Jellyfin 服务端（只剩 `jellyfin-mpv-shim` 客户端）。
+- 2018 款 Y7000 没有 ACPI `platform_profile`（`lenovo-wmi-gamezone` probe
+  失败是固件限制，LenovoLegionLinux 也从 2020 款起支持），保持
+  power-profiles-daemon 只控 CPU governor/EPP 的现状，不再尝试。
 
 ### 第五轮：清理与关机 unmount（2026-12-08）
 
@@ -195,8 +222,9 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
   sched_ext = `bpfland_1.1.5`。
 - 未验证：第五轮的 splash 内 umount（`sl6q4ynk…`，下次关机看是否正常；
   `/persistent` 应变成只读或保持挂载）、`nrs switch` 热切换、`nrs bump/update`。
-- Mech：应用迁移后 `nix-instantiate` 求值通过（lact/helium/splayer/
-  jellyfin-mpv-shim 都在），完整构建仍未跑完。
+- Mech：应用归属调整后求值通过；包列表确认只有
+  lact/helium/splayer-next/jellyfin-mpv-shim/reims-ctl/neovim，没有
+  jellyfin 服务端、glide/zen、mouselook。完整构建仍未跑完。
 
 ## 经验（踩过的坑）
 

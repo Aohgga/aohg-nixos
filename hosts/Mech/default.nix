@@ -15,6 +15,7 @@
     ./nixos/apps/helium.nix
     ./nixos/apps/splayer-next.nix
     ./nixos/apps/jellyfin-mpv-shim.nix
+    ./nixos/apps/reims-ctl.nix
     ../../nixos/apps/System/virtualbox.nix
     modules.lact
     modules.virtualbox

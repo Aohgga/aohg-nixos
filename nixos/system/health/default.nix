@@ -1,6 +1,7 @@
 # dinit-health 脚本（系统和用户会话检查）。
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -73,7 +74,9 @@ let
     check_svc() {
       if ${pkgs.dinit}/bin/dinitctl --user is-started "$1" >/dev/null 2>&1; then ok "user service $1"; else bad "user service $1"; fi
     }
-    for s in dbus dbus-setenv pipewire wireplumber pipewire-pulse fcitx5 noctalia mouselook; do
+    for s in dbus dbus-setenv pipewire wireplumber pipewire-pulse fcitx5 noctalia ${
+      lib.optionalString (config.dinit.userServices ? mouselook) "mouselook"
+    }; do
       check_svc "$s"
     done
     wayland=0

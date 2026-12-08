@@ -26,13 +26,11 @@
     ./Game/protontricks.nix
     ./Game/steam.nix
     ./Graphics/swayimg.nix
-    ./Network/glide-browser.nix
     ./Network/localsend.nix
     ./Network/qbittorrent.nix
     ./Network/wev.nix
     ./Network/wget.nix
     ./Network/yt-dlp.nix
-    ./Network/zen-browser.nix
     ./Office/bookokrat.nix
     ./Office/glow.nix
     ./Settings/appimage-manager.nix
@@ -43,7 +41,6 @@
     ./System/fastfetch.nix
     ./System/fetch.nix
     ./System/fish.nix
-    ./System/jellyfin.nix
     ./System/kitty.nix
     ./System/luciole.nix
     ./System/nvtop.nix
@@ -51,8 +48,6 @@
     ./System/virtualbox.nix
     ./System/vm-curator.nix
     ./System/yazi.nix
-    ./Utility/mouselook.nix
-    ./Utility/reims-ctl.nix
     ./Utility/tree.nix
   ];
 }

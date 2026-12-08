@@ -17,7 +17,12 @@
   imports = [
     ../../nixos/default.nix
     ../../nixos/apps
+    ./nixos/apps/jellyfin.nix
+    ./nixos/apps/glide-browser.nix
+    ./nixos/apps/zen-browser.nix
+    ./nixos/apps/mouselook.nix
     ./nixos/desktop/fonts.nix
+    ./nixos/desktop/mouselook.nix
     ./packages
     ./nixos/home.nix
     ./nixos/hardware/graphics.nix
