@@ -93,6 +93,7 @@
     ./apps/System/btop.nix
     ./apps/System/fastfetch.nix
     ./apps/System/fetch.nix
+    ./apps/System/fish.nix
     ./apps/System/kitty.nix
     ./apps/System/luciole.nix
     ./apps/System/nvtop.nix

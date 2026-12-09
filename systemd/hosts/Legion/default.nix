@@ -1,4 +1,4 @@
-# Legion 的 NixOS 入口：通用模块 + 本机 nixos/ 下的模块 + home 入口。
+# Legion 的 NixOS 入口：通用模块 + 本机 nixos/ 下的模块。
 { config, ... }:
 {
   imports = [
@@ -14,6 +14,7 @@
     ./nixos/desktop/fonts.nix
     ./nixos/desktop/greeter.nix
     ./nixos/desktop/swayimg.nix
+    ./nixos/desktop/umbriel.nix
 
     ./nixos/hardware/audio.nix
     ./nixos/hardware/bluetooth.nix
@@ -28,10 +29,7 @@
     ../../nixos/desktop/input/wl-kbptr.nix
     ../../nixos/desktop/input/ydotool.nix
 
-    ../../home/default.nix
   ];
-
-  hjem.users.${config.aohg.primaryUser.name}.imports = [ ./home/default.nix ];
 
   networking.hostName = "Legion";
   system.stateVersion = "26.05";

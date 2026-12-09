@@ -9,13 +9,9 @@
 - **Legion**：根目录和 home 直接挂在内存里（tmpfs），重启后清空；
   需要保留的内容放在 XFS 分区的 `/persistent`。
 
-NixOS 侧和 home 侧物理分开：`nixos/` 放系统配置，`home/` 放用户配置
-（hjem 用户模块）。一个功能如果两边都要配置，就写两个文件，文件名相同、分别放在
-两棵树下。用户模块在 `home/default.nix` 里通过 `hjem.users.<user>.imports`
-挂载，所以文件里直接写 `xdg.*.files`，不写路径前缀。hjem 不装软件，软件包统一在
-`nixos/apps/<大类>/` 里用 `users.users.<user>.packages` 安装。
-`nixos/default.nix`、`home/default.nix` 是通用组合根，`hosts/<Host>/default.nix` 是
-各机的入口。
+`nixos/` 同时放系统配置和用户配置（hjem）：同一个应用的包和它的用户文件写在同一个
+模块里，用户部分写 `hjem.users.<user>.*`（`xdg.*.files`、`packages`），没有单独的
+home 目录。`nixos/default.nix` 是通用组合根，`hosts/<Host>/default.nix` 是各机的入口。
 
 依赖清单是 `.tack/pins.toml`，锁定结果是 `.tack/pins.lock.json`（`tack update` 维护）。
 `import ./.tack` 解出各依赖的 flake outputs，`default.nix` 把它交给 `outputs.nix`，
@@ -56,25 +52,10 @@ nixos/                  与机器无关的系统配置
     ├── System/         cli-tools kitty luciole vm-curator virtualbox yazi
     └── Utility/        app2unit tree
 
-home/                   与机器无关的用户配置（hjem 用户模块）
-├── default.nix         挂载点：hjem.users.<user>.imports
-├── core/user.nix       XDG 用户目录映射
-├── desktop/
-│   ├── display/        umbriel
-│   ├── input/          input-method wl-kbptr
-│   └── theme/          theme
-└── apps/               只写配置，不装包；目录与 nixos/apps 同名
-    ├── AudioVideo/     mpv musicfox
-    ├── Education/      ttyper
-    ├── Graphics/       swayimg
-    ├── Office/         bookokrat
-    └── System/         fish kitty yazi
-
 hosts/                  每台机器的入口与专属配置
 ├── Mech/
-│   ├── default.nix     NixOS 入口：通用 + ./nixos/ + 挂载 ./home/ 入口
-│   ├── nixos/{system,desktop,apps,hardware}/
-│   └── home/{desktop,apps}/
+│   ├── default.nix     NixOS 入口：通用 + ./nixos/
+│   └── nixos/{system,desktop,apps,hardware}/
 └── Legion/             同上
 
 pkgs/                   本地维护的包（nixpkgs overlay）；updatable.txt 是跟上游版本的包列表
@@ -84,20 +65,18 @@ secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 
 ## 组织方式
 
-功能按**领域**组织，不按系统 / 用户分层切分——同一功能在两侧放同名文件：软件装在
-`nixos/apps/<大类>/`，配置（hjem）在 `home/apps/<大类>/`：
+功能按**领域**组织：同一个应用的包和用户配置写在同一个 `nixos/apps/<大类>/` 模块里，
+用户部分写 `hjem.users.<user>.*`：
 
 ```nix
 # nixos/apps/System/kitty.nix
-{ pkgs, ... }:
+{ config, pkgs, ... }:
+let
+  user = config.aohg.primaryUser.name;
+in
 {
   aohg.packages = [ pkgs.kitty ];
-}
-
-# home/apps/System/kitty.nix
-{ ... }:
-{
-  xdg.config.files."kitty/kitty.conf".text = ''...'';
+  hjem.users.${user}.xdg.config.files."kitty/kitty.conf".text = ''...'';
 }
 ```
 
@@ -106,14 +85,11 @@ secrets/*.age           agenix 密文，接收者写在 agenix-rules.nix
 | 位置 | 角色 |
 | --- | --- |
 | `nixos/default.nix` | 两台机器都引入的 NixOS 模块 |
-| `home/default.nix` | 用户模块的挂载点 |
-| `hosts/<Host>/default.nix` | 本机入口：通用模块 + 本机 system/ 模块 + 挂载本机 home 入口 |
-| `hosts/<Host>/home/default.nix` | 本机 home 入口（用户模块，由主机入口挂载） |
+| `hosts/<Host>/default.nix` | 本机入口：通用模块 + 本机 nixos/ 模块 |
 
 只在某台机器上启用的通用功能（flatpak、steam、浏览器等）留在领域目录里，由该机的入口
 直接 import（`../../flatpak.nix`），不要复制一份进 host 目录。
 
-依赖方向是单向的：home 模块（`hjem.users.<user>` 的读写）不参与系统选项；反过来
 NixOS 模块可以读 `config.hjem.users.<user>` 的值（比如 darklyrc 读 umbriel 的圆角）。
 
 持久化在应用模块里用 `aohg.persistence.home.directories` / `.files` 或
@@ -140,7 +116,7 @@ bash scripts/verify.sh       # 激活后自检（hjem 链接、Exec、持久化�
 
 ```sh
 nixos-generate-config --root /mnt
-mkdir -p hosts/<Name>/nixos/system hosts/<Name>/nixos/hardware hosts/<Name>/home
+mkdir -p hosts/<Name>/nixos/system hosts/<Name>/nixos/hardware
 ```
 
 把生成文件拆进这台机器的模块，不单独建 hardware-configuration.nix：内核模块和
@@ -152,12 +128,10 @@ mkdir -p hosts/<Name>/nixos/system hosts/<Name>/nixos/hardware hosts/<Name>/home
 1. `outputs.nix`：在 `nixosConfigurations` 里加一行
    `Name = mkHost ./hosts/Name/default.nix;`
 2. `hosts/<Name>/default.nix`：写 NixOS 入口，`imports` 里放
-   `../../nixos/default.nix`、`./system/*`、单机专属的通用模块和 `../../home/default.nix`，
-   用一行 `hjem.users.<user>.imports = [ ./home/default.nix ]` 挂本机 home 入口，并声明
-   `networking.hostName`、`system.stateVersion`（照抄 `hosts/Legion/default.nix`）
-3. `hosts/<Name>/home/default.nix`：写 home 入口（用户模块），`imports` 里放
-   本机 home 配置模块；本机专属软件包写在 `hosts/<Name>/nixos/apps/<大类>/`，
-   由主机入口 `hosts/<Name>/default.nix` 引入
+   `../../nixos/default.nix`、`./nixos/*` 和单机专属的通用模块，并声明
+   `networking.hostName`、`system.stateVersion`（照抄 `hosts/Legion/default.nix`）。
+   本机专属软件包和用户配置写在 `hosts/<Name>/nixos/apps/<大类>/`、
+   `hosts/<Name>/nixos/desktop/` 下，由主机入口引入。
 
 首次安装：
 

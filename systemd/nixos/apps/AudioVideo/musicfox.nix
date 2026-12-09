@@ -1,4 +1,7 @@
 { config, pkgs, ... }:
+let
+  user = config.aohg.primaryUser.name;
+in
 {
   age.secrets."musicfox-cookie" = {
     file = ../../../secrets/musicfox-cookie.age;
@@ -23,4 +26,21 @@
     ".local/share/go-musicfox"
     ".local/state/go-musicfox"
   ];
+
+  # 它的配置文件是 config.toml（嵌套 TOML），不是 ini。
+  hjem.users.${user}.xdg.config.files."go-musicfox/config.toml".source =
+    (pkgs.formats.toml { }).generate "go-musicfox-config.toml" {
+      main = {
+        notification.enable = false;
+        visualizer.enable = true;
+      };
+      player = {
+        beep.gapless = true;
+        engine = "auto";
+        songLevel = "lossless";
+      };
+      reporter.netease.enable = false;
+      startup.checkUpdate = false;
+      theme.activeTheme = "Transparent";
+    };
 }

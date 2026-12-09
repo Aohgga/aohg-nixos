@@ -1,4 +1,4 @@
-# Mech 的 NixOS 入口：通用模块 + 本机 nixos/ 下的模块 + home 入口。
+# Mech 的 NixOS 入口：通用模块 + 本机 nixos/ 下的模块。
 { config, ... }:
 {
   imports = [
@@ -12,6 +12,7 @@
 
     ./nixos/desktop/fonts.nix
     ./nixos/desktop/greeter.nix
+    ./nixos/desktop/umbriel.nix
 
     ./nixos/hardware/audio.nix
     ./nixos/hardware/bluetooth.nix
@@ -26,10 +27,7 @@
     ../../nixos/apps/System/virtualbox.nix
     ../../nixos/system/services/flatpak.nix
 
-    ../../home/default.nix
   ];
-
-  hjem.users.${config.aohg.primaryUser.name}.imports = [ ./home/default.nix ];
 
   networking.hostName = "Mech";
   system.stateVersion = "26.11";

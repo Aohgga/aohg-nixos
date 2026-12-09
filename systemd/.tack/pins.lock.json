@@ -62,9 +62,9 @@
     "type": "github",
     "owner": "SteamClientHomebrew",
     "repo": "Millennium",
-    "rev": "38953e29319b4a8d5262d614c2756d646ae71558",
-    "narHash": "sha256-oWgKY5RumNJlL6wWc/HRgPiH+XeaI8r9WUGmYe/Ny/k=",
-    "lastModified": 1796690791,
+    "rev": "3b3702aa4838a22dbf7277dbd535d40499f26e4a",
+    "narHash": "sha256-BPZeT1hnHARhoEQwkUjW6WCUC4c7A7tE3Zrh9z76EeQ=",
+    "lastModified": 1795299394,
     "public": true
   },
   "nix-flatpak": {

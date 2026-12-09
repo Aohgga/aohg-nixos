@@ -1,7 +1,10 @@
 # 共享 umbriel 配置（hjem 模块）：security_context_rule
-{ ... }:
+{ config, ... }:
+let
+  user = config.aohg.primaryUser.name;
+in
 {
-  programs.umbriel.settings = {
+  hjem.users.${user}.programs.umbriel.settings = {
     security_context_rule = [
       {
         allow_globals = [

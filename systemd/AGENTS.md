@@ -12,8 +12,9 @@
 - 不是 flake：没有 flake-parts、import-tree 或 Den，也不用 flakes。依赖用 tack 钉在
   `.tack/` 里，入口是根目录的 `default.nix`。全部模块都是 NixOS 模块，组装方式只有
   `imports` 列表，没有额外的收集或分发机制。
-- 仓库根目录是三棵树：`nixos/` 放与机器无关的系统配置，`home/` 放与机器无关的用户
-  配置，`hosts/` 放每台机器的入口和专属配置。前两棵按同一套类目组织：
+- 仓库根目录是两棵树：`nixos/` 放与机器无关的配置（系统选项和 `hjem.users.<user>`
+  用户选项写在同一个 NixOS 模块里），`hosts/` 放每台机器的入口和专属配置。两棵按
+  同一套类目组织：
 
   ```
   system/{aohg,boot,core,locale,network,security,services,storage,tools}/
@@ -21,21 +22,16 @@
   apps/{AudioVideo,Development,Education,Game,Graphics,Network,Office,Settings,System,Utility}/
   ```
 
-  `home/` 只有 `core/`、`desktop/`、`apps/`（没有 system 层）。`hosts/<Host>/` 内部
-  同样分 `nixos/{system,desktop,apps,hardware}/` 和 `home/{desktop,apps}/`，类目名与
-  上面一致。
-  **`hjem.users.<user>` 只在 `home/default.nix`（和主机入口的 host 专属
-  import）里出现一次**，用户模块里直接写 `packages` / `xdg.config.files`，不写路径
-  前缀。用户模块可以用 `osConfig` 读系统侧的值，也可以用 `inputs`。
-- 组合根只有四处：
-  - `nixos/default.nix`：两台机器都引入的 NixOS 模块；
-  - `home/default.nix`：两台机器都引入的 home 模块；
+  `hosts/<Host>/` 内部分 `nixos/{system,desktop,apps,hardware}/`，类目名与上面一致。
+  **用户配置直接写在 NixOS 模块里**：`hjem.users.${config.aohg.primaryUser.name}` 只
+  在需要用户文件/包的模块里出现，同一个文件里只能写一次（同一文件的两组用户选项要
+  合并成一个 attrset，否则模块系统报 dynamic attribute 重复定义），不同模块之间可以
+  分开写。用户配置模块里用 `config` 读系统侧的值，不再有 `osConfig`。
+- 组合根只有两处：
+  - `nixos/default.nix`：两台机器都引入的 NixOS 模块（含用户配置模块）；
   - `hosts/<Host>/default.nix`：本机 NixOS 入口，imports `../../nixos/default.nix`、
-    `./system/*`、单机专属的通用模块和 `../../home/default.nix`，再用一行
-    `hjem.users.<user>.imports = [ ./home/default.nix ]` 挂本机 home 入口，并声明
-    `networking.hostName`、`system.stateVersion`；
-  - `hosts/<Host>/home/default.nix`：本机 home 入口，imports 通用 home 组合根和
-    本机 home 模块。
+    `./nixos/*` 和单机专属的通用模块，并声明 `networking.hostName`、
+    `system.stateVersion`。
 - `.tack/pins.toml` 是依赖清单（`tack add` / `tack update` 维护），`.tack/pins.lock.json`
   是锁定结果；`import ./.tack` 返回各输入解出来的 flake outputs，模块里用
   `inputs.umbriel.nixosModules.default` 取用。
@@ -45,8 +41,8 @@
   `lib.nixosSystem`（新增主机在这里加一行）。
 - hjem 的 NixOS 模块在 `nixos/system/core/hjem.nix` 引入：开 `clobberByDefault`、
   `hjem.extraModules`（umbriel 的 hjem 模块）以及 `hjem.users.<user>` 的 `user` /
-  `directory`。hjem 用 systemd 服务（`hjem-activate@` 等）链接文件，不需要额外的激活
-  脚本。
+  `directory`。用户文件/包由 NixOS 模块直接写 `hjem.users.<user>.{xdg,packages}`，
+  hjem 用 systemd 服务（`hjem-activate@` 等）链接文件，不需要额外的激活脚本。
 - 模块取依赖用函数参数 `{ inputs, ... }`：`outputs.nix` 把 `inputs` 放进 `specialArgs`，
   NixOS 模块和 home 模块都能拿到同一份。
 - `aohg.*` 是本仓库自定义选项（`aohg.primaryUser`、`aohg.packages`、
@@ -57,7 +53,7 @@
 | 内容 | 位置 |
 | --- | --- |
 | 与机器无关的 NixOS 配置 | `nixos/{system,desktop,apps}/<类目>/` |
-| 与机器无关的 home 配置 | `home/{core,desktop,apps}/<类目>/` |
+| 与机器无关的用户配置 | 与系统配置同文件（`hjem.users.<user>.*`） |
 | 启动 | `nixos/system/boot/boot.nix` |
 | 系统底座（环境、nix、user、overlays、hjem） | `nixos/system/core/` |
 | 本地化 | `nixos/system/locale/` |
@@ -68,28 +64,27 @@
 | 维护命令（nrs） | `nixos/system/tools/` |
 | 显示、输入法、主题 | `nixos/desktop/{display,input,theme}/` |
 | 软件安装（用户级） | `nixos/apps/<大类>/`（`users.users.<user>.packages`） |
-| 具体应用的配置 | `home/apps/<大类>/`（只写 `xdg.*.files`） |
+| 具体应用的配置 | `nixos/apps/<大类>/<app>.nix`（与包同文件，写 `hjem.users.<user>.xdg.*.files`） |
 | 本地维护的包 | `pkgs/`（overlay 在 `nixos/system/core/overlays.nix` 注入） |
 | 版本跟踪名单 | `pkgs/updatable.txt`（`nrs update` / `nrs bump` 读取；不在名单的本地包如 mouselook 不跟版本） |
 | 本地包的版本更新入口 | `scripts/update-pkgs.nix`（`nrs bump` 用它调 nix-update） |
-| 只对某台机器成立（硬件、GPU、分区、持久化、专属包/服务） | `hosts/<Host>/nixos/`、`hosts/<Host>/home/` |
+| 只对某台机器成立（硬件、GPU、分区、持久化、专属包/服务） | `hosts/<Host>/nixos/` |
 | 自定义选项（aohg.*） | `nixos/system/aohg/`（primary-user） |
 | 持久化实现 | `nixos/system/persistence/`（aohg.persistence 接口、impermanence 精简版、btrfs wipe） |
-| 通用 NixOS / home 组合根 | `nixos/default.nix`、`home/default.nix` |
-| 用户模块的挂载点 | `home/default.nix` 的 `hjem.users.<user>.imports` |
-| 一台机器的两个入口 | `hosts/<Host>/default.nix`、`hosts/<Host>/home/default.nix` |
+| 通用组合根 | `nixos/default.nix` |
+| 用户配置的写法 | NixOS 模块里写 `hjem.users.<user>.*`，同一文件只写一次 |
+| 一台机器的入口 | `hosts/<Host>/default.nix` |
 | 依赖声明与锁定 | `.tack/pins.toml`、`.tack/pins.lock.json` |
 | 输出（`nixosConfigurations`） | `outputs.nix`、入口 `default.nix` |
-| 模块的数据文件 | 模块同名的 `<name>/` 目录（比如 `home/desktop/theme/umbriel-gtk/`） |
+| 模块的数据文件 | 模块同名的 `<name>/` 目录（比如 `nixos/desktop/theme/umbriel-gtk/`） |
 | agenix 密文 | `secrets/` |
 | agenix CLI 规则 | `agenix-rules.nix`（必须放在根目录） |
 
 类目目录统一两层，`system/`、`desktop/`、`apps/` 本身不放文件。类目名照搬当前激活的
 配置，新增类目要先在这里登记。`apps/` 下的类目用 freedesktop 主分类名（PascalCase：
 `AudioVideo`、`Development`、`Education`、`Game`、`Graphics`、`Network`、`Office`、
-`Settings`、`System`、`Utility`），两侧目录同名。一个文件放哪个目录由“它是什么”决定，
-不由它属于 NixOS 还是 home 决定；同一功能的两个文件在两侧放在同名类目里
-（`nixos/apps/AudioVideo/mpv.nix` ↔ `home/apps/AudioVideo/mpv.nix`）。
+`Settings`、`System`、`Utility`）。一个文件放哪个目录由“它是什么”决定；同一应用的
+系统和用户配置写在同一个文件里（`nixos/apps/AudioVideo/mpv.nix`）。
 
 `hosts/<Host>/nixos/` 下按领域拆，没有单独的 hardware-configuration.nix：启动相关
 （initrd 模块、内核模块）放 `system/boot.nix`；`fileSystems` 放 `system/filesystem.nix`；
@@ -101,7 +96,7 @@
 
 模块目录里的数据文件跟着模块走：模块是 `<name>.nix`，它引用的补丁、模板放在同名的
 `<name>/` 目录里（`nixos/apps/AudioVideo/gpu-screen-recorder/cursor-bgra.patch`、
-`home/desktop/theme/umbriel-gtk/`）。这样 `ls` 一眼能看出哪个文件配哪个数据目录。
+`nixos/desktop/theme/umbriel-gtk/`）。这样 `ls` 一眼能看出哪个文件配哪个数据目录。
 
 ## 配置边界
 
@@ -130,11 +125,11 @@ include/drop-in、或 config 与 state 分离）：
 - 包来源按机器分：Mech 优先 flatpak 等运行时，Legion 空间小、避免 flatpak。
   flatpak 版应用（如 localsend）在 NixOS 侧只保留端口/服务，用户级包交给 flatpak 管理。
 
-umbriel 的配置按分类写在 `home/desktop/display/umbriel/` 下的 hjem 模块里（appearance、
+umbriel 的配置按分类写在 `nixos/desktop/display/umbriel/` 下的 NixOS 模块里（appearance、
 general、input、keybinds、layout、window-rules、security-rules、overview、workspaces、
 include），由同目录的 `default.nix` 组合，`display/umbriel.nix` 引入；这些模块写
-`programs.umbriel.settings`，作为默认值。主机只写和共享不同的部分：
-`hosts/<Host>/home/desktop/umbriel.nix` 里覆盖共享已有值的叶子用 `lib.mkForce`，
+`hjem.users.<user>.programs.umbriel.settings`，作为默认值。主机只写和共享不同的部分：
+`hosts/<Host>/nixos/desktop/umbriel.nix` 里覆盖共享已有值的叶子用 `lib.mkForce`，
 新增的键（`output`、Legion 的小键盘 keybinds）直接写。`output` 只出现在主机文件里。
 `include.optional` 保留 `noctalia.toml`，让 Noctalia 的运行时主题仍能注入。
 
@@ -161,11 +156,11 @@ strings -a "$(readlink -f "$(command -v <app>)")" | grep -E "/etc/(xdg/)?<app>"
 | go-musicfox | 只有 XDG 库的通用 `/etc/xdg`，没有应用专属路径 | 按只能写 home 处理 |
 | GTK | 只有用户级 `settings.ini`（`libgtk` 里没有 `/etc/gtk-3.0`） | 只能写 home |
 
-mpv 是例外：二进制会读 `/etc/mpv`，但配置写在 home（`home/apps/AudioVideo/mpv.nix` 的
+mpv 是例外：二进制会读 `/etc/mpv`，但配置写在 home（`nixos/apps/AudioVideo/mpv.nix` 的
 `~/.config/mpv`），`/etc/mpv` 只由 nixpkgs 提供默认目录。
 
 应用配置直接内联在模块里（多行文本用 `''` 字符串或 attrset），不集中到单独的数据目录：
-`home/apps/AudioVideo/mpv.nix` 的 `mpv.conf` 和 `modernz-locale.json` 都写在这一处；Mech 的
+`nixos/apps/AudioVideo/mpv.nix` 的 `mpv.conf` 和 `modernz-locale.json` 都写在这一处；Mech 的
 jellyfin-mpv-shim 需要同一份 `mpv.conf` 时也内联一份，改动要同步。
 
 ## 持久化
@@ -194,35 +189,31 @@ input 引入。
   `networking.hostName`），`apps/` 下的大类目录使用 freedesktop 主分类名。
 - 文件名使用小写 kebab-case、单数；文件名就是模块名，模块名不再单独声明。移动或改名
   文件必须同步改引用它的 `imports` 列表。
-- 同一个功能在两侧都有配置时就写两个文件，文件名和类目目录都相同，分别放在
-  `nixos/` 和 `home/`（`desktop/theme.nix`、`desktop/umbriel.nix`、
-  `desktop/input-method.nix`、`desktop/wl-kbptr.nix`、
-  `fish.nix` 都遵循这一条：一边一个）。
+- 同一个应用的系统配置和用户配置写在同一个文件里：系统选项直接写，用户配置写
+  `hjem.users.<user>.xdg.*.files`（或 `.packages`）。
 - 单个模块不要使用 `xxx/default.nix`；`default.nix` 只用于目录本身是入口时（组合根和
   host 入口）。
 - 一个文件里的选项按下面的规则排，不按字母。
 
 ## 模块注册与组合
 
-- 增加通用功能：在对应一侧的领域目录新建模块，然后在 `nixos/default.nix` 的
-  `imports` 或 `home/default.nix` 的 `hjem.users.<user>.imports` 里加一行。
+- 增加通用功能：在 `nixos/` 的领域目录新建模块，然后在 `nixos/default.nix` 的
+  `imports` 里加一行；用户配置也直接写在同一模块里（`hjem.users.<user>.*`）。
   **没有自动收集**：新文件不加进列表就不会生效，也不会报错。
-- 装软件：hjem 模块只写配置，不写 `packages`。用户级软件在
-  `nixos/apps/<大类>/` 里写 `aohg.packages`（映射到 `users.users.<user>.packages`）；
+- 装软件：用户级软件在 `nixos/apps/<大类>/` 里写 `aohg.packages`（映射到
+  `users.users.<user>.packages`）；hjem 用户包写 `hjem.users.<user>.packages`；
   系统级服务/工具用 `environment.systemPackages` 或对应的 NixOS 选项。
 - `nixos/apps/<大类>/` 下两种模块都允许：只装包的写 `aohg.packages`；
   需要系统配置的（服务、portal、`environment.etc`、kernel 模块等）直接写 NixOS 选项，
   不要为了统一硬拆成用户包。GUI 应用和服务一个应用一个文件；纯 CLI 工具可以合并在
   一个模块里。
-- 增加单机专属功能：写进 `hosts/<Host>/system/` 或
-  `hosts/<Host>/home/`，在该主机的入口里加一行 import。
+- 增加单机专属功能：写进 `hosts/<Host>/nixos/`，在该主机的入口里加一行 import。
 - 通用模块也能被单机入口直接 import（`../../flatpak.nix`）：只在某台机器启用的通用
   功能仍放在领域目录里，不要复制进 host 目录。
-- 两侧的入口各管一半：`home/` 的用户模块只写用户级选项（`packages`、`xdg`…），
-  不要写系统选项；`nixos/` 的模块反过来也不要写用户文件。主机入口 import
-  `home/default.nix`，再用一行 `hjem.users.<user>.imports` 挂本机的 home 入口。
+- 用户配置和系统配置写在同一个 NixOS 模块里：用户文件写
+  `hjem.users.<user>.xdg.*.files`，系统选项直接写；没有单独的 home 入口。
 - 增加新主机：在 `outputs.nix` 的 `nixosConfigurations` 里加一行 `mkHost`，然后创建
-  `hosts/<Name>/default.nix` 和 `hosts/<Name>/home/default.nix`。
+  `hosts/<Name>/default.nix`。
 - 增加新 input：`tack add <名字> <url>`（或手改 `.tack/pins.toml`）再 `tack update`；
   模块用函数参数 `{ inputs, ... }` 取用。要固定到某个提交就在 url 后面加 `?rev=<sha>`。
 
@@ -253,8 +244,8 @@ input 引入。
 `enable` 永远放在第一位。没有 `enable` 的（比如 `hardware.nvidia`）按“实现 → 核心
 开关 → 子功能 → 边角”排序。
 
-聚合器（`nixos/default.nix`、`home/default.nix`、
-`hosts/<Host>/default.nix`）的 `imports` 按对应模块的领域分类分组，组与组之间空一行，
+聚合器（`nixos/default.nix`、`hosts/<Host>/default.nix`）的 `imports` 按对应模块的
+领域分类分组，组与组之间空一行，
 组首写一行 `# 领域` 形式的分类注释。
 
 ### 2. 应用自己的配置——按字母
@@ -384,8 +375,8 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
 - 新模块没有加进 `imports` 列表：配置静默不生效，没有报错。改完用
   `nix-instantiate --eval default.nix -A nixosConfigurations.<Host>.config.hjem.users.aohg.packages`
   之类的命令确认内容确实进来了。
-- 移动模块文件会让文件内的相对路径失效：`../../secrets/*.age` 和
-  `../../home/desktop/display/umbriel` 都按目录层级写，移动后要同步加或减 `../`。
+- 移动模块文件会让文件内的相对路径失效：`../../secrets/*.age` 这类引用按目录层级写，
+  移动后要同步加或减 `../`。
 - `nix fmt` 会把整个仓库重排，没有得到允许不要全量运行；`nix fmt` 由人决定。
 - `umbriel-portals.conf` 放在 `nixos/desktop/display/umbriel.nix`，用 `environment.etc` 手写；
   不要使用 `xdg.portal.config`，它会多装一套 portal 栈并改写环境变量，却只生成同一个
@@ -395,12 +386,8 @@ bash scripts/verify.sh         # 激活后自检：hjem 链接、desktop Exec、
 - 非 flake 的构建命令带 `-f default.nix`，`nixos-rebuild` 用 `--file`/`--attr`
   （`--attr nixosConfigurations.<Host>`）；`nix flake check`、`nix fmt` 这类 flake 专属命令
   不可用。
-- 两侧入口必须成对：主机入口里挂了 `hosts/<Host>/home/default.nix`，就必须存在
-  那个文件，否则求值直接报错。
-- 用户模块里不要写 `hjem.users.<user>` 前缀：那些文件是在用户子模块里求值的，直接写
-  `packages` / `xdg`。路径只出现在 `home/default.nix`；在别的 NixOS 模块里
-  重复写 `hjem.users.aohg.packages` 和 `hjem.users.${user}.xdg…` 会撞成“dynamic
-  attribute already defined”。
-- `home/*` 里的模块能用 `osConfig` 读 NixOS 侧的值（比如
-  `osConfig.aohg.primaryUser.name`），但反过来不行：NixOS 模块看不到 home 配置。
-
+- 用户配置直接写在 NixOS 模块里：写 `hjem.users.${config.aohg.primaryUser.name}.*`，
+  同一个文件里只写一次（两组用户选项要合并成一个 attrset），否则模块系统报
+  “dynamic attribute already defined”；不同模块之间可以分开写。
+- 用户配置模块里用 `config` 读系统侧的值（比如 `config.aohg.primaryUser.name`），
+  不要用 `osConfig`（那是用户子模块上下文才有的参数）。

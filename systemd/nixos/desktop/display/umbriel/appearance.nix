@@ -1,7 +1,10 @@
 # 共享 umbriel 配置（hjem 模块）：appearance, colors
-{ ... }:
+{ config, ... }:
+let
+  user = config.aohg.primaryUser.name;
+in
 {
-  programs.umbriel.settings = {
+  hjem.users.${user}.programs.umbriel.settings = {
     appearance = {
       prefer_no_csd = true;
       border_width = 1;

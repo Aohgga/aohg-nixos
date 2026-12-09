@@ -1,6 +1,10 @@
 { config, inputs, lib, pkgs, ... }:
+let
+  user = config.aohg.primaryUser.name;
+in
 {
   imports = [
+    ./umbriel
     inputs.noctalia.nixosModules.default
     inputs.umbriel.nixosModules.default
   ];
@@ -25,6 +29,10 @@
       enable = true;
     };
   };
+
+  # umbriel 自带 hjem 模块（在 nixos/system/core/hjem.nix 的 hjem.extraModules 里
+  # 引入），这里打开并挂载共享配置模块；主机差异在 hosts/<Host>/nixos/desktop/umbriel.nix。
+  hjem.users.${user}.programs.umbriel.enable = true;
 
   environment.systemPackages = with pkgs; [
     gcc

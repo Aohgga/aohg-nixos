@@ -1,6 +1,10 @@
-# 用户模块：fish 的用户级配置（系统级登录 shell 在 nixos/system/core/user.nix）。
+{ config, ... }:
+let
+  user = config.aohg.primaryUser.name;
+in
 {
-  xdg.config.files."fish/config.fish".text = ''
+  # fish 的用户级配置（系统级登录 shell 在 nixos/system/core/user.nix）。
+  hjem.users.${user}.xdg.config.files."fish/config.fish".text = ''
     function fish_greeting
     end
 
