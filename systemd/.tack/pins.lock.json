@@ -1,0 +1,124 @@
+{
+  "$declared": {
+    "agenix": "github:ryantm/agenix",
+    "appimage-manager": "github:Aohgga/appimage-manager",
+    "deepseek-harness": "github:moraxyc/deepseek-harness.nix",
+    "hjem": "github:feel-co/hjem",
+    "luciole": "github:noctalia-dev/luciole/cachix",
+    "millennium": "github:SteamClientHomebrew/Millennium",
+    "nix-flatpak": "github:gmodena/nix-flatpak",
+    "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
+    "noctalia": "github:noctalia-dev/noctalia/cachix",
+    "noctalia-greeter": "github:noctalia-dev/noctalia-greeter",
+    "qtengine": "github:kossLAN/qtengine",
+    "umbriel": "github:noctalia-dev/umbriel/cachix"
+  },
+  "agenix": {
+    "type": "github",
+    "owner": "ryantm",
+    "repo": "agenix",
+    "rev": "60b6a60f2503f93d131b74c2f7f8600dc6ffbb28",
+    "narHash": "sha256-yPlK2RCDORlzdflKxIudPZ1fspEGTvHxrdUl54R1mOk=",
+    "lastModified": 1795823210,
+    "public": true
+  },
+  "appimage-manager": {
+    "type": "github",
+    "owner": "Aohgga",
+    "repo": "appimage-manager",
+    "rev": "e6cdc83ba82e526b3d12eea0dc433d7f2a9f4879",
+    "narHash": "sha256-phMd5CA8Eua6Q8wBqKVZRJ+94m0m6JfIsYezBZbJ3OQ=",
+    "lastModified": 1796468841,
+    "public": true
+  },
+  "deepseek-harness": {
+    "type": "github",
+    "owner": "moraxyc",
+    "repo": "deepseek-harness.nix",
+    "rev": "205bc9ff4281ac3e67bb35afa2df2bb54d983974",
+    "narHash": "sha256-e9yFhCGoF2ITT0xOqAT+Tnf7SDJJameiSPibLt+0D9U=",
+    "lastModified": 1796760562,
+    "public": true
+  },
+  "hjem": {
+    "type": "github",
+    "owner": "feel-co",
+    "repo": "hjem",
+    "rev": "1b32026163d76a9a4c7825aaf0f1a350babb21d3",
+    "narHash": "sha256-Mg1C5oy6BBuDm9rPtVSLp0MtwaAvqhRV6kK5SMXQ1MU=",
+    "lastModified": 1796609731,
+    "public": true
+  },
+  "luciole": {
+    "type": "github",
+    "owner": "noctalia-dev",
+    "repo": "luciole",
+    "rev": "ff27a2d0248b1b474791384b8a2d045b66bad8ac",
+    "narHash": "sha256-z1tm5VGjyannVtNf/gEKgBQoAMqrMm4m5qlHd2heBoo=",
+    "lastModified": 1796763304,
+    "public": true
+  },
+  "millennium": {
+    "type": "github",
+    "owner": "SteamClientHomebrew",
+    "repo": "Millennium",
+    "rev": "38953e29319b4a8d5262d614c2756d646ae71558",
+    "narHash": "sha256-oWgKY5RumNJlL6wWc/HRgPiH+XeaI8r9WUGmYe/Ny/k=",
+    "lastModified": 1796690791,
+    "public": true
+  },
+  "nix-flatpak": {
+    "type": "github",
+    "owner": "gmodena",
+    "repo": "nix-flatpak",
+    "rev": "02656785ab214fa1c9655f1beaaf0269eeeec2ca",
+    "narHash": "sha256-f7Z4PmfnRxf7+37NN48ep+KsQauGtL5REE99pJtMNp8=",
+    "lastModified": 1791644268,
+    "public": true
+  },
+  "nixpkgs": {
+    "type": "github",
+    "owner": "nixos",
+    "repo": "nixpkgs",
+    "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+    "narHash": "sha256-MUOpxIfAgUwK21CCfOOVW5fUuVQZp0NF0aIqd5iCPYA=",
+    "lastModified": 1796541329,
+    "public": true
+  },
+  "noctalia": {
+    "type": "github",
+    "owner": "noctalia-dev",
+    "repo": "noctalia",
+    "rev": "6465dad5b0eaf93e0c3f7150446a0994469ecdb8",
+    "narHash": "sha256-dQ75iyKGt+UJWJ3raTljJP9Kj4PAt8gslrGn2DnjuoQ=",
+    "lastModified": 1796763623,
+    "public": true
+  },
+  "noctalia-greeter": {
+    "type": "github",
+    "owner": "noctalia-dev",
+    "repo": "noctalia-greeter",
+    "rev": "0561e79ee702c628e4facb1b510c8b851da4ca4b",
+    "narHash": "sha256-iGC2C2JmUKnvoFNeX9Wsd6p+sx82vVN4kK+ymfNYetQ=",
+    "lastModified": 1796575253,
+    "public": true
+  },
+  "qtengine": {
+    "type": "github",
+    "owner": "kossLAN",
+    "repo": "qtengine",
+    "rev": "6b54ba521e96867fdf6af291d7cf5aaa2082c251",
+    "narHash": "sha256-xEZ/AGN0ztHy5WvniwXbdJoQTh14Sdy3cE4H6zPuMQ4=",
+    "lastModified": 1796654683,
+    "public": true
+  },
+  "umbriel": {
+    "type": "github",
+    "owner": "noctalia-dev",
+    "repo": "umbriel",
+    "rev": "e79cecdecc46ea750940e9694a47d5da13a10424",
+    "narHash": "sha256-A/eXICFAJbvSJhBK4iYWxjMYjGm9regvcLnqkD5GY7w=",
+    "lastModified": 1796806643,
+    "public": true
+  }
+}
