@@ -186,7 +186,9 @@ nix-build tests -A dinit-user     # turnstiled → dinit --user → session dbus
   时得额外写 stage-1 脚本。
 - `systemd-tmpfiles` 仍是 systemd 包里的独立工具（KaOS 也保留）；系统里没有
   systemd 进程。
-- `nixos-rebuild switch` 的 dinit 版只做 best-effort 的 `dinitctl reload`。
+- `nixos-rebuild switch` 的 dinit 版只做 best-effort 的 `dinitctl reload`；它不是原子更新。
+  完整原子性以一次启动为边界，使用 `nrs boot` + 重启，详见
+  [atomic-updates.md](../../docs/atomic-updates.md)。
 - `dinit.legacy.services.*` 是 finit 时代字段的兼容选项，dinit 模式不渲染、
   不生成服务。本仓库保留的服务模块已经不再定义 inert legacy 服务：原生服务在
   `modules/dinit/services.nix`（dbus/polkit/seatd/greetd/rtkit/udev/

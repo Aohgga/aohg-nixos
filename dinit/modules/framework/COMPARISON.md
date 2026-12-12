@@ -39,7 +39,7 @@
 | `system/services/hardware-tuning.nix` | 🟡 | scx_bpfland、PPD、upower、smartd；steam-hardware 未接 |
 | `system/storage/fstrim.nix` | 🟡 | cronie 每周 fstrim，不是 systemd timer |
 | `system/storage/journald.nix` | 🟡 | 每个服务写 `/var/log/dinit/*.log`（/var/log 持久化 + logrotate 轮转）；没有 journald 本身 |
-| `system/tools/nrs.nix` | ✅ | `nrs build`/`boot`/`switch`/`list`/`rollback`；每代独立 `/boot/dinit/gen-N` + 启动项，loader 默认切换，保留 5 代 |
+| `system/tools/nrs.nix` | ✅ | `nrs build`/`boot`/`switch`/`list`/`rollback`；每代独立 `/boot/dinit/gen-N` + 启动项，保留 5 代；`boot` + 重启是原子边界，`switch` 是非原子热切换 |
 | `system/tools/update-notify.nix` | ❌ | 未接 |
 | `desktop/display/display-manager.nix` | ✅ | greetd + noctalia-greeter |
 | `desktop/display/umbriel.nix` | ✅ | umbriel + noctalia，dinit 用户服务 |
@@ -165,7 +165,7 @@
 - keyring 的 ssh 组件已通过 gnome-keyring PAM 和 `SSH_AUTH_SOCK` 启动。
 - `autoSubIdRange` 已开启（`modules/local/user.nix`），`/etc/subuid`、`/etc/subgid` 会生成。
 - Steam Millennium 未接；qtengine 只有包/环境变量，配置不完整。
-- `nrs switch` 是尽力而为的热切换：核心服务（dbus/elogind/polkit/greetd/NetworkManager）不热重启，内核/initrd 需重启，会话服务需重新登录。
+- `nrs switch` 是尽力而为的热切换：核心服务（dbus/elogind/polkit/greetd/NetworkManager）不热重启，内核/initrd 需重启，会话服务需重新登录；且 activation 失败时 boot 默认项已经可能指向新代。完整原子性用 `nrs boot` + 重启，详见 [atomic-updates.md](../../docs/atomic-updates.md)。
 
 ## 4. 结论
 

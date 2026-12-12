@@ -36,9 +36,9 @@ sudo reboot
 
 | 命令 | 作用 |
 |---|---|
-| `nrs` / `nrs switch` | 构建 + 安装启动项 + 立即 activate + 重启有变化的服务（默认） |
+| `nrs` / `nrs switch` | 构建 + 安装启动项 + 立即 activate + 重启有变化的服务（非原子热切换，默认） |
 | `nrs build` | 只构建启动文件 |
-| `nrs boot` | 构建并安装为新的 classic 启动项（bzImage / initrd） |
+| `nrs boot` | 构建并安装为新的 classic 启动项（bzImage / initrd）；重启后原子生效 |
 | `nrs list` | 列出已安装的 generation、条目类型和 loader 默认项 |
 | `nrs rollback [gen]` | 把 loader 指回上一代（或指定 generation） |
 | `nrs generations` | 列出 nrs 历史和 system profile 代际 |
@@ -51,9 +51,12 @@ sudo reboot
 | `nrs doctor` | 检查环境（/boot 空间、secrets、挂载、代理、PID 1） |
 | `nrs version` | 显示 nrs 版本、当前主机/profile |
 
-`switch` 是尽力而为的热切换：`activate` 立即改 `/etc`，变更的普通服务会 reload/restart，
-但 dbusd/elogind/polkitd/turnstiled/greetd/udevd/NetworkManager 不热重启，内核/initrd 也要
-重启才生效——所以平常还是 `nrs boot` + `sudo reboot`。构建日志默认用 `nom`
+`switch` 是尽力而为的热切换，不是原子更新：`activate` 立即改 `/etc`，变更的普通服务会
+reload/restart，但 dbusd/elogind/polkitd/turnstiled/greetd/udevd/NetworkManager 不热重启，
+内核/initrd 也要重启才生效；而且启动项安装发生在 activation 之前，activation 失败时
+loader 可能已经指向新 generation。完整原子性以一次启动为边界，使用 `nrs boot` +
+`sudo reboot`。细节和后续增强见 [docs/atomic-updates.md](docs/atomic-updates.md)。
+构建日志默认用 `nom`
 渲染（`NRS_NOM=0` 关闭）；默认目录是 `~/.config/aohg-nixos/dinit`（`REPO`/`NRS_DIR` 覆盖），
 profile 按主机自动选 `./hosts/<主机>/profiles/dsh.nix`（`NRS_HOST`、`NRS_VARIANT=console`、
 `PROFILE` 可覆盖），`/boot` 保留最近 5 代（`NRS_KEEP`）。fish/bash 补全会随系统安装。

@@ -1,7 +1,10 @@
 # 状态
 
-> 两套配置都可以日用：当前 **Mech 运行这套 dinit 版**（第 37 代）；仓库根目录
+> 两套配置都可以日用：当前 **Mech 运行这套 dinit 版**（第 44 代）；仓库根目录
 > `systemd/` 下是另一套完整实现，保留作回退。
+>
+> 原子更新边界见 [docs/atomic-updates.md](docs/atomic-updates.md)：完整原子更新用
+> `nrs boot` + 重启；`nrs switch` 是非原子热切换。
 
 最后更新：2026-12-13。本文件只写"现在是什么状态"和"踩过的坑"。
 
@@ -30,10 +33,10 @@
 
 ## 一句话
 
-仓库现在有两套都可以日用的完整配置：**Mech 日常运行 dinit 版**（nrs 第 37 代，
+仓库现在有两套都可以日用的完整配置：**Mech 日常运行 dinit 版**（nrs 第 44 代，
 `/proc/1/comm` = `dinit`），`systemd/` 版保留作回退和对照。dinit 版已补全 nrs、
-修了关机 splash；后续改动仍要 `nrs boot`（或 `nrs switch`）+ 重启才生效。
-Mech 的 virtualbox 扩展包问题已修，完整 `nix build` 和 QEMU 测试仍未跑。
+修了关机 splash；原子更新使用 `nrs boot` + 重启，`nrs switch` 只做非原子热切换。
+gen44 已完整构建并启动；QEMU 集成测试仍未跑。
 
 ## 构建状态（2026-12-08 本轮）
 
@@ -304,8 +307,8 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
    `aohg.persistence.*`。
 5. **dsh-web 的 LLM 请求超时**：profiles/dsh.nix 已按 `networking.proxy` 注入
    `HTTP(S)_PROXY`；若日志仍超时，检查 `/etc/dsh/env` 是否包含代理变量。
-6. **Mech 完整构建**：virtualbox 扩展包修好后没跑完完整的 `nix build`；
-   Mech 已在真机运行 dinit（第 37 代），`mech-console` 仍只做过求值。
+6. **Mech 完整构建 / QEMU**：gen44 已完整构建并在真机运行；QEMU 集成测试、
+   `mech-console` 的实际启动仍未验证。
 7. **关机 unmount**：stage 2 已创建 `/bin/umount` 和 `/sbin/swapoff`，hook 返回
    非 0 让 helper 执行 `swapoff -a` + `umount -a -r`；`/nix`（以及来源
    `/persistent`）只能 remount 只读，因为 helper/plymouthd 还在 store 里运行。
