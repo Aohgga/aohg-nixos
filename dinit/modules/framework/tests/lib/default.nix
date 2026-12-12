@@ -1,7 +1,7 @@
 # the framework test driver library
 #
 # provides mkTest function for creating VM-based tests.
-# uses NixOS test driver with finit-specific extensions.
+# uses the NixOS test driver with the framework's test extensions.
 {
   pkgs,
   lib,

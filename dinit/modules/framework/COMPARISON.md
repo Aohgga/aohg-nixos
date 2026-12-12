@@ -12,7 +12,7 @@
 - Artix dinit：`refs` 中的 Artix/KaOS 服务布局 + Artix wiki
 - Chimera：`refs/dinit-chimera/services`
 - KaOS：`refs/kaos-core/dinit-services`
-- 本系统：`legion-dinit/hosts/legion/`、`modules/dinit/*`
+- 本系统：`hosts/Legion/`、`modules/framework/modules/dinit/*`
 
 ---
 
@@ -23,7 +23,7 @@
 | `system/aohg/primary-user.nix` | ✅ | `aohg` uid 1000、wheel/audio/video/input/render/seat/networkmanager |
 | `system/boot/boot.nix` | ✅ | 内核模块、microcode、内核参数、sysctl（split_lock / max_map_count / swappiness）已对齐 |
 | `system/core/environment.nix` | 🟡 | PATH、必要环境变量；不是完整 NixOS environment |
-| `system/core/hjem.nix` | ✅ | 直接运行 Legion generation 的 `hjem-activate` |
+| `modules/local/home.nix` | ✅ | `aohg.home` 在 dinit 任务里把 home 文件链接到 store |
 | `system/core/nix.nix` | 🟡 | trusted-users、flakes、caches；GC 用 cron，不是 systemd timer |
 | `system/core/overlays.nix` | ✅ | 直接 `pkgs.extend (import .../pkgs)` |
 | `system/core/user.nix` | ✅ | fish、密码、gnome-keyring PAM |
@@ -72,7 +72,7 @@
 | `hosts/Legion/.../filesystem.nix` | ✅ | tmpfs `/`、`/home`、xfs `/persistent`、vfat `/boot`、`/data` |
 | `hosts/Legion/.../xdg-dirs.nix` | 🟡 | 没有 xdg-user-dirs 生成 |
 | `apps/Game/steam.nix` | 🟡 | steam + protontricks + protonplus + steam-hardware udev 规则；millennium overlay 未接 |
-| `home/default.nix` | ✅ | 通过 hjem manifest |
+| `modules/local/home.nix` | ✅ | `aohg.home` 部署 home 文件 |
 
 ---
 
@@ -156,17 +156,17 @@
 
 - journald 语义：已有 `syslogd` + 每服务文件日志，但没有 `journalctl`（结构化/按 unit 过滤/coredump）。
 - `recovery`/`single` target：dinit 有 rescue 参数，但没有完整 target。
-- `update-notify`（nrs 已就绪，但通知脚本未接）。
+- `update-notify`：已接（`nixos/system/tools/update-notify.nix`，cron 每周检查）。
 - 完整 impermanence（目前是 bind 子集）。
 - qtengine 完整配置（现在只有 darkly 包/环境）。
 - noctalia 5.6.0 的 theme source bug：社区/内置/壁纸模式映射错误，属于上游问题。
-- hjem 家目录配置仍由 aohg-nixos 构建：dinit 侧在运行时从最新 NixOS generation 解析 `hjem-activate@.service`（`nrs hjem` 可查），改 home 仍需重建 aohg-nixos。
-- keyring 的 ssh 组件未启动（没有 `SSH_AUTH_SOCK`，ssh 密钥不自动加载）。
-- `autoSubUidGidRange` 未开启（`/etc/subuid`、`/etc/subgid` 为空，影响 rootless 容器）。
+- home 文件由 dinit 树自己的 `aohg.home`（`modules/local/home.nix`）部署，不依赖 hjem。
+- keyring 的 ssh 组件已通过 gnome-keyring PAM 和 `SSH_AUTH_SOCK` 启动。
+- `autoSubIdRange` 已开启（`modules/local/user.nix`），`/etc/subuid`、`/etc/subgid` 会生成。
 - Steam Millennium 未接；qtengine 只有包/环境变量，配置不完整。
 - `nrs switch` 是尽力而为的热切换：核心服务（dbus/elogind/polkit/greetd/NetworkManager）不热重启，内核/initrd 需重启，会话服务需重新登录。
 
 ## 4. 结论
 
 - **日常使用**：可以替代原 NixOS 系统，已经能长期跑桌面、开发、游戏、服务。
-- **完全替代原配置树**：还不能——`~/.config` 等 home 文件仍由 aohg-nixos 的 hjem 构建，删掉那棵树就无法再更新 home 配置。把 home 模块迁入 dinit 仓库是"完全替代"的最后一道门槛。
+- **完全替代原配置树**：可以——home 文件已由本树的 `aohg.home` 部署，两套树都能独立更新和日用；`systemd/` 保留作回退和对照。

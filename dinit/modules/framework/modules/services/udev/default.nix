@@ -228,54 +228,6 @@ in
       cfg.package
     ];
 
-    # adapted from the finit project's hotplug rules
-    dinit.legacy.services.udevd = {
-      description = "device event daemon (${cfg.package.pname})";
-      runlevel = "S12345789";
-      command = "${cfg.package}/bin/udevd --ready-notify=%n" + lib.optionalString cfg.debug " -D";
-      notify = "s6";
-      pidfile = "udevd";
-      log = { };
-      reload-signal = "none";
-      cgroup.system = { };
-    };
-
-    # Wait for udevd to start, then trigger coldplug events and module loading.
-    # The last 'settle' call waits for it to finalize processing all uevents.
-    dinit.legacy.run =
-      let
-        defaults = {
-          runlevel = "S";
-          conditions = "service/udevd/ready";
-          log = { };
-          cgroup.init = { };
-
-          priority = 1;
-        };
-      in
-      {
-        "udevadm@1" = defaults // {
-          description = "";
-          command = "${cfg.package}/bin/udevadm settle -t 0";
-        };
-        "udevadm@2" = defaults // {
-          description = "";
-          command = "${cfg.package}/bin/udevadm control --reload";
-        };
-        "udevadm@3" = defaults // {
-          description = "requesting device events";
-          command = "${cfg.package}/bin/udevadm trigger -c add -t devices";
-        };
-        "udevadm@4" = defaults // {
-          description = "requesting subsystem events";
-          command = "${cfg.package}/bin/udevadm trigger -c add -t subsystems";
-        };
-        "udevadm@5" = defaults // {
-          description = "waiting for udev to finish";
-          command = "${cfg.package}/bin/udevadm settle -t 30";
-        };
-      };
-
     environment.etc."udev/hwdb.bin" = lib.mkIf (cfg.packages != [ ]) { source = hwdbBin; };
     environment.etc."udev/rules.d".source = udevRulesFor {
       name = "udev-rules";
@@ -292,38 +244,7 @@ in
     boot.initrd = {
       path = [ config.services.udev.package ];
 
-      dinit.legacy.services.udevd = {
-        command = "/bin/udevd --ready-notify=%n";
-        notify = "s6";
-      };
 
-      dinit.legacy.run = {
-        "udevadm@1" = {
-          command = "udevadm settle -t 0";
-          conditions = "service/udevd/ready";
-          priority = 200;
-        };
-        "udevadm@2" = {
-          command = "udevadm control --reload";
-          conditions = "service/udevd/ready";
-          priority = 210;
-        };
-        "udevadm@3" = {
-          command = "udevadm trigger -c add -t devices";
-          conditions = "service/udevd/ready";
-          priority = 220;
-        };
-        "udevadm@4" = {
-          command = "udevadm trigger -c add -t subsystems";
-          conditions = "service/udevd/ready";
-          priority = 230;
-        };
-        "udevadm@5" = {
-          command = "udevadm settle -t 30";
-          conditions = "service/udevd/ready";
-          priority = 240;
-        };
-      };
 
       contents = [
         {

@@ -84,5 +84,21 @@ in
     # Improve compatibility with applications that allocate
     # a lot of memory, like modern games
     boot.kernel.sysctl."vm.max_map_count" = lib.mkDefault 1048576;
+
+    # systemd 的 50-default.conf 在 dinit 系统里没人应用，这里补上同样的
+    # 默认值（保护链接/常规文件/FIFO、核心转储名、网络默认队列等）。
+    boot.kernel.sysctl = {
+      "fs.protected_hardlinks" = lib.mkDefault 1;
+      "fs.protected_symlinks" = lib.mkDefault 1;
+      "fs.protected_regular" = lib.mkDefault 1;
+      "fs.protected_fifos" = lib.mkDefault 1;
+      "kernel.sysrq" = lib.mkDefault 16;
+      "kernel.core_uses_pid" = lib.mkDefault 1;
+      "net.core.default_qdisc" = lib.mkDefault "fq_codel";
+      "net.ipv4.conf.default.rp_filter" = lib.mkDefault 2;
+      "net.ipv4.conf.all.rp_filter" = lib.mkDefault 2;
+      "net.ipv4.conf.all.accept_source_route" = lib.mkDefault 0;
+      "net.ipv4.conf.all.promote_secondaries" = lib.mkDefault 1;
+    };
   };
 }

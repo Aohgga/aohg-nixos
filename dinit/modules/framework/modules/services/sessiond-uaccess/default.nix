@@ -68,21 +68,5 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    dinit.legacy.services.sessiond-uaccess = {
-      description = "grant device access to active local sessions";
-      conditions = "service/sessiond/ready";
-      command =
-        "${lib.getExe cfg.package} --log-target syslog --rules-dirs ${cfg.package}/share/sessiond-uaccess/rules "
-        + lib.optionalString (cfg.extraConfig != "") "--rules-dirs ${configFile}";
-      environment =
-        if cfg.debug then
-          {
-            LOG_LEVEL = "debug";
-          }
-        else
-          {
-            LOG_LEVEL = lib.mkDefault "info";
-          };
-    };
   };
 }

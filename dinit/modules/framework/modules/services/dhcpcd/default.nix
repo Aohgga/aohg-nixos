@@ -210,14 +210,15 @@ in
       inherit (cfg) debug;
     };
 
-    dinit.legacy.services.dhcpcd = {
-      description = "dhcp client";
-      command = "${lib.getExe cfg.package} " + lib.escapeShellArgs cfg.extraArgs;
-      conditions = "service/syslogd/ready";
-
-      path = lib.optionals config.programs.resolvconf.enable [
-        config.programs.resolvconf.package
-      ];
+    # --nobackground 让 dhcpcd 留在前台，dinit 才能监督它；否则它 fork
+    # 后 dinit 会以为服务退出并反复重启。
+    dinit.services.dhcpcd = {
+      type = "process";
+      command = "${lib.getExe cfg.package} --nobackground " + lib.escapeShellArgs cfg.extraArgs;
+      waits-for = [ "syslogd" ];
+      restart = true;
+      "restart-delay" = 1;
+      "log-type" = "buffer";
     };
 
     dinit.tmpfiles.rules = [

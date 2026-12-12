@@ -68,14 +68,6 @@ in
       });
     '';
 
-    dinit.legacy.services.rtkit-daemon = {
-      description = "RealtimeKit scheduling policy service";
-      command = "${cfg.package}/libexec/rtkit-daemon" + lib.optionalString cfg.debug " --debug";
-      conditions = "service/polkit/ready";
-      reload-signal = "none";
-
-      cgroup.root = { };
-    };
 
     users.users.rtkit = {
       isSystemUser = true;

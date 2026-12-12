@@ -120,23 +120,5 @@ in
       permissions = "u+rx,g+rx,o-rx";
     };
 
-    dinit.legacy.services.dbus = {
-      description = "d-bus message bus daemon";
-      runlevel = "S123456789";
-      conditions = "service/syslogd/ready";
-      command = "${cfg.package}/bin/dbus-daemon --nofork --system --syslog-only";
-      notify = "systemd";
-      cgroup.system = { };
-      log = mkIf cfg.debug { };
-
-      exec-start-pre = "${cfg.package}/bin/dbus-uuidgen --ensure";
-      environment = {
-        DBUS_VERBOSE = lib.mkIf cfg.debug 1;
-      };
-
-      reload-triggers = [
-        config.environment.etc."dbus-1".source
-      ];
-    };
   };
 }

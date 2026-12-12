@@ -1,7 +1,7 @@
 # Native dinit services for the core system.
 #
-# These are hand-written dinit-service(5) definitions, not a translation of
-# finit stanzas.  The framework configuration modules (users, /etc, package
+# These are hand-written dinit-service(5) definitions in the style of the
+# mature dinit distributions (Chimera, KaOS, Artix).  The framework configuration modules (users, /etc, package
 # options, mdev.conf, dbus config, ...) are still used for their *data*; only
 # the runtime is dinit.
 {
@@ -118,7 +118,11 @@ ${lib.concatMapStrings (fs:
     export GVFS_REMOTE_VOLUME_MONITOR_IGNORE=1
     export XDG_DATA_DIRS=/run/current-system/sw/share
     export NIXOS_USERS_PURE=true
-    exec ${accounts.package}/libexec/accounts-daemon${lib.optionalString accounts.debug " --debug"}
+    # dinit 系统没有 systemd-homed / tcb，accounts-daemon 会反复报
+    # "couldn't list homed users" 和 "Unable to open /etc/tcb"；这些探测
+    # 失败是预期行为，过滤掉以免刷屏，其他错误照常输出。
+    exec ${accounts.package}/libexec/accounts-daemon${lib.optionalString accounts.debug " --debug"} \
+      2> >(${pkgs.gnugrep}/bin/grep -v -E "couldn't list homed users|Unable to open /etc/tcb" >&2)
   '';
 
   dbusUnit = lib.optional dbus.enable "dbusd";
@@ -196,7 +200,7 @@ ${lib.concatMapStrings (fs:
     else
       "${pkgs.util-linux}/bin/agetty --noclear --login-program ${config.programs.shadow.package}/bin/login ${lib.escapeShellArgs getty.extraArgs} ${tty}${lib.optionalString (lib.hasPrefix "ttyS" tty) " 115200"}";
 
-  # Aggressive getty restart matches what finit does for a managed tty.
+  # Aggressive getty restart matches KaOS/Chimera behaviour for a managed tty.
   gettyService = tty: {
     type = "process";
     command = gettyCommand tty;
@@ -214,12 +218,9 @@ ${lib.concatMapStrings (fs:
   # every prerequisite themselves.
   taskOpt = n: lib.optional (tasks ? ${n}) n;
   earlyTargetDeps = [
-    "tmpfiles"
-    "local-fs"
-    "nix-store-perms"
-    "rcboot"
+    "early-console.target"
     "hostname"
-  ];
+  ] ++ lib.optional (config.dinit.services ? nix-store-perms) "nix-store-perms";
   localTargetDeps =
     [ "early-target" ]
     ++ lib.optionals udev.enable [ "udev-settle" ]
@@ -300,6 +301,70 @@ in
         login-target = {
           type = "internal";
           depends-on = loginTargetDeps;
+        };
+
+        # Chimera-style ordering sentinels for the network and time stages.
+        # Consumers depend on these targets instead of on individual daemons.
+        "network.target" = {
+          type = "internal";
+          depends-on = [ "local-target" ];
+        };
+
+        "time-sync.target" = {
+          type = "internal";
+          depends-on = [ "local-target" ] ++ lib.optional (config.dinit.services ? chronyd) "chronyd";
+        };
+
+        # Early-boot stages, mirroring dinit-chimera's early-* targets.
+        "early-prepare.target" = {
+          type = "internal";
+          depends-on = [ "tmpfiles" ];
+        };
+
+        "early-modules.target" = {
+          type = "internal";
+          depends-on = [ "early-prepare.target" ] ++ lib.optional (config.dinit.services ? rcboot) "rcboot";
+        };
+
+        "early-fs-pre.target" = {
+          type = "internal";
+          depends-on = [ "early-modules.target" ];
+        };
+
+        "early-fs-local.target" = {
+          type = "internal";
+          depends-on = [
+            "early-fs-pre.target"
+            "local-fs"
+          ];
+        };
+
+        "early-devices.target" = {
+          type = "internal";
+          depends-on = [ "early-fs-local.target" ] ++ deviceWait;
+        };
+
+        "early-console.target" = {
+          type = "internal";
+          depends-on = [ "early-devices.target" ];
+        };
+
+        # Manual rescue entries: `dinitctl start recovery` / `single`
+        # (root shell via sulogin).  Kept out of boot.d on purpose.
+        recovery = {
+          type = "process";
+          command = "${pkgs.util-linux}/bin/sulogin";
+          restart = false;
+          options = "starts-on-console";
+          enable = false;
+        };
+
+        single = {
+          type = "process";
+          command = "${pkgs.util-linux}/bin/sulogin";
+          restart = false;
+          options = "shares-console";
+          enable = false;
         };
 
 
@@ -444,7 +509,7 @@ in
           # directly when the name is not yet owned, which races this service
           # during boot and makes one of them exit 1.  --replace lets dinit's
           # instance take the bus name from any activated duplicate; the
-          # finit service in modules/services/polkit does the same.
+          # polkit module service does the same.
           command = "${polkit.package.out}/lib/polkit-1/polkitd --no-debug --replace${lib.optionalString polkit.debug " --log-level=debug"}";
           depends-on = dbusUnit;
           "smooth-recovery" = true;
@@ -670,7 +735,7 @@ in
         NetworkManager = {
           type = "process";
           command = "${nm.package}/bin/NetworkManager --no-daemon";
-          depends-on = dbusUnit;
+          depends-on = dbusUnit ++ [ "network.target" ];
           # Wi-Fi 后端（wpa_supplicant）起来之前 NM 会把无线标成 unavailable；
           # 等它一下，避免开机后要等 NM 重新探测 D-Bus 名称。
           waits-for = polkitDeps ++ lib.optional (config.dinit.services ? wpa_supplicant) "wpa_supplicant";

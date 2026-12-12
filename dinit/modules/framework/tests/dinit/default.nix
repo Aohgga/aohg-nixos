@@ -21,14 +21,6 @@
       # the test console is the serial port; this also proves agetty works
       services.getty.ttys = [ "ttyS0" ];
 
-      # reuse the test-driver backdoor script, but run it as a dinit process
-      # service instead of a finit service.
-      dinit.services.backdoor = {
-        type = "process";
-        command = config.dinit.legacy.services.backdoor.command;
-        restart = false;
-      };
-
       # a oneshot to prove boot.d ordering: it must run after the core
       # services reached "started".
       dinit.services.boot-msg = {

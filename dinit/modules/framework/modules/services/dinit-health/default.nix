@@ -173,19 +173,24 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable {
-    _module.args = {
-      inherit healthCheck userHealthCheck healthPkg;
-    };
+  config = lib.mkMerge [
+    # 健康检查脚本的模块参数始终提供：其他模块（例如 fcitx5 的 user service）
+    # 会引用它，即使本机禁用了 dinit-health 也要能求值。
+    {
+      _module.args = {
+        inherit healthCheck userHealthCheck healthPkg;
+      };
+    }
+    (lib.mkIf cfg.enable {
+      environment.systemPackages = [ healthPkg ];
 
-    environment.systemPackages = [ healthPkg ];
-
-    dinit.services.dinit-health = {
-      type = "scripted";
-      command = "${healthCheck}";
-      depends-on = [ "local-fs" ];
-      restart = false;
-      "log-type" = "buffer";
-    };
-  };
+      dinit.services.dinit-health = {
+        type = "scripted";
+        command = "${healthCheck}";
+        depends-on = [ "local-fs" ];
+        restart = false;
+        "log-type" = "buffer";
+      };
+    })
+  ];
 }

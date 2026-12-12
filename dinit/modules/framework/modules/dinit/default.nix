@@ -43,7 +43,7 @@ let
   ) cfg.taskGroups;
 
   # One-shot tasks (sysctl, tmpfiles, modprobe, ...).  Only dinit settings are
-  # carried over; finit-only keys such as conditions/runlevel are dropped.
+  # carried over; legacy keys such as conditions/runlevel are dropped.
   taskServices = lib.mapAttrs (
     name: task:
     {
@@ -65,6 +65,14 @@ let
     // lib.optionalAttrs (task ? "start-timeout") { "start-timeout" = task."start-timeout"; }
     // lib.optionalAttrs (task ? "stop-timeout") { "stop-timeout" = task."stop-timeout"; }
     // lib.optionalAttrs (task ? restart) { inherit (task) restart; }
+    # Ordering hints: tasks such as home-activate need to run before tmpfiles
+    # (which checks /home ownership) and may wait on specific services.
+    // lib.optionalAttrs (task ? before) {
+      before = if lib.isList task.before then task.before else [ task.before ];
+    }
+    // lib.optionalAttrs (task ? "waits-for") {
+      "waits-for" = if lib.isList task."waits-for" then task."waits-for" else [ task."waits-for" ];
+    }
   ) ungroupedTasks;
 
   # `enable = false` keeps the service file around (so it can be started
@@ -73,7 +81,21 @@ let
 
   # dinit --system starts the `boot` service, which in turn starts everything
   # symlinked into boot.d (the same convention KaOS/Chimera use).
-  services = taskServices // taskGroupServices // cfg.services // {
+  # Chimera-style device waits: a scripted service per configured device that
+  # blocks until the node exists, so consumers can `depends-on` it.
+  deviceWaitServices = lib.mapAttrs' (
+    name: device:
+    lib.nameValuePair "device-wait-${name}" {
+      type = "scripted";
+      command = pkgs.writeShellScript "dinit-device-wait-${name}" ''
+        while [ ! -e ${lib.escapeShellArg device} ]; do ${pkgs.coreutils}/bin/sleep 0.1; done
+      '';
+      restart = false;
+      "log-type" = "buffer";
+    }
+  ) cfg.deviceWaits;
+
+  services = taskServices // taskGroupServices // cfg.services // deviceWaitServices // {
     boot = {
       type = "internal";
       "waits-for.d" = "/etc/dinit.d/boot.d";
@@ -113,7 +135,7 @@ let
 
   # Stage-2 entry point.  Stage 1 (modules/dinit/initrd.nix
   # dinit.initrd.enable = false) has already mounted the root filesystem and
-  # switch_root'ed into $systemConfig.  Like finit's early-setup plugin
+  # switch_root'ed into $systemConfig.  Like KaOS/Chimera stage 2,
   # we have to run the activation script before starting the service manager,
   # otherwise /etc (and therefore /etc/dinit.d) does not exist.
   stage2 = pkgs.writeShellScript "dinit-stage2" ''
@@ -162,7 +184,7 @@ let
     read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/stage2
     install -m 0666 /dev/null /run/boot/greeter 2>/dev/null || true
 
-    # `init=` is reduced by finit stage 1 to the stage-2 toplevel entry point.
+    # `init=` is reduced by stage 1 to the stage-2 toplevel entry point.
     systemConfig=
     for o in $(cat /proc/cmdline); do
       case "$o" in
@@ -241,11 +263,27 @@ let
     # dinit's own messages go to --log-file, but the `shutdown(8)` helper it
     # execs writes to stdout ("Executing shutdown hook..."), which would land on
     # /dev/console and show text over the shutdown splash.
-    exec ${cfg.package}/bin/dinit --system --system-mgr --quiet \
+    # dinit_* kernel parameters (Chimera convention): the boot menu can
+    # temporarily change quiet mode and logging without rebuilding.
+    _dinit_quiet=--quiet
+    _dinit_levels=
+    _dinit_logfile=${
+      if cfg.logDir != null then "${cfg.logDir}/dinit.log" else "/run/dinit.log"
+    }
+    for _o in $(cat /proc/cmdline); do
+      case "$_o" in
+        dinit_quiet=0) _dinit_quiet= ;;
+        dinit_quiet=1) _dinit_quiet=--quiet ;;
+        dinit_log_level=*) _dinit_levels="$_dinit_levels --log-level ''${_o#*=}" ;;
+        dinit_console_level=*) _dinit_levels="$_dinit_levels --console-level ''${_o#*=}" ;;
+        dinit_auto_recovery=1) _dinit_levels="$_dinit_levels --auto-recovery" ;;
+        dinit_log_file=*) _dinit_logfile="''${_o#*=}" ;;
+      esac
+    done
+
+    exec ${cfg.package}/bin/dinit --system --system-mgr $_dinit_quiet $_dinit_levels \
       --services-dir /etc/dinit.d --env-file /etc/dinit/environment \
-      --socket-path /run/dinitctl --log-file ${
-        if cfg.logDir != null then "${cfg.logDir}/dinit.log" else "/run/dinit.log"
-      } >>/run/dinit-console.log 2>&1
+      --socket-path /run/dinitctl --log-file "$_dinit_logfile" >>/run/dinit-console.log 2>&1
   '';
 
   # systemd-analyze style boot timing.  Stage 1 (initrd/switchroot), stage 2
@@ -444,6 +482,17 @@ in
       '';
     };
 
+    deviceWaits = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = ''
+        Device paths, keyed by name.  Each one produces a
+        `device-wait-<name>` scripted service that blocks until the device
+        node exists; other services can `depends-on` it.  This is the
+        simplified Chimera `device@` equivalent: static devices that exist by
+        the time the service manager starts.
+      '';
+    };
 
     taskGroups = lib.mkOption {
       type = lib.types.attrsOf (lib.types.listOf lib.types.str);
@@ -592,7 +641,11 @@ in
       "PATH=/run/current-system/sw/bin:/bin:/sbin\n"
       + lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") cfg.environment);
     environment.etc."tmpfiles.d/dinit.conf".text = lib.concatStrings (
-      map (line: line + "\n") cfg.tmpfiles.rules
+      # /var/tmp 是 FHS 标准目录，flatpak 的 revokefs-fuse 等工具会在里面
+      # 建临时目录；btrfs-wipe 之后的 root 子卷里没有它，必须由 tmpfiles 建。
+      # 各模块可能重复登记同一路径（例如 /var/log），这里统一去重，避免
+      # systemd-tmpfiles 每次启动报 "Duplicate line"。
+      map (line: line + "\n") (lib.unique (cfg.tmpfiles.rules ++ [ "d /var/tmp 1777 root root -" ]))
     );
     # dinit's shutdown(8) runs this hook after all services have stopped and
     # just before it performs the poweroff/reboot syscall.  Its own

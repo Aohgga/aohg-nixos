@@ -65,27 +65,14 @@ let
     find $out -type d -exec chmod 0755 {} +
   '';
 
-  umbrielStart = pkgs.writeShellScript "umbriel-dinit-start" ''
-    cfg="$HOME/.config/umbriel/config.dinit.toml"
-    if [ -f "$cfg" ]; then
-      exec ${umbriel.package}/bin/umbriel -c "$cfg"
-    fi
-    exec ${umbriel.package}/bin/umbriel
-  '';
-
   umbrielServices = lib.optionalAttrs umbriel.enable {
     umbriel = {
-      type = "process";
-      command = "${umbrielStart}";
-      "working-dir" = "$HOME";
+      # umbriel 1.0.0 的 start-umbriel 在 dinit 下自己启动 compositor（作为登录
+      # 会话子进程，用 FIFO 报告 ready），然后 `dinitctl trigger umbriel`。
+      # 所以这个服务是 triggered 的会话锚点，不跑进程。
+      type = "triggered";
       restart = false;
-      options = "start-interruptible";
-      "failure-conditions" = "process-fails";
-      "start-timeout" = 30;
-      "stop-timeout" = 5;
-      "log-type" = "file";
-      logfile = "$HOME/.umbriel-dinit.log";
-      "ready-notification" = "pipevar:UMBRIEL_DINIT_READY_FD";
+      "log-type" = "buffer";
       depends-on = [
         "dbus"
         "dbus-setenv"
@@ -243,7 +230,7 @@ let
     user-dirs = {
       type = "scripted";
       command = pkgs.writeShellScript "dinit-user-dirs" ''
-        home="''${HOME:-${config.users.users.aohg.home}}"
+        home="''${HOME:-$(eval echo ~$(id -un))}"
         ${pkgs.coreutils}/bin/mkdir -p "$home/.config/dinit.d/boot.d" "$home/.config/dinit.d/umbriel-session.d"
       '';
       restart = false;
@@ -470,6 +457,11 @@ in
       dinit.services.turnstiled = {
         type = "process";
         command = "${pkgs.turnstile}/bin/turnstiled";
+        # systemd 的用户会话默认 nofile 是 524288，dinit 没有这个默认；
+        # Proton/wineserver 要求 524288，否则游戏在 logo 阶段崩溃。
+        # turnstiled 是 dinit --user 的父进程，用户会话里的所有进程
+        # （umbriel、Steam、游戏）都继承这个限制。
+        "rlimit-nofile" = 524288;
         depends-on = [
           "tmpfiles"
           "local-fs"

@@ -52,16 +52,6 @@ in
 
     services.dbus.packages = [ cfg.package ];
 
-    dinit.legacy.services.sessiond-power = {
-      description = "Power action handler for sessiond";
-      conditions = [
-        "service/sessiond/ready"
-      ];
-      command = "${lib.getExe cfg.package} --config ${configFile} --log-target syslog";
-      environment = {
-        LOG_LEVEL = if cfg.debug then "debug" else lib.mkDefault "info";
-      };
-    };
 
     services.sessiond-power.settings = {
       reboot = lib.mkDefault [ "/run/current-system/sw/bin/reboot" ];

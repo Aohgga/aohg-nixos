@@ -184,35 +184,7 @@ in
 
     environment.etc."mdev.conf".text = config.services.mdevd.hotplugRules;
 
-    dinit.legacy.services.mdevd = {
-      description = "device event daemon (mdevd)";
-      command =
-        "${cfg.package}/bin/mdevd -D %n -F /run/current-system/firmware -f ${
-          config.environment.etc."mdev.conf".source
-        }"
-        + lib.optionalString (cfg.nlgroups != null) " -O ${toString cfg.nlgroups}"
-        + lib.optionalString cfg.debug " -v 3";
-      runlevel = "S12345789";
-      cgroup.init = { };
-      notify = "s6";
-      log = { };
 
-      # TODO: now we're hijacking `env` and no one else can use it...
-      path = [
-        config.programs.coreutils.package
-        pkgs.execline
-        pkgs.util-linux
-      ];
-    };
-
-    dinit.legacy.run.coldplug = {
-      description = "cold plugging system";
-      command = "${cfg.package}/bin/mdevd-coldplug" + lib.optionalString cfg.debug " -v 3";
-      runlevel = "S";
-      conditions = "service/mdevd/ready";
-      cgroup.init = { };
-      log = { };
-    };
 
     system.switch.inhibitors.device-manager = "mdevd";
 
@@ -224,16 +196,7 @@ in
         pkgs.util-linux
       ];
 
-      dinit.legacy.services.mdevd = {
-        command = "mdevd -D %n -O 2";
-        notify = "s6";
-      };
 
-      dinit.legacy.run.coldplug = {
-        command = "mdevd-coldplug -O 2";
-        conditions = "service/mdevd/ready";
-        priority = 300;
-      };
 
       contents = [
         {

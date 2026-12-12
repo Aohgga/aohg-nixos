@@ -6,7 +6,7 @@
 # usage:
 #   nix-build tests                   # build all tests
 #   nix-build tests -A boot           # build specific test
-#   nix-build tests -A finit          # build test made of several files (finit/default.nix)
+#   nix-build tests -A dinit           # build the dinit boot test
 #
 # interactive mode:
 #   nix-build tests -A boot.driverInteractive

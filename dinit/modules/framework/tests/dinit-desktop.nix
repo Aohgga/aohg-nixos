@@ -18,12 +18,6 @@
       # use greetd's simple terminal greeter in the VM
       services.greetd.settings.default_session.command = "${pkgs.greetd}/bin/agreety --cmd /bin/sh";
 
-      dinit.services.backdoor = {
-        type = "process";
-        command = config.dinit.legacy.services.backdoor.command;
-        restart = false;
-      };
-
       dinit.services.boot-msg = {
         type = "scripted";
         command = pkgs.writeShellScript "dinit-boot-msg" ''

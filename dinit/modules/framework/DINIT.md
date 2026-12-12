@@ -1,8 +1,18 @@
-# nixos-dinit：把 finit 换成 dinit
+# framework 的 dinit 实现
 
-这个目录是 框架 的副本，目标是让整台机器**只有 dinit**，不再运行 finit。
-当前状态：stage 1、stage 2、core services、桌面会话（turnstile + umbriel）都在
-dinit 上；测试配置的系统闭包里 `finit` 引用为 0。
+framework 是一个纯 dinit 的 NixOS 式系统实现，参照成熟 dinit 发行版（Chimera
+Linux、KaOS、Artix）的写法：
+
+- 服务是手写的 `dinit-service(5)` 文件，由 `dinit.services` 渲染，统一进 `boot.d`；
+- 用 Chimera 风格的 ordering target（`early-*`、`local-target`、`login-target`、
+  `network.target`、`time-sync.target`）代替服务之间的硬编码依赖顺序；
+- 一次性任务合并成 `rcboot`（KaOS/Chimera 的做法）；
+- 设备管理用 udev（保留 systemd 的 udev 和 tmpfiles，和 KaOS 相同选择）；
+- 用户会话用 turnstile（Chimera 的 `turnstiled` + `pam_turnstile`）；
+- `dinit_*` 内核 cmdline 参数（`dinit_quiet`、`dinit_log_level` 等）与 Chimera 对齐。
+
+stage 1、stage 2、core services、桌面会话（turnstile + umbriel）都在 dinit 上，
+系统闭包里没有 systemd 进程。
 
 ```
 kernel
@@ -17,7 +27,7 @@ kernel
                       └─ boot → boot.d/*
                            tmpfiles hostname sysctl modprobe remount-nix-store
                            local-fs suid-sgid-wrappers
-                           mdevd（+coldplug）或 udevd（+trigger/settle）
+                           udevd（+trigger/settle）或 mdevd（+coldplug）
                            dbusd polkitd seatd accounts-daemon NetworkManager
                            turnstiled greetd
 ```
@@ -37,43 +47,53 @@ greetd/noctalia-greeter
                            └─ $HOME/.config/dinit.d/umbriel-session.d/*
 ```
 
-## 改了什么
+## 文件
 
 | 文件 | 作用 |
 | --- | --- |
-| `modules/dinit/default.nix` | `dinit.enable`、`dinit.services`；渲染系统服务、生成 `boot` + `boot.d`；stage-2 脚本 |
+| `modules/dinit/default.nix` | `dinit.enable`、`dinit.services`；渲染系统服务、生成 `boot` + `boot.d`；stage-2 脚本；`dinit_*` cmdline 参数；`dinit.deviceWaits` |
 | `modules/dinit/initrd.nix` | 脚本化 stage 1：挂 root + switch_root；by-uuid 用 blkid 解析 |
-| `modules/dinit/services.nix` | 原生系统服务（tmpfiles、udev/mdevd、dbus、polkit、seatd、greetd、NM、turnstiled、…） |
-| `modules/dinit/user.nix` | 用户 dinit 实例：turnstiled、`dinit.userServices`、session dbus、umbriel 服务、PAM |
+| `modules/dinit/services.nix` | 原生系统服务（tmpfiles、udev/mdevd、dbus、polkit、seatd、greetd、NM、turnstiled、…）；early/local/login/network/time-sync targets；`single`/`recovery` |
+| `modules/dinit/user.nix` | 用户 dinit 实例：turnstiled、`dinit.userServices`、session dbus、umbriel 服务、PAM、linger |
 | `modules/dinit/switch-to-configuration.sh` | dinit 版 rebuild 脚本（`dinitctl reload`） |
-| `legion-dinit/hosts/legion/` | 按 aohg-nixos 的 Legion 配置写的 profile（tmpfs 根、/persistent、无 LUKS/LVM） |
 | `tests/dinit*` | QEMU 测试：boot、udev、桌面栈、用户实例 |
-| `modules/finit/*.nix` | dinit 模式下不渲染 `/etc/finit.d`、不安装 finit；选项保留给配置层 |
-| `modules/system/nixos-compat.nix` | `systemd-tmpfiles` shim 在 dinit 模式下指向真正的 systemd-tmpfiles |
-| `modules/boot/default.nix` | 修了只读 `/nix/store` 上 `chown -f` 仍退出 1 的问题 |
-| `modules/system/activation/default.nix` | dinit 模式选择 dinit 版 switch-to-configuration |
 
 ## 系统服务
 
 | 服务 | 说明 |
 | --- | --- |
-| `tmpfiles` | `systemd-tmpfiles --create --boot` 跑 框架 生成的 tmpfiles 规则 |
+| `tmpfiles` | `systemd-tmpfiles --create --boot` 跑框架生成的 tmpfiles 规则 |
 | `hostname` / `sysctl` / `modprobe` | 内核 hostname、sysctl、`boot.kernelModules` |
 | `remount-nix-store` | `/nix/store` 只读 bind |
 | `local-fs` | 设备管理器就绪后 `mount -a`（/boot、/data、/run/wrappers 等） |
 | `suid-sgid-wrappers` | 生成 `/run/wrappers` |
-| `mdevd` + `mdevd-coldplug` | `mdevd -D 4`，`ready-notification = pipefd:4` |
 | `udevd` + `udev-trigger` + `udev-settle` | `udevd --ready-notify=4`，`udevadm trigger/settle` |
+| `mdevd` + `mdevd-coldplug` | `mdevd -D 4`，`ready-notification = pipefd:4` |
 | `dbusd` | `dbus-daemon --system --nofork --print-address=4` |
 | `polkitd` | polkitd，依赖 dbusd |
 | `seatd` | `seatd -n 4 -u root -g seat` |
 | `accounts-daemon` | accountsservice（noctalia-greeter 需要） |
-| `NetworkManager` | `NetworkManager --no-daemon` |
+| `NetworkManager` | `NetworkManager --no-daemon`，依赖 `network.target` |
 | `turnstiled` | 登录/会话跟踪 + 启动每用户 dinit |
 | `greetd` | greetd，依赖 dbusd/seatd |
 
 设备管理器二选一：`services.mdevd` 或 `services.udev`；同时开会触发 assertion。
 `modprobe` 对 mdevd 是 `waits-for` 软依赖，缺模块不会拖垮设备管理器。
+
+### ordering targets
+
+| target | 含义 |
+| --- | --- |
+| `early-prepare.target` | tmpfiles 完成 |
+| `early-modules.target` | rcboot（modprobe/sysctl/keymap 等与启动顺序无关的 oneshot） |
+| `early-fs-pre.target` / `early-fs-local.target` | 本地文件系统已挂载 |
+| `early-devices.target` | 设备管理器冷插拔就绪 |
+| `early-console.target` | 控制台/keymap 就绪 |
+| `early-target` | 早期启动完成（服务可依赖它） |
+| `local-target` | 本地系统就绪 |
+| `login-target` | 登录链就绪（dbus/elogind/polkit/turnstiled） |
+| `network.target` | 网络阶段开始（NetworkManager 依赖它；需要网络的服务依赖它） |
+| `time-sync.target` | 时间同步服务已启动（chronyd） |
 
 ## 用户 dinit 实例与 umbriel
 
@@ -86,22 +106,33 @@ greetd/noctalia-greeter
   （umbriel、umbriel-session）只按需启动，不进 boot.d。
 - session bus 监听 `$XDG_RUNTIME_DIR/bus`，turnstile 会把
   `DBUS_SESSION_BUS_ADDRESS=unix:path=...` 导出到登录环境。
-- profile 里 pin 了 umbriel 0.1.0（`fetchFromGitHub`，rev 8cdbef…），nixpkgs 里的
-  旧版没有 dinit 支持；`start-umbriel` 0.1.0 会通过 `dinitctl --user` 启动
-  `umbriel` / `umbriel-session`。
-- 用户 dinit 实例启动时会先建 `$HOME/.config/dinit.d/{boot.d,umbriel-session.d}`。
 - umbriel 的 dinit 用户服务由本模块生成（`type = process`、`ready-notification =
   pipevar:UMBRIEL_DINIT_READY_FD`、`depends-on: dbus`），`start-umbriel` 通过
   `dinitctl --user` 自动发现用户实例；`dinit.umbriel.package` 指向 umbriel 包。
+- 用户 dinit 实例启动时会先建 `$HOME/.config/dinit.d/{boot.d,umbriel-session.d}`。
+
+## 调试参数
+
+内核 cmdline 上可以临时加（不需要重建）：
+
+| 参数 | 作用 |
+| --- | --- |
+| `dinit_quiet=0` | 关闭 dinit 的 quiet 模式（显示服务启动/停止） |
+| `dinit_log_level=<level>` | 设置 dinit 日志级别 |
+| `dinit_console_level=<level>` | 设置控制台日志级别 |
+| `dinit_log_file=<path>` | 覆盖 dinit 日志文件 |
+| `dinit_auto_recovery=1` | 打开 dinit 的 `--auto-recovery` |
+| `dinit.rescue` | 在 stage 2 进入 root rescue shell（不启动 dinit） |
 
 ## 测试
+
+在 `modules/framework` 目录执行：
 
 ```sh
 nix-build tests -A dinit          # mdevd + core services
 nix-build tests -A dinit-udev     # udev 路线
 nix-build tests -A dinit-desktop  # seatd + polkit + accounts-daemon + greetd
 nix-build tests -A dinit-user     # turnstiled → dinit --user → session dbus → umbriel 服务
-nix-build tests -A boot           # finit 原路径，无回归
 ```
 
 `dinit-user` 里用 `su - aohg` 打开一个 PAM session，验证：
@@ -117,9 +148,9 @@ nix-build tests -A boot           # finit 原路径，无回归
   `pkgs.runtimeShell`（非交互 bash），initrd 的 `pathEnv` 要显式带
   `pkgs.bashNonInteractive`。
 - initramfs 根里没有 `/proc`、`/sys`、`/dev` 目录，`mount` 前必须 `mkdir -p`。
-- `poweroff`/`reboot` 同时由 finit 和 dinit 提供；PATH 里 finit 会赢，用
-  `lib.hiPrio cfg.package` 让 dinit 的关机工具优先。
-- 框架 的 activation 必须在 dinit 之前跑，否则 `/etc/dinit.d` 不存在。
+- `poweroff`/`reboot` 由 dinit 包提供；PATH 里要让 dinit 的关机工具优先，用
+  `lib.hiPrio cfg.package`。
+- 框架的 activation 必须在 dinit 之前跑，否则 `/etc/dinit.d` 不存在。
 - stage 1 必须先把 `/run` 挂成 tmpfs，再挂 `/run/wrappers`；否则 stage 2 在
   `/run` 上再挂 tmpfs 会把 `/run/wrappers` 盖掉。
 - 用户服务目录不能放在 `/etc/dinit.d/user`：`/etc/dinit.d` 整个是指向 store 的
@@ -141,7 +172,7 @@ nix-build tests -A boot           # finit 原路径，无回归
   因为个别挂载失败就阻塞 wrappers/dbus。
 - 登录失败先看密码：`users.users.<name>.passwordFile` 指向的哈希文件必须在
   activation 时存在；agenix 没移植时要手动放到 `/persistent`。
-- 能登录但命令都找不到：框架 的 `/etc/profile` 不设置 PATH，`login` 又可能先用
+- 能登录但命令都找不到：框架的 `/etc/profile` 不设置 PATH，`login` 又可能先用
   内置默认 PATH，`pam_env` 的 `DEFAULT` 不会覆盖它。用 profile.d/bashrc 补
   PATH，并用 `security.pam.environment.PATH.override` 强制 PAM 会话的 PATH。
 - 脚本 stage-1 必须加载 `boot.initrd.availableKernelModules`，不能只加载
@@ -149,56 +180,23 @@ nix-build tests -A boot           # finit 原路径，无回归
   `blkid -U` 找不到设备，mount 会报 `can't lookup blockdev`，后面连带
   `/nix` bind 和 stage-2 init 都失败。
 
-## Legion profile
-
-`legion-dinit/hosts/legion/` 按 `hosts/Legion` 写：
-
-- `/`、`/home` 是 tmpfs（各 25%）；`/persistent` 是 xfs（by-uuid）；
-  `/nix` bind 自 `/persistent/nix`；`/boot` vfat；`/data` xfs。
-- 没有 LUKS/LVM；`swapDevices = []`。
-- `services.udev`、NetworkManager、openssh、polkit、seatd、accounts-daemon、
-  greetd、turnstiled、umbriel 用户服务。
-- greeter 暂时是 `agreety --cmd start-umbriel`；noctalia-greeter 在外部 flake 里，
-  接进来后把 `services.greetd.settings.default_session.command` 换掉即可。
-- 已按真机配置打开 `hardware.nvidia`（legacy_580、closed、modesetting）、
-  `hardware.graphics`（Intel media driver + vulkan-loader）、intel-ucode 和
-  linux-firmware。NVIDIA 模块在 stage 2 由 modprobe 加载，不在 initrd 里。
-- `legion-dinit/hosts/legion/profiles/console.nix` 是第一次启动用的控制台变体（关掉 greetd/umbriel，
-  起 tty1/ttyS0 的 getty）。
-
 ## 已知边界
 
-- stage 1 只支持简单文件系统（tmpfs/ext4/xfs/btrfs/9p/bind）；按用户配置不需要
-  LUKS/LVM。
+- stage 1 只支持简单文件系统（tmpfs/ext4/xfs/btrfs/9p/bind）；需要 LUKS/LVM
+  时得额外写 stage-1 脚本。
 - `systemd-tmpfiles` 仍是 systemd 包里的独立工具（KaOS 也保留）；系统里没有
   systemd 进程。
-- NVIDIA 驱动已经按配置接上，但没有在真机上验证过；固件通过 activation 设置的
-  kernel firmware path 从 store 加载，initrd 里只有 intel-ucode。
-- noctalia-greeter / noctalia shell 需要从外部 flake 接进来。
 - `nixos-rebuild switch` 的 dinit 版只做 best-effort 的 `dinitctl reload`。
-
-## 下一步
-
-1. 把 noctalia-greeter 和 umbriel 的 flake 输入接进 profile，真机验证图形登录。
-2. 按 [VERIFY.md](./VERIFY.md) 在 Legion 上做 console → desktop 两级验证。
-3. pipewire/wireplumber 用户服务（同样用 `dinit.userServices`）。
-
-## 包来源（无硬编码 store 路径）
-
-所有之前从旧 NixOS 系统借用的 store 路径都已替换：
-
-- `steam`、`gpu-screen-recorder`、`qtengine` → 直接用 nixpkgs（qtengine 从 0.2.3 升到 0.2.4）；
-- `luciole`、`appimage-manager`、`dsh` → 加到 `.tack` 的 pin，源码构建；
-  appimage-manager 的 FHS rootfs 从它的 flake 复制到 `legion-dinit/pkgs/appimage-fhs-rootfs.nix`；
-- dsh 用 deepseek-harness 的 overlay + 它自己的 nixpkgs（钉在 flake.lock）构建，
-  系统 nix 设置里加了 `https://deepseek-harness-nix.cachix.org` 作为 substituter；
-- `qtengine-config.json` 已作为普通文件放进 `hosts/legion/desktop/`。
-
-仓库里已经不再有 `/nix/store/...` 字面量（`grep -rn '/nix/store/' --include=*.nix` 为空）。
+- `dinit.legacy.services.*` 是 finit 时代字段的兼容选项，dinit 模式不渲染、
+  不生成服务。本仓库保留的服务模块已经不再定义 inert legacy 服务：原生服务在
+  `modules/dinit/services.nix`（dbus/polkit/seatd/greetd/rtkit/udev/
+  accounts-daemon/mdevd），dhcpcd 已迁移为原生服务，nftables 用
+  `dinit.tasks.nftables`；`dinit.legacy` 只留下给尚未迁移的 programs
+  （cosmic-greeter/regreet）和测试。新服务一律用 `dinit.services.<name>`。
 
 ## 重启/关机
 
-`loginctl reboot`、`loginctl poweroff` 可以正常使用，而且**是干净的 dinit 关机**：
+`loginctl reboot`、`loginctl poweroff` 可以正常使用，而且是干净的 dinit 关机：
 
 - elogind 处理 `org.freedesktop.login1.reboot` 时先跑
   `/etc/elogind/system-shutdown`（或编译期路径）里的钩子脚本，然后

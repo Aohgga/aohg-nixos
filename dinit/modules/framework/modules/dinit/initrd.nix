@@ -1,14 +1,14 @@
 # Minimal, scripted stage 1 for dinit systems.
 #
-# the framework's regular initramfs runs finit as the initramfs PID 1, which mounts the
-# root filesystem and switch_roots into the stage-2 init.  This module replaces
-# that with a plain shell script so that no finit process is involved at all:
+# Chimera/KaOS style scripted stage 1: the kernel starts a plain shell script
+# that mounts the root filesystem and switch_roots into the stage-2 init.  No
+# separate init process runs inside the initramfs.
 #
 #   kernel -> /init (this script) -> switch_root -> dinit stage 2
 #
 # It intentionally supports only the "simple" filesystems (tmpfs, ext4, xfs,
-# btrfs, 9p, bind mounts).  LUKS/LVM/ZFS/network roots still need the finit
-# based stage 1 (or additional scripting).
+# btrfs, 9p, bind mounts).  LUKS/LVM/ZFS/network roots need an additional
+# stage-1 script.
 {
   config,
   lib,

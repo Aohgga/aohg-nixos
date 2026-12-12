@@ -125,18 +125,6 @@ in
     services.dbus.packages = packages;
     services.udev.packages = packages;
 
-    dinit.legacy.services.network-manager = {
-      description = "network manager service";
-      conditions = [
-        "service/dbus/ready"
-      ]
-      ++ lib.optionals config.services.polkit.enable [ "service/polkit/ready" ];
-      command = "${cfg.package}/bin/NetworkManager -n";
-
-      reload-triggers = [
-        config.environment.etc."NetworkManager/conf.d/00-nixos.conf".source
-      ];
-    };
 
     users.groups = {
       networkmanager.gid = config.ids.gids.networkmanager;

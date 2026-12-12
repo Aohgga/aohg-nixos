@@ -91,14 +91,14 @@ in
       "boot.panic_on_fail"
     ];
 
-    services.sysklogd.enable = true;
+    dinit.services.syslogd.enable = true;
 
-    environment.etc."syslog.conf".source = pkgs.writeText "syslog.conf" ''
+    environment.etc."syslog.conf".source = lib.mkForce (pkgs.writeText "syslog.conf" ''
       # log *all* messages to console so they're visible in tests
       *.* /dev/console
 
       include /etc/syslog.d/*.conf
-    '';
+    '');
 
     # add /etc/hosts entries for all test nodes
     networking.hosts = lib.listToAttrs (

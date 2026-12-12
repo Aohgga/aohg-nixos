@@ -281,6 +281,8 @@ in
         @audio   -   rtprio     95
         @audio   -   nice       -19
         @audio   -   memlock    4194304
+        # systemd 的 DefaultLimitMEMLOCK 是 64M；dinit 没有默认，补上。
+        *        -   memlock    67108864
       '';
 
       "pipewire".source = "${configDir}";

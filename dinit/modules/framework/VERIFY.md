@@ -1,19 +1,24 @@
 # 怎么验证 nixos-dinit
 
-分三层验证，别一上来就把它当日常系统启动：
+分三层回归验证。当前 Mech 日常运行 dinit，Legion 仍保留 systemd 版 entry 作回退：
 
 1. 自动测试（QEMU，几分钟）
-2. Legion 文件系统 + 控制台启动（真机，第一次）
+2. Legion 文件系统 + 控制台启动（真机）
 3. 桌面会话（greetd + turnstile + umbriel）
 
-出问题随时可以从 systemd-boot 菜单回到原来的 NixOS entry。
+出问题随时可以从 systemd-boot 菜单切到另一套 entry。
 
 ## 1. 自动测试
 
 ```sh
-cd nixos-dinit/nixos-dinit
+cd dinit/modules/framework
 
-nix-build tests -A dinit          # mdevd + core services
+nix-instantiate tests -A dinit          # 先求值，确认测试模块没有坏
+nix-instantiate tests -A dinit-udev
+nix-instantiate tests -A dinit-desktop
+nix-instantiate tests -A dinit-user
+
+nix-build tests -A dinit          # mdevd + core services（需要 KVM，运行 QEMU）
 nix-build tests -A dinit-udev     # udev
 nix-build tests -A dinit-desktop  # seatd + polkit + accounts-daemon + greetd
 nix-build tests -A dinit-user     # turnstiled → dinit --user → dbus → umbriel 服务
@@ -28,56 +33,49 @@ nix-build tests -A boot           # 原测试路径，确认没有回归
 | `dinit-udev` | udev 冷插拔、`udevadm info`、dbus、getty |
 | `dinit-desktop` | polkitd/seatd/accounts-daemon/greetd 都能起来 |
 | `dinit-user` | PAM → turnstiled → `dinit --user` → session dbus；`dinitctl --user list`；umbriel 服务文件 |
-| `boot` | finit 路径不受影响 |
+| `boot` | classic 启动路径不受影响 |
 
 ## 2. Legion 文件系统 + 控制台启动
 
 先构建 **console-only** 变体（没有 greetd/umbriel，避免显卡问题干扰启动链）：
 
 ```sh
-nix-build legion-dinit/profiles/legion-system.nix -A bootFiles \
-  --arg profile ./hosts/legion/profiles/console.nix
+cd dinit
+nix-build profiles/system.nix -A bootFiles \
+  --arg profile ./hosts/Legion/profiles/console.nix
 ```
 
 产物：
 
 ```
-result/dinit/bzImage
-result/dinit/initrd
+result/dinit/uki.efi
 result/loader/entries/dinit.conf
+result/install
 ```
 
 看一下 entry：
 
 ```sh
 cat result/loader/entries/dinit.conf
-# options console=tty0 loglevel=4 init=/nix/store/...-dinit-system/init
+# title NixOS (Generation @GEN@ dinit UKI …)
+# efi /dinit/gen-@GEN@/uki.efi
 ```
 
-确认 `init=` 指向的路径存在（构建会把它带进 closure）：
+确认 UKI 和 installer 都在产物里：
 
 ```sh
-ls -l "$(sed -n 's/.*init=\([^ ]*\).*/\1/p' result/loader/entries/dinit.conf)"
+ls -l result/dinit/uki.efi result/install
 ```
 
-本机已经实际构建过这套产物（2026-12-06）：
-
-```
-bzImage  14 MB
-initrd   33 MB   # 第一段 cpio 是 intel-ucode，GenuineIntel.bin
-init     -> .../dinit-stage2  （entry 里的 init= 路径存在）
-```
-
-装到 /boot（保留原 NixOS entry）：
+安装到 /boot（保留另一套 entry）：
 
 ```sh
-sudo mkdir -p /boot/dinit
-sudo cp result/dinit/bzImage result/dinit/initrd /boot/dinit/
-sudo cp result/loader/entries/dinit.conf /boot/loader/entries/
-bootctl list      # 应该能看到 "NixOS (dinit)"
+./result-sys/sw/bin/nrs boot
+ls /boot/loader/entries/           # 应该能看到 dinit-gen-N.conf
 ```
 
-重启，systemd-boot 菜单选 **NixOS (dinit)**。
+`nrs boot` 会构建、安装 UKI/entry、注册 generation；重启后 systemd-boot 菜单选
+**NixOS (dinit)**。
 
 > 构建必须在 Legion 上做，或者把 closure `nix copy` 过去：stage 1 会把
 > `/nix` bind 到 `/persistent/nix`，store 路径必须在那个持久分区里。
@@ -103,7 +101,7 @@ sudo dinitctl status local-fs    # /boot /data /run/wrappers
 findmnt /nix /persistent /home    # 布局对不对
 mount | grep -E 'persistent|nix|home'
 systemctl                         # command not found
-pgrep -a finit                    # 没有输出
+pgrep -a systemd                  # 没有输出
 journalctl                        # command not found
 ```
 
@@ -130,8 +128,9 @@ sudo dinitctl status <service>
 console 变体验证通过后，再构建完整 profile：
 
 ```sh
-nix-build legion-dinit/profiles/legion-system.nix -A bootFiles
-# 覆盖 /boot/dinit 和 entry，重启选 dinit
+cd dinit
+nix-build profiles/system.nix -A bootFiles --arg profile ./hosts/Legion/profiles/dsh.nix
+# 安装：./result-sys/sw/bin/nrs boot，然后重启选 dinit
 ```
 
 完整 profile 的链路：
@@ -231,14 +230,9 @@ wrappers → dbus → NM/polkit 全部拖死。
 - dbus 对 `suid-sgid-wrappers` 从 `depends-on` 改成 `waits-for`，wrapper 失败不影响
   session bus。
 
-登录密码：`Login incorrect` 是因为 agenix 没移植，`users.users.aohg.passwordFile`
-指向了 `/persistent/secrets/user-password`。第一次启动前在 NixOS 里执行：
-
-```sh
-sudo mkdir -p /persistent/secrets
-sudo cp /run/agenix/user-password /persistent/secrets/user-password
-sudo chmod 600 /persistent/secrets/user-password
-```
+登录密码：现在由 `dinit.stage2PreActivation` 从 agenix 密文解到
+`/run/agenix/user-password`（`users.users.aohg.passwordFile` 指向它）。
+`/persistent/secrets/user-password` 只剩离线回退，正常启动不依赖它。
 
 需要 root shell 调试时，在 boot entry 的 `options` 里加 `dinit.rescue`，stage-2
 会在 activation 之后直接给你一个 bash，不启动 dinit。
@@ -266,17 +260,18 @@ ls /run/current-system/sw/bin | head
 - `security.pam.environment.PATH.override` 强制所有 PAM 会话（login/greetd/sshd/su）
   使用 `/run/wrappers/bin:/etc/profiles/per-user/$USER/bin:/run/current-system/sw/bin`。
 
-## 4. 回到 NixOS
+## 4. 回到另一套 entry
 
-重启，systemd-boot 菜单选原来的 NixOS entry。dinit 没有改分区表、没有动
-bootloader，只是多了一个 entry 和 /boot/dinit 下的两个文件。
+重启，systemd-boot 菜单选 systemd 版的 NixOS entry。dinit 没有改分区表、没有动
+bootloader，只是多了一个 entry 和 /boot/dinit 下的 UKI。
 
 ## 5. 当前边界（会影响验证结果）
 
-- **noctalia-greeter 还没接**：profile 里用的是 `agreety --cmd start-umbriel`。
-  要验证你实际的 greeter，需要把外部 flake 的包接进 框架 求值。
-- **NVIDIA**：profile 已开 `hardware.nvidia`（legacy_580、closed、modesetting），
-  但 NVIDIA 内核模块、udev 规则、initrd 里的固件还没有在真机上验证过。
+- **noctalia-greeter 已接**：profile 用 `greeterCommand`（noctalia-greeter）；
+  `agreety --cmd start-umbriel` 只作为图形 greeter 失败后的回退。
+- **NVIDIA**：profile 已开 `hardware.nvidia`（Legion 是 legacy_580/closed，
+  Mech 是 open/latest）；两套都已在真机日常使用，换驱动或换机器后仍需重新核对
+  `nvidia-smi` 和 DRM 设备。
 - **固件/微码**：profile 带了 `linux-firmware` 和 intel-ucode；第一次启动前确认
   initrd 里真的有 `intel-ucode.img`（`prepend` 已接进脚本 stage-1）。
 - **没有 LUKS/LVM**：按你的要求没做，profile 也不使用。
@@ -286,10 +281,10 @@ bootloader，只是多了一个 entry 和 /boot/dinit 下的两个文件。
 
 ## 6. 真机验证通过的标准
 
-- `cat /proc/1/comm` = `dinit`，`pgrep finit` 为空；
+- `cat /proc/1/comm` = `dinit`，`pgrep systemd` 为空；
 - `dinitctl list` 没有 FAILED，`local-fs`、`dbusd`、`udevd`、`NetworkManager`、
   `polkitd`、`seatd`、`turnstiled`、`greetd` 都是 STARTED；
 - `/`、`/home` 是 tmpfs，`/persistent` 是 xfs，`/nix` 是 bind，`/boot`、`/data` 挂上；
 - 登录后 `dinitctl --user list` 能看到 `dbus` 和 `umbriel`；
 - `umbriel` 进程在跑，能开一个 Wayland 客户端（例如 kitty / noctalia）；
-- 重启回 NixOS 一切正常。
+- 重启回另一套 entry（systemd 版）一切正常。

@@ -58,7 +58,10 @@ in
         ${lib.concatStrings (
           lib.mapAttrsToList (
             name: secret: ''
-              ${pkgs.age}/bin/age -d -i "$key" ${secret.source} > /run/agenix/${name}
+              # age 1.3+ 会对非 PQ 混合格式的密文打 pq-warning；这不是
+              # 错误（解密照常成功），过滤掉以免开机日志刷屏。
+              ${pkgs.age}/bin/age -d -i "$key" ${secret.source} > /run/agenix/${name} \
+                2> >(${pkgs.gnugrep}/bin/grep -v "pq-warning" >&2)
               ${pkgs.coreutils}/bin/chown ${secret.owner} /run/agenix/${name}
               ${pkgs.coreutils}/bin/chmod ${secret.mode} /run/agenix/${name}
             ''

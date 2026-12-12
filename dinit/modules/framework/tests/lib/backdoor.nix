@@ -80,14 +80,13 @@ in
       pkgs.coreutils
     ];
 
-    # backdoor service for finit
-    dinit.legacy.services.backdoor = {
-      description = "test driver backdoor shell";
+    # backdoor service for the NixOS test driver (native dinit service).
+    # It runs bash which executes commands from hvc0 until EOF, then exits.
+    dinit.services.backdoor = {
+      type = "process";
       command = backdoorScript;
-      runlevel = "234";
-
-      # the backdoor runs bash which executes commands from hvc0 until EOF, then exits
-      restart-max = 0;
+      restart = false;
+      "log-type" = "buffer";
     };
   };
 }

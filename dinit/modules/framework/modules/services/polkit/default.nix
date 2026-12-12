@@ -100,16 +100,6 @@ in
       cfg.package.out
     ];
 
-    dinit.legacy.services.polkit = {
-      description = "policykit authorization manager";
-      conditions = [
-        "service/dbus/ready"
-      ]
-      ++ lib.optionals (config.services.sessiond or { enable = false; }).enable [ "service/sessiond/ready" ];
-      command =
-        "${cfg.package.out}/lib/polkit-1/polkitd --no-debug --replace "
-        + lib.optionalString cfg.debug "--log-level=debug";
-    };
 
     # The polkit daemon reads action/rule files
     environment.pathsToLink = [ "/share/polkit-1" ];

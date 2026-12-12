@@ -46,6 +46,19 @@ let
     VERSION="rolling"
   '';
 
+  # UKI 的 .splash 帧（BMP）：黑色背景 + 居中的 220px NixOS 雪花，
+  # 与 plymouth 主题（nixos/system/boot/plymouth.nix）一致，stub ->
+  # plymouth 的交接是无缝的。
+  ukiSplash = pkgs.runCommand "dinit-uki-splash.bmp" {
+    nativeBuildInputs = [ pkgs.imagemagick ];
+  } ''
+    # 括号隔离：-resize 只作用于雪花，否则 ImageMagick 会把 1280x720
+    # 的黑色画布也缩到 220x220（输出 220x124，雪花上下被裁）。
+    convert -size 1280x720 xc:black \
+      \( ${pkgs.nixos-icons}/share/icons/hicolor/1024x1024/apps/nix-snowflake-white.png \
+      -resize 220x220 \) -gravity center -composite "$out"
+  '';
+
   ukiPkg = pkgs.runCommand "dinit-uki" { } ''
     mkdir -p $out
     ${pkgs.buildPackages.systemdUkify}/lib/systemd/ukify build \
@@ -219,6 +232,7 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
+      boot.loader.uki.splash = ukiSplash;
       environment.etc."nrs/bootloader.conf".text = ''
         max_generations=${toString cfg.maxGenerations}
         install_base=${cfg.installBase}
