@@ -1,15 +1,39 @@
 # 状态
 
-> **实验性**：本目录是 dinit 方案，只作实验保留；日常系统使用 `systemd/`。
+> 两套配置都可以日用：当前 **Mech 运行这套 dinit 版**（第 37 代）；仓库根目录
+> `systemd/` 下是另一套完整实现，保留作回退。
 
-最后更新：2026-12-08。本文件只写"现在是什么状态"和"踩过的坑"。
+最后更新：2026-12-13。本文件只写"现在是什么状态"和"踩过的坑"。
+
+## 2026-12-12 更新（这个文件之前的日期是 12-08，下面是新增状态）
+
+- **Mech 已在 dinit 上日常使用**（Gen 30+，通过 `nrs switch` 安装）。
+- 本轮修复的关键问题：
+  - **FD 限制**：turnstiled/greetd 增加 `rlimit-nofile = 524288`；`/etc/security/limits.d/99-pbz-nofile.conf` 设置 soft/hard 524288。Proton/wineserver 不再在 logo 阶段崩溃。
+  - **umbriel**：dinit 的 umbriel 对齐到 systemd 树同一个 commit（`e79cecd`，1.0.0），换回 `.tack` pin 构建；服务改成 triggered（1.0.0 的 dinit 架构）。
+  - **sysctl**：补齐 systemd `50-default.conf` 默认（`fs.protected_*`、`kernel.sysrq=16`、`core_uses_pid`、`fq_codel`、`rp_filter`）。
+  - **nvidia early 加载**：`boot.kernelModules` 恢复 nvidia 系列（与 systemd 一致），避免游戏 Vulkan 卡在未就绪的 GPU 上。
+  - **vboxnet0**：udev 的 MAC 重命名把接口改成 `enx0a0027000000`，用 `.link` + `services.udev.packages` 钉回名字。
+  - **/var/tmp**：tmpfiles 补建（flatpak revokefs 需要）。
+  - **tmpfiles 时序**：`home-activate` 保持不依赖 tmpfiles（加了 `before` 会成环），`unsafe path transition` 警告已确认无害。
+  - **splash/plymouth**：UKI splash 图片修了 convert 的 `-resize` 错误（之前把黑画布也缩成 220x124，雪花上下被裁）；Mech 用 2560x1440 全屏图 + initrd plymouth。
+  - **WLR_DRM_DEVICES**：Mech 用 PCI by-path 固定 i915 为合成器主 GPU。
+  - **日志持久化**：/var/log bind 到 /persistent。
+  - **Steam/protontricks**：从共享 apps 移到 Legion 专属。
+  - **agenix**：过滤 age 的 pq-warning。
+  - **accounts-daemon**：过滤 homed/tcb 警告。
+- 已知剩余差异：
+  - turnstile 的 `sanitize rlimits` 让 `dinit --user` 的 soft nofile=1024（hard 524288，设计行为）；游戏链走 greetd/umbriel，不受影响。
+  - dinit 无 systemd cgroup 委托；部分 systemd 服务（coredump、nvidia-persistenced）缺失。
+  - `tests -A dinit` 通过，`dinit-udev`/`dinit-desktop`/`dinit-user` 未跑过。
+
 
 ## 一句话
 
-本仓库现在是 **Legion / Mech 的 dinit 系统配置**（systemd 版已被覆盖，GitHub 有备份）。
-Legion 的上一版已装机并验证通过；仓库在这之后又补全了 nrs（恢复 systemd 版的功能，
-按 dinit 重写）、修了关机时 flash 文字的 bug，**下一次 `nrs boot` + 重启才会生效**。
-Mech 从未真机启动过，而且当前 `mech`/`mech-console` 构建被 virtualbox 扩展包挡住（见下）。
+仓库现在有两套都可以日用的完整配置：**Mech 日常运行 dinit 版**（nrs 第 37 代，
+`/proc/1/comm` = `dinit`），`systemd/` 版保留作回退和对照。dinit 版已补全 nrs、
+修了关机 splash；后续改动仍要 `nrs boot`（或 `nrs switch`）+ 重启才生效。
+Mech 的 virtualbox 扩展包问题已修，完整 `nix build` 和 QEMU 测试仍未跑。
 
 ## 构建状态（2026-12-08 本轮）
 
@@ -110,10 +134,9 @@ mech-console     同上
 | mpv/musicfox/…、virtualbox | 共享 | 共享 |
 
 - 迁移前这些 host 专属的应用文件还各自声明了持久化（glide 的
-  `.config/glide` + `.mozilla/glide`、zen 的 `.config/zen`）；现在统一由
-  `hosts/*/nixos/system/persistence.nix` 管理，`.config` 已覆盖 glide/zen，
-  但 `.mozilla/glide` 没有登记。如果以后用 glide 且发现书签/配置不持久，
-  把 `.mozilla/glide` 加进 Legion 的 home 持久化即可。
+  `.config/glide` + `.mozilla/glide`、zen 的 `.config/zen`）；持久化由各自的
+  应用模块登记（`glide-browser.nix` 已经包含 `.mozilla/glide`），host 的
+  `nixos/system/persistence.nix` 只放主机级系统路径和 home 根。
 - Mech 不再安装 Jellyfin 服务端（只剩 `jellyfin-mpv-shim` 客户端）。
   nftables 的 `tcp/8096` 也改成按 `config.dinit.services ? jellyfin` 生成：
   Legion 有该服务所以放行，Mech 不再放行（22/53317 等共享规则不变）。
@@ -252,9 +275,9 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
     bash 补全只能作为文件装进 `share/bash-completion`。
 15. **`nix-update` 的 `-f` 入口要单独写**：根 `default.nix` 返回 attrset，
     `scripts/update-pkgs.nix` 返回只含可更新包的集合。
-16. **`services.*.enable = true` 不代表服务真的在跑**：框架里还有一批
-    `dinit.legacy.services.*`（inert），sshd 就是漏网之鱼；盘点时要把
-    `/etc/dinit.d` 和启用的服务对一遍。
+16. **`services.*.enable = true` 不代表服务真的在跑**：框架曾有一批
+    `dinit.legacy.services.*`（inert），sshd 就是漏网之鱼；现在保留的服务模块
+    已清掉 legacy，但盘点时仍要把 `/etc/dinit.d` 和启用的服务对一遍。
 17. **tmpfiles 的属主会被后来者覆盖**：impermanence 给 bind 目标追加的
     `d … root root` 会盖掉前面的 `d … greeter greeter`；需要属主的目录用
     `lib.mkAfter` + `z` 规则放到最后。
@@ -276,20 +299,18 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
    generation（那几条 fallback 启动项会失效），需要保底就把 `NRS_KEEP` 调大。
 3. **`/boot` 只剩 349MB**（一代约 85MB，保留 5 代）。紧的时候用
    `NRS_KEEP=3 nrs boot`，或 `nrs gc` 清旧代。
-4. **持久化残留已清理**：26 个未登记的小文件（`.android`、`.steam`、`.mozilla`、
-   `.aspnet`、`.bash_history`）和 2 个 nix channel 断链已移到
-   `/data/backup/persistent-leftovers-2026-12-08/`（可原样移回）；现在
-   `nrs verify` 只剩 sched_ext 一项。
-5. **dsh-web 的 LLM 请求超时**：服务的 `/etc/dsh/env` 没有代理变量，日志里
-   `api.deepseek.com` 5s 超时后回退到内置目录。需要的话给该环境文件加
-   `HTTPS_PROXY=http://127.0.0.1:7890`（mihomo 在跑）。
-6. **Mech 完整构建**：virtualbox 扩展包修好后没跑完 VirtualBox 源码编译；
-   Mech 仍未真机启动过。`mech-console` 同理。
-7. **关机 unmount**：dinit 的 shutdown helper 依赖 `/bin/umount`（不存在），
-   hook 返回 0 会跳过卸载；`/persistent`（xfs）靠日志恢复。要做干净卸载得在
-   hook 里先停 plymouthd 再 `umount -a -r`，但那样 splash 会消失，暂时保持现状。
+4. **持久化残留**：`nrs verify` 仍会列出一些未登记的历史文件（例如 SakuraCat、
+   ELYTerminal、Steam/umu 运行库）；要么清理，要么加进对应应用模块的
+   `aohg.persistence.*`。
+5. **dsh-web 的 LLM 请求超时**：profiles/dsh.nix 已按 `networking.proxy` 注入
+   `HTTP(S)_PROXY`；若日志仍超时，检查 `/etc/dsh/env` 是否包含代理变量。
+6. **Mech 完整构建**：virtualbox 扩展包修好后没跑完完整的 `nix build`；
+   Mech 已在真机运行 dinit（第 37 代），`mech-console` 仍只做过求值。
+7. **关机 unmount**：stage 2 已创建 `/bin/umount` 和 `/sbin/swapoff`，hook 返回
+   非 0 让 helper 执行 `swapoff -a` + `umount -a -r`；`/nix`（以及来源
+   `/persistent`）只能 remount 只读，因为 helper/plymouthd 还在 store 里运行。
 8. **`lenovo_wmi_gamezone` platform_profile probe 失败**：`/sys/firmware/acpi/
    platform_profile` 不存在，power-profiles-daemon 只能管 CPU governor；要
    ACPI 性能模式得另找 Legion 的 WMI/legion-linux 方案。
-9. 真机验证：scx、sshd、cron、sync.toml、nvtop iGPU、mpv、btrfs-wipe、
-   impermanence、lact、virtualbox。
+9. 持续复核：scx、sshd、cron、sync.toml、nvtop iGPU、mpv、btrfs-wipe、
+   impermanence、lact、virtualbox（Mech 已日常使用，换内核/驱动后重新核对）。

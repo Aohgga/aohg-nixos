@@ -1,7 +1,7 @@
 # aohg-nixos
 
-> **实验性**：这套 dinit 配置不用于日常系统；日常使用的是仓库根目录 `systemd/` 下的
-> systemd 版。
+> 两套配置都可以日用。当前 **Mech 运行这套 dinit 版**（PID 1 是 dinit）；仓库根目录
+> `systemd/` 下是另一套完整实现，保留作回退。
 
 两台机器（**Legion**、**Mech**）的 NixOS 配置，系统以 **dinit** 作为 PID 1，不使用 systemd。
 
@@ -44,8 +44,8 @@ sudo reboot
 | `nrs generations` | 列出 nrs 历史和 system profile 代际 |
 | `nrs diff` | 构建新系统并对比当前系统的包变化 |
 | `nrs check` | 只求值配置，不构建 |
-| `nrs verify` | 装机后自检（hjem、持久化、dinit 服务、plymouth 关机路径…） |
-| `nrs update` | `tack update` + 更新 `pkgs/updatable.txt` 里的本地包 |
+| `nrs verify` | 装机后自检（aohg.home、持久化、dinit 服务、plymouth 关机路径…） |
+| `nrs update` | `tack update`（含框架 `.tack`）+ 更新 `pkgs/updatable.txt` 里的本地包 |
 | `nrs bump [pkg…]` | 只更新本地包（`scripts/update-pkgs.nix`） |
 | `nrs gc` | 清理旧 generation、`/boot/dinit` 和 store |
 | `nrs doctor` | 检查环境（/boot 空间、secrets、挂载、代理、PID 1） |
@@ -92,7 +92,8 @@ docs/                           迁移对比等文档
   （`title NixOS (Generation N … built on …)`、`version` 裸数字、`machine-id`、
   `sort-key`）。每次安装有自己的 `generation`，菜单按 sort-key 只显示最新一代，
   `nvidia-drm.modeset=1`；内核用 `linuxPackages_latest`。
-- **持久化**：`aohg.persistence.{system,home}.{directories,files}` 声明需要保留的路径，
+- **持久化**：由各自的应用/系统模块用 `aohg.persistence.{system,home}.{directories,files}`
+  登记需要保留的路径（应用模块管自己的目录，host 只放主机级条目），
   由共享模块从 `/persistent`（Legion）或 `/persist-home`（Mech）bind mount 过来；
   btrfs 子卷重置（`aohg.persistence.btrfs.wipe`）在 initrd 挂 root 之前执行。
   Legion 的根和 home 是 tmpfs，Mech 的是 btrfs 子卷。
@@ -107,10 +108,10 @@ docs/                           迁移对比等文档
   poweroff/reboot。调试日志：`/persistent/shutdown-splash.log`。
 - **应用**：`nixos/apps/<大类>/<app>.nix` 里写应用的包和它的配置片段；
   用户 home 文件由 `modules/local/home.nix` 部署（`aohg.home.users`）。
-- **服务**：全部是 dinit 服务（boot 目标下 47 个），用户服务由 dinit 用户实例
+- **服务**：全部是 dinit 服务（当前 boot 目标下 60 个），用户服务由 dinit 用户实例
   （turnstile）管理；没有 systemd 的 journald/logind/resolved，对应使用
   syslogd、elogind、resolvconf。
-- **SSH**：`sshd` 是普通 dinit 服务（框架从 finit 移植时漏掉了它，之前虽然
+- **SSH**：`sshd` 是普通 dinit 服务（框架早期漏掉了它，之前虽然
   `services.openssh.enable = true` 但根本没监听）。只允许公钥登录，主机密钥
   持久化在 `/persistent/var/lib/sshd`，nftables 放行 tcp/22。
 
@@ -124,7 +125,7 @@ scripts/verify.sh       # 装机后完整自检；也可以 nrs verify
 `check.sh` 检查常用命令是否存在、cmdline 有没有 `nvidia-drm.modeset=1`、
 `/run/opengl-driver`、pam_env 里的 `LD_LIBRARY_PATH` / `LIBVA_DRIVER_NAME`、用户的
 dbus 与 gcr-ssh-agent socket、以及 dinit-health 日志。`verify.sh` 在此基础上再检查
-hjem 链接、desktop `Exec`、fish 启动、持久化覆盖、dinit 用户服务、noctalia 渲染产物、
+aohg.home 部署的 home 链接、desktop `Exec`、fish 启动、持久化覆盖、dinit 用户服务、noctalia 渲染产物、
 agenix 密文、nrs generation，以及 plymouth 关机路径（`plymouth-shutdown` 不在
 `boot.d`、greetd 依赖它、shutdown hook 可执行）。
 

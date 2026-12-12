@@ -10,14 +10,14 @@
   - 无 journald → syslogd + /var/log 持久化；logind → elogind；resolved →
     resolvconf；timesyncd → chrony；systemd-udev → eudev 3.3.0；
     tmpfiles 仍用 systemd-tmpfiles；会话用 turnstile + seatd。
-  - boot 服务共 47 个（/etc/dinit.d/boot.d）：dbusd、elogind、polkitd、turnstiled、
-    udevd/udev-trigger/udev-settle、NetworkManager、bluetoothd、pipewire、
-    wireplumber、chronyd、crond、syslogd、smartd、udisks2、upower、
-    accounts-daemon、power-profiles-daemon、rtkit、greetd、getty、hjem、
-    nix-daemon、nix-store-perms、agenix、mihomo、jellyfin、dsh-web、scx-loader、
-    ydotoold、zram、rcboot、boot-timing、dinit-health、drm-ready、plymouth 等。
-  - home 侧仍是 hjem，但用户服务由 dinit 用户实例（turnstile）拉起：
-    ssh-agent（gcr-ssh-agent）、mouselook、dbus。
+  - boot 服务当前 60 个（/etc/dinit.d/boot.d）：dbusd、elogind、polkitd、turnstiled、
+    udevd/udev-trigger/udev-settle、NetworkManager、bluetoothd、chronyd、crond、
+    syslogd、smartd、udisks2、upower、accounts-daemon、power-profiles-daemon、
+    rtkit-daemon、greetd、getty、nix-daemon、nix-store-perms、agenix、mihomo、
+    jellyfin、dsh-web、scx-loader、scx-sched、ydotoold、zram-swap、rcboot、
+    boot-timing、dinit-health、drm-ready、plymouth 等。
+  - home 文件由 `aohg.home`（`modules/local/home.nix`）部署，用户服务由 dinit
+    用户实例（turnstile）拉起：gcr-ssh-agent、mouselook、dbus。
 
 ## 构建与安装
 - 原：lib.nixosSystem → nixosConfigurations.{Legion,Mech}；nixos-rebuild switch
@@ -63,8 +63,8 @@
   scx/tack/xrdb 等保留。
 
 ## 包与目录结构
-- 原：nixos/apps/<大类>/ 只装包，home/<同类>/ 放 hjem 配置，两棵树一一对应。
-- 现：两者合并进 nixos/apps/<大类>/<app>.nix（包 + hjem 配置同一文件）；
+- 原：nixos/apps/<大类>/ 只装包，home/<同类>/ 放用户配置，两棵树一一对应。
+- 现：两者合并进 nixos/apps/<大类>/<app>.nix（包 + aohg.home 文件同一文件）；
   根目录 home/ 删除，用户配置并入 nixos/desktop/、nixos/system/；
   主题（GTK/图标/光标/字体 + 用户级 noctalia 模板）集中在
   nixos/desktop/theme/theme.nix；umbriel 配置在 nixos/desktop/umbriel.nix +

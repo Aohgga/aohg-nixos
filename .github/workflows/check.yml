@@ -11,7 +11,7 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -26,10 +26,45 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Evaluate ${{ matrix.host }}
+      - name: Evaluate dinit/${{ matrix.host }}
         run: |
+          cd dinit
           nix-instantiate default.nix \
             -A "nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel"
+
+      - name: Evaluate systemd/${{ matrix.host }}
+        run: |
+          cd systemd
+          nix-instantiate default.nix \
+            -A "nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel"
+
+      - name: Check shell scripts
+        run: |
+          for f in dinit/scripts/*.sh systemd/scripts/*.sh; do
+            [ -e "$f" ] || continue
+            bash -n "$f"
+          done
+
+  framework-tests:
+    # The dinit framework's QEMU tests are not run here (they need KVM and are
+    # slow), but every test must at least evaluate so a broken test module is
+    # caught before it is run locally.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Evaluate dinit framework tests
+        run: |
+          cd dinit/modules/framework
+          for t in dinit dinit-udev dinit-desktop dinit-user boot dhcpcd firewall multi-node; do
+            nix-instantiate tests -A "$t"
+          done
 
   build-package:
     # Public repo: standard runners are free. Building catches noctalia lib/ API
@@ -49,9 +84,9 @@ jobs:
 
       - name: Build appimage-manager
         run: |
+          cd dinit
           nix-build -E '
             let
               inputs = import ./.tack { };
             in
             inputs.appimage-manager.packages.x86_64-linux.default'
-
