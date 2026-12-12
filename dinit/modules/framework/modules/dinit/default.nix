@@ -306,6 +306,13 @@ let
     greetd=$(mark greetd)
     greeter=$(mark greeter)
 
+    # Boots from an old initrd may lack switchroot; don't show a negative
+    # switch_root interval.  The next reboot with the fixed initrd fills it.
+    if [ "$switchroot" = "0" ]; then
+      echo "  switch_root          (marker missing; reboot with the new initrd)"
+      switchroot=$initrd_root
+    fi
+
     if [ "$greeter" = "0" ]; then
       greeter=$(${pkgs.coreutils}/bin/cut -d' ' -f1 /proc/uptime)
     fi

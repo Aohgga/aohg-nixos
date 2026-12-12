@@ -334,11 +334,15 @@ let
       exec sh
     fi
 
-    # Boot timing: mark the switch to stage 2 and carry the markers into the
-    # new root (the early-splash path has already moved /run there).
-    read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/switchroot
+    # Boot timing: mark the switch to stage 2 in the *new* root.  With the
+    # early-splash path /run has already been moved to /newroot/run, so
+    # writing /run/boot/switchroot would only recreate the abandoned initrd
+    # root and the marker would never reach stage 2.
     mkdir -p /newroot/run/boot 2>/dev/null || true
-    cp -f /run/boot/initrd /run/boot/switchroot /newroot/run/boot/ 2>/dev/null || true
+    read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /newroot/run/boot/switchroot
+    for _marker in initrd initrd-modules initrd-root; do
+      [ -e "/run/boot/$_marker" ] && cp -f "/run/boot/$_marker" /newroot/run/boot/ 2>/dev/null || true
+    done
 
     # Log to /dev/kmsg (level 7, i.e. dmesg-only): writing to /dev/console
     # would trigger fbcon's deferred takeover and paint boot text over the
