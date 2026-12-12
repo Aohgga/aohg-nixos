@@ -108,8 +108,8 @@ in
       + ":/run/current-system/sw/lib/qt-5.15.19/plugins"
       + ":/var/lib/flatpak/exports/lib/qt-6/plugins"
       + ":/var/lib/flatpak/exports/lib/qt-5.15.19/plugins"
-      + ":/${config.users.users.aohg.home}/.local/share/flatpak/exports/lib/qt-6/plugins"
-      + ":/${config.users.users.aohg.home}/.local/share/flatpak/exports/lib/qt-5.15.19/plugins";
+      + ":${config.users.users.aohg.home}/.local/share/flatpak/exports/lib/qt-6/plugins"
+      + ":${config.users.users.aohg.home}/.local/share/flatpak/exports/lib/qt-5.15.19/plugins";
     QML2_IMPORT_PATH.default = "/run/current-system/sw/lib/qt-6/qml";
   };
 

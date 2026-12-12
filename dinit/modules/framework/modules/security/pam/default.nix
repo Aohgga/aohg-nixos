@@ -143,6 +143,8 @@ in
       XCURSOR_PATH = [
         "/run/current-system/sw/share/icons"
         "/run/current-system/sw/share/pixmaps"
+        "/home/@{PAM_USER}/.local/share/icons"
+        "/home/@{PAM_USER}/.icons"
       ];
       XDG_CONFIG_DIRS = [
         "/etc/xdg"
