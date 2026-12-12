@@ -1,7 +1,9 @@
-# 本地维护的包，由 nixos/system/core/overlays.nix 注入 nixpkgs。
+# 本地维护的包，由 nixos/system/core/packages.nix 的 aohgPkgs overlay 注入。
 final: prev: {
   bilibili-mpv = final.callPackage ./bilibili-mpv { };
   bookokrat = final.callPackage ./bookokrat { };
+  elyterminal = final.callPackage ./elyterminal { };
+  elyoffice = final.callPackage ./elyoffice { };
   glide-browser = final.wrapFirefox (final.callPackage ./glide { }) {
     pname = "glide-browser";
   };

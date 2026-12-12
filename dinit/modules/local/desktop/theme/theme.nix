@@ -87,8 +87,6 @@ in
     GTK_CSD = "0";
     GTK_USE_PORTAL = "1";
     MOZ_ENABLE_WAYLAND = "1";
-    # Intel Gen9.5（i5-8300H）的硬件解码走 iHD
-    LIBVA_DRIVER_NAME = "iHD";
     FCITX_ADDON_DIRS = "/run/current-system/sw/lib/fcitx5";
   };
 
@@ -216,11 +214,6 @@ in
         pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/firefox-input.sh\" > /dev/null"
         post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/firefox-apply.sh\""
 
-        # appimage-manager 的配色模板：noctalia 渲染到应用自己的 colors.toml，
-        # 应用启动时读取，并在运行时跟随文件变化。
-        [theme.templates.user.appimage_manager_colors]
-        input_path  = "~/.config/noctalia/templates/appimage-manager/colors.toml"
-        output_path = "$XDG_CONFIG_HOME/appimage-manager/colors.toml"
       '';
     in
     {
@@ -242,7 +235,6 @@ in
         "noctalia/templates/umbriel-gtk/firefox-apply.sh".source = ./umbriel-gtk/firefox-apply.sh;
         "noctalia/templates/umbriel-gtk/firefox-buttons.css".source = ./umbriel-gtk/firefox-buttons.css;
         "noctalia/templates/umbriel-palette/umbriel.toml".source = ./umbriel-palette/umbriel.toml;
-        "noctalia/templates/appimage-manager/colors.toml".source = ./appimage-manager/colors.toml;
 
         # Darkly（qtengine 的 Qt 风格引擎）的圆角跟随 umbriel 的实际配置：
         # Legion 在 host 层把 corner_radius 覆盖成 1，Mech 用共享的 13。

@@ -1,4 +1,4 @@
-# 共享应用：每个应用一个文件（包 + 它的 hjem 配置）。
+# 共享应用：每个应用一个文件（包 + 它的 aohg.home 配置）。
 # 下面这个 bundle 是两个主机都会 import 的内容；主机专属的应用
 # （如 Mech 的 lact、helium、splayer-next、jellyfin-mpv-shim）放在
 # hosts/<host>/nixos/apps/ 里，由主机自己 import。
@@ -22,8 +22,6 @@
     ./Development/zed-editor.nix
     ./Education/ttyper.nix
     ./Game/prismlauncher.nix
-    ./Game/protontricks.nix
-    ./Game/steam.nix
     ./Graphics/swayimg.nix
     ./Network/localsend.nix
     ./Network/qbittorrent.nix
@@ -31,12 +29,13 @@
     ./Network/wget.nix
     ./Network/yt-dlp.nix
     ./Office/bookokrat.nix
+    ./Office/elyoffice.nix
     ./Office/glow.nix
-    ./Settings/appimage-manager.nix
     ./Settings/flatpak.nix
     ./Settings/qtengine.nix
     ./System/bluetui.nix
     ./System/btop.nix
+    ./System/elyterminal.nix
     ./System/fastfetch.nix
     ./System/fetch.nix
     ./System/fish.nix

@@ -23,7 +23,6 @@
     nix-update
     nftables
     age
-    nix-ld
     smartmontools
     # Noctalia 的歌词组件会调用 playerctl 和 python3 解释器；
     # 这些是运行时依赖，不会被某个模块自动拉进来。

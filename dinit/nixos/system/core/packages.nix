@@ -59,12 +59,6 @@ let
     patches = (old.patches or [ ]) ++ [ ../../../nixos/apps/AudioVideo/gpu-screen-recorder/cursor-bgra.patch ];
   });
   jellyfinPkg = pkgs.jellyfin;
-  appimageSrc = (import ../../../.tack)."appimage-manager".outPath;
-  noctaliaSrc = (import ../../../.tack).noctalia.outPath;
-  appimageManagerPkg = pkgs.callPackage (appimageSrc + "/nix/package.nix") {
-    inherit noctaliaSrc;
-  };
-
 
   # 共享提示符/健康检查脚本使用的 ANSI 转义字符。
   esc = builtins.fromJSON ''"\u001b"'';
@@ -77,6 +71,6 @@ let
 in
 {
   _module.args = {
-    inherit agenixSecrets aohgPkgs mihomoPkg esc lucioleSrc luciolePkg wlKbptr zen-browser steamPkg gpuRecorderPkg jellyfinPkg appimageManagerPkg kittyWrapper kittenWrapper;
+    inherit agenixSecrets aohgPkgs mihomoPkg esc lucioleSrc luciolePkg wlKbptr zen-browser steamPkg gpuRecorderPkg jellyfinPkg kittyWrapper kittenWrapper;
   };
 }

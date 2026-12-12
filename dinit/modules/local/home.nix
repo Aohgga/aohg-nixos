@@ -1,4 +1,4 @@
-# 本地 home 配置模块（替代 hjem）。
+# 本地 home 配置模块：aohg.home.users 部署用户 home 文件。
 #
 # 对外接口：
 #   aohg.home.users.<user>.files."<相对 home 路径>" = { text | source; mode; };
@@ -89,7 +89,8 @@ let
     # 必须属于用户，否则 dinit 打不开服务日志、dbus-setenv 等一列服务失败。
     install -d -m 0755 -o "$user" -g "$group" \
       "$home" "$home/.config" "$home/.local" "$home/.cache" \
-      "$home/.local/state/dinit" "$home/.config/dinit.d"
+      "$home/.local/share" "$home/.local/state" "$home/.local/bin" \
+      "$home/.local/lib" "$home/.local/state/dinit" "$home/.config/dinit.d"
     ${lib.concatStrings (lib.mapAttrsToList (path: file: ''
       target="$home/${path}"
       ${pkgs.coreutils}/bin/mkdir -p "$(dirname "$target")"
@@ -105,7 +106,7 @@ in
     enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Deploy the user home configuration (replaces hjem).";
+      description = "Deploy the user home configuration.";
     };
 
     users = lib.mkOption {
@@ -116,12 +117,23 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # 同一路径既登记持久化（bind mount）又部署 home 链接时，链接会盖住
+    # bind 目标或直接 EBUSY；在构建期就报出来，别等到开机后。
+    assertions = lib.mapAttrsToList (user: u: {
+      assertion =
+        builtins.intersectAttrs (userFiles u)
+          (builtins.listToAttrs (map (p: lib.nameValuePair p true) config.aohg.persistence.home.files))
+        == { };
+      message = "aohg.home.users.${user} 部署的路径同时登记在 aohg.persistence.home.files 里：bind mount 会挡住 home 文件链接";
+    }) cfg.users;
+
     dinit.tasks = lib.mapAttrs' (user: files: lib.nameValuePair "home-activate-${user}" {
       command = activate user files;
-      depends-on = [
-        "local-fs"
-        "tmpfiles"
-      ];
+      # 不要加 before = [ "tmpfiles" ]：local-fs 依赖链上已经包含 tmpfiles
+      # （udev-trigger），before 会构成环，dinit 报 "cyclic dependency" 后
+      # boot 卡住。tmpfiles 的 "unsafe path transition" 警告是无害噪音
+      # （home.files 的 bind 在 initrd 完成，属主由本任务修正）。
+      depends-on = [ "local-fs" ];
       "log-type" = "buffer";
     }) users;
   };
