@@ -19,13 +19,10 @@ let
   # noctalia-greeter 用 nixpkgs 版本（1.7.2，包含 greetd 会话与 apply-appearance）。
   noctaliaGreeterPkg = pkgs.noctalia-greeter;
 
-  # Intel/桌面输入法（fcitx5 + rime）和 Qt 主题引擎会被
-  # 共享的桌面模块使用，所以放在这里。
+  # Intel/桌面输入法（fcitx5 + rime）会被共享的桌面模块使用。
   fcitx5Rime = pkgs.fcitx5-rime.override {
     rimeDataPkgs = [ pkgs.rime-ice ];
   };
-
-  qtenginePkg = pkgs.qtengine;
 
   greeterCommand = pkgs.writeShellScript "noctalia-greeter-run" ''
     export NOCTALIA_GREETER_LOG=/tmp/noctalia-greeter.log
@@ -52,7 +49,7 @@ in
 {
   config = {
     _module.args = {
-      inherit umbrielPkg noctaliaPkg noctaliaGreeterPkg greeterCommand fcitx5Rime qtenginePkg;
+      inherit umbrielPkg noctaliaPkg noctaliaGreeterPkg greeterCommand fcitx5Rime;
     };
 
     environment.systemPackages = [

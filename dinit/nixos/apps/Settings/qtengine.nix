@@ -1,6 +1,0 @@
-{ qtenginePkg, ... }:
-{
-  environment.systemPackages = [
-    qtenginePkg
-  ];
-}

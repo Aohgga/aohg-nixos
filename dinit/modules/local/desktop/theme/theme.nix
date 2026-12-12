@@ -157,6 +157,7 @@ in
     kdePackages.kwidgetsaddons
     papirus-icon-theme
     bibata-cursors
+    qtengine
     xrdb
     maple-mono.NL-NF-CN-unhinted
   ] ++ [

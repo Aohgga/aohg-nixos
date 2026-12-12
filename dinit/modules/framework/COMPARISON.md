@@ -46,16 +46,17 @@
 | `desktop/input/input-method.nix` | ✅ | fcitx5 + rime |
 | `desktop/theme/fonts.nix` | ✅ | 直接 import 你的 Legion fonts 模块 |
 | `desktop/theme/theme.nix` | 🟡 | GTK/图标/光标已接；qtengine 未完整 |
-| `apps/AudioVideo/*` | ✅ | mpv（含脚本）、musicfox、gpu-screen-recorder、slurp |
-| `apps/Development/*` | ✅ | gcc、git、neovim、nil、nixd、zed、jq、wev、android-tools |
+| `apps/Audio/*` | ✅ | musicfox、wiremix |
+| `apps/Video/*` | ✅ | mpv（含脚本）、gpu-screen-recorder、bilibili-tui |
+| `apps/Development/*` | ✅ | gcc、git、neovim、nil、nixd、zed、jq、android-tools |
 | `apps/Education/ttyper.nix` | ✅ | |
 | `apps/Game/prismlauncher.nix` | ✅ | |
 | `apps/Graphics/swayimg.nix` | ✅ | |
-| `apps/Network/*` | ✅ | glide/zen/qbittorrent/wget/yt-dlp/localsend |
+| `apps/Network/*` | ✅ | mihomo/qbittorrent/wget/yt-dlp/localsend |
 | `apps/Office/*` | ✅ | bookokrat、glow |
-| `apps/Settings/appimage-manager.nix` | ✅ | store wrapper |
-| `apps/System/*` | ✅ | bluetui/btop/fastfetch/fetch/kitty/luciole/nvtop/resources/yazi/vm-curator |
-| `apps/Utility/tree.nix` | ✅ | |
+| `apps/System/*` | ✅ | bluetui/btop/flatpak/luciole/nvtop/resources/virtualbox/vm-curator |
+| `apps/Terminal/*` | ✅ | elyterminal/fish/kitty/yazi |
+| `apps/Utility/*` | ✅ | fastfetch/fetch/tree/wev/wl-kbptr |
 | `apps/Utility/app2unit.nix` | ❌ | 故意不装，systemd 专用 |
 | `hosts/Legion/.../jellyfin.nix` | ✅ | jellyfin 包 + dinit 服务 |
 | `hosts/Legion/.../glide-browser.nix` | ✅ | 从你的 overlay |

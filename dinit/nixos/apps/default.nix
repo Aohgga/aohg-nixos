@@ -5,13 +5,8 @@
 { ... }:
 {
   imports = [
-    ./AudioVideo/bilibili-tui.nix
-    ./AudioVideo/gpu-screen-recorder.nix
-    ./AudioVideo/mpv.nix
-    ./AudioVideo/musicfox.nix
-    ./AudioVideo/wiremix.nix
-    ./Desktop/mihomo.nix
-    ./Desktop/wl-kbptr.nix
+    ./Audio/musicfox.nix
+    ./Audio/wiremix.nix
     ./Development/android-tools.nix
     ./Development/gcc.nix
     ./Development/jdk.nix
@@ -24,28 +19,32 @@
     ./Game/prismlauncher.nix
     ./Graphics/swayimg.nix
     ./Network/localsend.nix
+    ./Network/mihomo.nix
     ./Network/qbittorrent.nix
-    ./Network/wev.nix
     ./Network/wget.nix
     ./Network/yt-dlp.nix
     ./Office/bookokrat.nix
     ./Office/elyoffice.nix
     ./Office/glow.nix
-    ./Settings/flatpak.nix
-    ./Settings/qtengine.nix
     ./System/bluetui.nix
     ./System/btop.nix
-    ./System/elyterminal.nix
-    ./System/fastfetch.nix
-    ./System/fetch.nix
-    ./System/fish.nix
-    ./System/kitty.nix
+    ./System/flatpak.nix
     ./System/luciole.nix
     ./System/nvtop.nix
     ./System/resources.nix
     ./System/virtualbox.nix
     ./System/vm-curator.nix
-    ./System/yazi.nix
+    ./Terminal/elyterminal.nix
+    ./Terminal/fish.nix
+    ./Terminal/kitty.nix
+    ./Terminal/yazi.nix
+    ./Utility/fastfetch.nix
+    ./Utility/fetch.nix
     ./Utility/tree.nix
+    ./Utility/wev.nix
+    ./Utility/wl-kbptr.nix
+    ./Video/bilibili-tui.nix
+    ./Video/gpu-screen-recorder.nix
+    ./Video/mpv.nix
   ];
 }

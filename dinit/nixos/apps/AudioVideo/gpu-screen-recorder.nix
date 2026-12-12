@@ -1,6 +1,0 @@
-{ gpuRecorderPkg, ... }:
-{
-  environment.systemPackages = [
-    gpuRecorderPkg
-  ];
-}

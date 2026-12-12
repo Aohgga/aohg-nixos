@@ -19,7 +19,6 @@
     ./nixos/apps/jellyfin-mpv-shim.nix
     ./nixos/apps/reims-ctl.nix
     ./nixos/apps/swayimg.nix
-    ../../nixos/apps/System/virtualbox.nix
     modules.lact
     modules.virtualbox
     modules.flatpak

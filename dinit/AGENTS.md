@@ -78,10 +78,11 @@
 | agenix CLI 规则 | `agenix-rules.nix`（必须放在根目录） |
 
 类目目录统一两层，`system/`、`desktop/`、`apps/` 本身不放文件。类目名照搬当前激活的
-配置，新增类目要先在这里登记。`apps/` 下的类目用 freedesktop 主分类名（PascalCase：
-`AudioVideo`、`Development`、`Education`、`Game`、`Graphics`、`Network`、`Office`、
-`Settings`、`System`、`Utility`）。一个文件放哪个目录由“它是什么”决定，不由它属于
-系统层还是用户层决定。
+配置，新增类目要先在这里登记。`apps/` 下的类目按领域/功能拆分，不强制使用
+领域名（PascalCase：`Audio`、`Video`、`Development`、`Education`、`Game`、
+`Graphics`、`Network`、`Office`、`System`、`Terminal`、`Utility`；
+`Audio`/`Video` 属于 `AudioVideo` 的细分领域）。一个文件放哪个目录由“它是什么”
+决定，不由它属于系统层还是用户层决定。
 
 `hosts/<Host>/nixos/` 下按领域拆，没有单独的 hardware-configuration.nix：启动相关
 （initrd 模块、内核模块）放 `system/boot.nix`；`fileSystems` 放
@@ -91,10 +92,9 @@
 显卡、内核模块、内核分支、固件这类配置与具体硬件绑定，两边迟早分叉，上移后每次
 分叉都要拆模块。通用层只放与硬件无关的部分。
 
-模块目录里的数据文件跟着模块走：模块是 `<name>.nix`，它引用的补丁、模板放在同名的
-`<name>/` 目录里（`nixos/apps/AudioVideo/gpu-screen-recorder/cursor-bgra.patch`、
-`modules/local/desktop/theme/umbriel-gtk/`）。这样 `ls` 一眼能看出哪个文件配哪个
-数据目录。
+模块目录里的数据文件跟着模块走：模块是 `<name>.nix`，它引用的模板放在同名的
+`<name>/` 目录里（`modules/local/desktop/theme/umbriel-gtk/`）。本地包自己的补丁
+放在 `pkgs/<name>/`，不要放回应用模块目录。
 
 ## 配置边界
 
@@ -156,11 +156,11 @@ strings -a "$(readlink -f "$(command -v <app>)")" | grep -E "/etc/(xdg/)?<app>"
 | go-musicfox | 只有 XDG 库的通用 `/etc/xdg`，没有应用专属路径 | 按只能写 home 处理 |
 | GTK | 只有用户级 `settings.ini`（`libgtk` 里没有 `/etc/gtk-3.0`） | 只能写 home |
 
-mpv 是例外：二进制会读 `/etc/mpv`，但配置写在应用模块（`nixos/apps/AudioVideo/mpv.nix`
+mpv 是例外：二进制会读 `/etc/mpv`，但配置写在应用模块（`nixos/apps/Video/mpv.nix`
 的 `~/.config/mpv`），`/etc/mpv` 只由 nixpkgs 提供默认目录。
 
 应用配置直接内联在模块里（多行文本用 `''` 字符串或 attrset），不集中到单独的数据
-目录：`nixos/apps/AudioVideo/mpv.nix` 的 `mpv.conf` 和 `modernz-locale.json` 都写在这
+目录：`nixos/apps/Video/mpv.nix` 的 `mpv.conf` 和 `modernz-locale.json` 都写在这
 一处；Mech 的 jellyfin-mpv-shim 需要同一份 `mpv.conf` 时也内联一份，改动要同步。
 
 ## 持久化
@@ -188,11 +188,11 @@ bind mount，`btrfs-wipe.nix` 是 Mech 的 btrfs 子卷 wipe，不再作为 tack
 ## 命名
 
 - 目录使用小写 kebab-case；`hosts/<Host>/` 使用 PascalCase（必须等于
-  `networking.hostName`），`apps/` 下的大类目录使用 freedesktop 主分类名。
+  `networking.hostName`），`apps/` 下的大类目录使用领域名。
 - 文件名使用小写 kebab-case、单数；文件名就是模块名，模块名不再单独声明。移动或改名
   文件必须同步改引用它的 `imports` 列表。
 - 同一个功能在系统配置和应用配置里都出现时，文件名和类目目录保持一致
-  （`nixos/apps/AudioVideo/mpv.nix` 和 `nixos/apps/System/fish.nix` 各自管理包和
+  （`nixos/apps/Video/mpv.nix` 和 `nixos/apps/Terminal/fish.nix` 各自管理包和
   home 文件）。
 - 单个模块不要使用 `xxx/default.nix`；`default.nix` 只用于目录本身是入口时（组合根、
   host 入口、apps 类目入口）。

@@ -53,11 +53,6 @@ let
   zen-browser = aohgPkgs.zen-browser;
 
   steamPkg = pkgs.steam;
-  # cursor-bgra 补丁修复录屏时光标颜色错乱（xdg-desktop-portal-umbriel
-  # 发送的是 BGRA/BGRx，而 GL 上传按 RGBA 处理）。
-  gpuRecorderPkg = pkgs.gpu-screen-recorder.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../../../nixos/apps/AudioVideo/gpu-screen-recorder/cursor-bgra.patch ];
-  });
   jellyfinPkg = pkgs.jellyfin;
 
   # 共享提示符/健康检查脚本使用的 ANSI 转义字符。
@@ -71,6 +66,6 @@ let
 in
 {
   _module.args = {
-    inherit agenixSecrets aohgPkgs mihomoPkg esc lucioleSrc luciolePkg wlKbptr zen-browser steamPkg gpuRecorderPkg jellyfinPkg kittyWrapper kittenWrapper;
+    inherit agenixSecrets aohgPkgs mihomoPkg esc lucioleSrc luciolePkg wlKbptr zen-browser steamPkg jellyfinPkg kittyWrapper kittenWrapper;
   };
 }

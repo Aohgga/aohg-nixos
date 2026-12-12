@@ -115,8 +115,8 @@ UI 用 inotify 监听文件变化，主题切换后重绘。
 - 依赖：noctalia UI、wayland / wayland-protocols / wlr-protocols、
   json 库、fontconfig、freetype。
 - 包装命令：`mpv-ui`（启动 mpv + UI，处理 socket 生命周期）。
-- 配置：`nixos/apps/AudioVideo/mpv.nix` 保留现有 mpv 配置（modernz 可留给字幕
-  OSD 或去掉），`nixos/apps/AudioVideo/mpv.nix` 加 UI 包。
+- 配置：`nixos/apps/Video/mpv.nix` 保留现有 mpv 配置（modernz 可留给字幕
+  OSD 或去掉），`nixos/apps/Video/mpv.nix` 加 UI 包。
 
 ## MVP 与里程碑
 

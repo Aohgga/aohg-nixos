@@ -7,6 +7,9 @@ final: prev: {
   glide-browser = final.wrapFirefox (final.callPackage ./glide { }) {
     pname = "glide-browser";
   };
+  gpu-screen-recorder = final.callPackage ./gpu-screen-recorder {
+    gpu-screen-recorder = prev.gpu-screen-recorder;
+  };
   go-musicfox = final.callPackage ./musicfox { };
   helium = final.callPackage ./helium { };
   miku-cursors = final.callPackage ./miku-cursors { };
