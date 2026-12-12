@@ -1,4 +1,4 @@
-# Legion 主机：system/locale.nix
+# 共享：system/locale.nix
 {
   lib,
   esc,

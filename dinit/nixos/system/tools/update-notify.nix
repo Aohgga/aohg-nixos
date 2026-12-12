@@ -1,5 +1,5 @@
-# 每周检查 .tack 的 pin 漂移并发送桌面通知（原配置是 systemd 用户 timer）。
-{ pkgs, lib, ... }:
+# 每周检查 .tack 的 pin 漂移并发送桌面通知（cron 每周一）。
+{ config, pkgs, lib, ... }:
 let
   check = pkgs.writeShellApplication {
     name = "nixos-update-check";
@@ -12,14 +12,16 @@ let
     ];
     text = ''
       # cron 拉起时没有图形会话环境，手动补上（通知要走会话总线）。
-      XDG_RUNTIME_DIR="/run/user/$(id -u)"
+      XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
       export XDG_RUNTIME_DIR
-      export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-      export WAYLAND_DISPLAY=wayland-0
-      export http_proxy=http://127.0.0.1:7890
-      export https_proxy=http://127.0.0.1:7890
+      export DBUS_SESSION_BUS_ADDRESS="''${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+      export WAYLAND_DISPLAY="''${WAYLAND_DISPLAY:-wayland-0}"
+      ${lib.optionalString (config.networking.proxy.default != null) ''
+        export http_proxy=${lib.escapeShellArg config.networking.proxy.default}
+        export https_proxy=${lib.escapeShellArg config.networking.proxy.default}
+      ''}
 
-      cd "$HOME/.config/aohg-nixos/dinit" || exit 0
+      cd "''${REPO:-''${NRS_DIR:-$HOME/.config/aohg-nixos/dinit}}" || exit 0
 
       if ! out=$(tack look 2>&1); then
         notify-send -u critical "NixOS 更新检查失败" "$out" || true

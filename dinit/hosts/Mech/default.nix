@@ -67,6 +67,8 @@
     # Mech 专属
     "/etc/lact"
     "/var/lib/flatpak"
+    # 日志持久化：/var/log 在 root 子卷里每次 wipe 会丢，bind 到 /persistent。
+    "/var/log"
   ];
   # 用户数据目录（保留现有行为：这些目录必须在 wipe 后存活。
   # 应用配置按原配置逐个登记在各应用文件里）。
@@ -97,15 +99,20 @@
   # SSH 客户端 known_hosts 报变更。
   dinit.stage2PreActivation = ''
     mkdir -p /run/agenix
+    _password_fallback=/persistent/secrets/user-password
     if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ]; then
       if ! ${pkgs.age}/bin/age -d -i /persistent/etc/ssh/ssh_host_ed25519_key \
         ${agenixSecrets}/user-password.age > /run/agenix/user-password; then
-        cp /persistent/secrets/user-password /run/agenix/user-password
+        cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
       fi
     else
-      cp /persistent/secrets/user-password /run/agenix/user-password
+      cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
     fi
-    chmod 0400 /run/agenix/user-password
+    if [ -s /run/agenix/user-password ]; then
+      chmod 0400 /run/agenix/user-password
+    else
+      echo "dinit-stage2: user-password 解密失败，且没有 $_password_fallback" > /dev/console
+    fi
 
     mkdir -p /var/lib/nixos /persistent/var/lib/nixos
     mountpoint -q /var/lib/nixos || mount --bind /persistent/var/lib/nixos /var/lib/nixos

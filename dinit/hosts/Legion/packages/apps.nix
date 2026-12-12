@@ -1,9 +1,6 @@
 # Legion 主机使用的应用程序包。
 { pkgs, ... }:
 let
-  noctaliaSrc = (import ../../../.tack).noctalia.outPath;
-
-
   dshSrc = (import ../../../.tack)."deepseek-harness".outPath;
 
   dshPkg = (pkgs.extend (import (dshSrc + "/overlays/default.nix"))).dsh.dsh;

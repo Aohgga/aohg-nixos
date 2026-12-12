@@ -1,4 +1,4 @@
-# 共享 umbriel 配置的 hjem 模块组合根。
+# 共享 umbriel 配置的 aohg.home 模块组合根。
 {
   imports = [
     ./layout.nix

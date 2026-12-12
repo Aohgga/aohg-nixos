@@ -1,4 +1,4 @@
-# 共享 umbriel 配置（hjem 模块）：input
+# 共享 umbriel 配置（aohg.home 模块）：input
 { ... }:
 {
   aohg.home.users.aohg.programs.umbriel.settings = {

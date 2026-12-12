@@ -5,51 +5,19 @@
   ...
 }:
 let
-  # 用 .tack pin 的最新 umbriel（noctalia-dev/umbriel 2b933e2a，dinit
-  # triggered 架构），与配置片段（appearance/keybinds/...）保持同一版本。
+  # 和 systemd 树同一个 commit（e79cecd，12/09）：nixpkgs 的 v1.0.0 tag
+  # 在 games 的 Wayland 呈现上会卡住，两套系统保持一致。
   umbrielSrc = (import ../../../../.tack).umbriel.outPath;
 
-  umbrielPkg = (pkgs.callPackage (umbrielSrc + "/nix/package.nix") {
-    rev = "2b933e2a0261058b45bd7f18da73ed180122065c";
-  }).overrideAttrs (old: {
-    # 新 start-umbriel 在登录会话里启动合成器；把它的 stdout/stderr 记到
-    # 持久化文件，合成器启动失败时不用靠 VT 上的滚动文字猜原因。
-    postFixup = (old.postFixup or "") + ''
-      # 旧架构的 start-umbriel（dinit process 服务）；二进制仍是新版
-      # umbriel 包里的 $out/bin/umbriel。
-      install -m 0755 ${../../../../patches/umbriel-start-old.sh} $out/bin/start-umbriel.real
-      substituteInPlace $out/bin/start-umbriel.real --replace-fail '@UMBRIEL@' "$out/bin/umbriel"
-      cat > $out/bin/start-umbriel <<'WRAP'
-      #!/bin/sh
-      # 登录时 home 可能还没挂好，或者会话启动器不是 aohg（例如 greeter）；
-      # 先试 home，失败退到 /tmp，日志再失败也绝不能挡住登录。
-      log="''${XDG_STATE_HOME:-$HOME/.local/state}/umbriel-session.log"
-      umask 022
-      if ! ( : >>"$log" ) 2>/dev/null; then
-        log="/tmp/umbriel-session.$(id -u 2>/dev/null || echo 0).log"
-        ( : >>"$log" ) 2>/dev/null || log="/dev/null"
-      fi
-      exec >>"$log" 2>&1
-      printf '=== %s start-umbriel uid=%s home=%s args=%s ===\n' \
-        "$(date -Is 2>/dev/null)" "$(id -u 2>/dev/null)" "''${HOME:-}" "$*"
-      exec "@out@/bin/start-umbriel.real" "$@"
-      WRAP
-      substituteInPlace $out/bin/start-umbriel --replace-fail '@out@' "$out"
-      chmod +x $out/bin/start-umbriel
-    '';
-  });
-  # noctalia 和 noctalia-greeter 由各自锁定版本的源码构建（见
-  # lon.lock），而不引用另一个系统上的 store 路径。
-
-  noctaliaSrc = (import ../../../../.tack).noctalia.outPath;
-
-  noctaliaPkg = pkgs.callPackage (noctaliaSrc + "/nix/package.nix") {
-    rev = "16e4fbe501dfc93813905a981a6b9e8724870577";
+  umbrielPkg = pkgs.callPackage (umbrielSrc + "/nix/package.nix") {
+    rev = "e79cecd";
   };
 
-  noctaliaGreeterSrc = (import ../../../../.tack)."noctalia-greeter".outPath;
+  # noctalia 用 nixpkgs 版本。
+  noctaliaPkg = pkgs.noctalia;
 
-  noctaliaGreeterPkg = pkgs.callPackage (noctaliaGreeterSrc + "/nix/package.nix") { };
+  # noctalia-greeter 用 nixpkgs 版本（1.7.2，包含 greetd 会话与 apply-appearance）。
+  noctaliaGreeterPkg = pkgs.noctalia-greeter;
 
   # Intel/桌面输入法（fcitx5 + rime）和 Qt 主题引擎会被
   # 共享的桌面模块使用，所以放在这里。
@@ -84,7 +52,7 @@ in
 {
   config = {
     _module.args = {
-      inherit umbrielSrc umbrielPkg noctaliaSrc noctaliaPkg noctaliaGreeterSrc noctaliaGreeterPkg greeterCommand fcitx5Rime qtenginePkg;
+      inherit umbrielPkg noctaliaPkg noctaliaGreeterPkg greeterCommand fcitx5Rime qtenginePkg;
     };
 
     environment.systemPackages = [

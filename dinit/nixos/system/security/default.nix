@@ -1,4 +1,4 @@
-# Legion 主机：system/security.nix
+# 共享：system/security.nix
 {
   config,
   lib,
@@ -59,7 +59,7 @@
   # gcr-ssh-agent 的 socket；导出到每个 PAM 会话（login、greetd、
   # sshd、su），终端和 git 都能取到。
 
-  security.pam.environment.SSH_AUTH_SOCK.default = "/run/user/1000/gcr/ssh";
+  security.pam.environment.SSH_AUTH_SOCK.default = "/run/user/${toString config.aohg.user.uid}/gcr/ssh";
 
   # 用 PAM 密码解锁登录 keyring（与 NixOS 相同）。
 

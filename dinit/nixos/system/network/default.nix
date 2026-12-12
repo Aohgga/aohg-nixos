@@ -1,4 +1,4 @@
-# Legion 主机：services/network.nix
+# 共享：system/network.nix
 {
   config,
   lib,

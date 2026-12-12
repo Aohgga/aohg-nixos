@@ -25,15 +25,15 @@ let
   systemRoot = cfg.system.root;
   homeRoot = cfg.home.root;
 
-  systemDirs = map (p: { path = p; }) cfg.system.directories;
+  systemDirs = map (p: { path = p; }) (lib.unique cfg.system.directories);
   homeDirs = map (
     p:
     if builtins.isString p then
       { path = p; mode = "0755"; }
     else
       { path = p.directory; mode = p.mode; }
-  ) cfg.home.directories;
-  homeFiles = map (p: { path = p; }) cfg.home.files;
+  ) (lib.unique cfg.home.directories);
+  homeFiles = map (p: { path = p; }) (lib.unique cfg.home.files);
 
   systemBinds = map (e: mkBind (systemRoot + e.path) e.path) systemDirs;
   homeBinds = map (e: mkBind (homeRoot + "/" + e.path) (home + "/" + e.path)) homeDirs;
@@ -47,9 +47,8 @@ let
   targetRules = map (e: "z ${e.path} 0755 root root -") systemDirs
     ++ map (e: "z ${home}/${e.path} ${e.mode} ${user.name} users -") homeDirs;
 
-  # home.files 用符号链接而不是 bind：文件 bind 在 initrd 阶段需要目标
-  # 文件已存在，而 tmpfiles 太晚；符号链接由 stage 2 的 tmpfiles 创建。
-  homeFileLinks = map (e: "L+ ${home}/${e.path} - - - - ${homeRoot}/${e.path}") homeFiles;
+  # home.files 走 fileSystems 的 bind 挂载（initrd 阶段处理），不再生成
+  # tmpfiles 的 L+ 规则——目标已是挂载点，L+ 会报 EBUSY。
 
   rule = e: "d ${homeRoot}/${e.path} 0755 ${user.name} users -";
 in
@@ -103,6 +102,6 @@ in
       (lib.listToAttrs (map (e: lib.nameValuePair (home + "/" + e.path) (mkBind (homeRoot + "/" + e.path) (home + "/" + e.path))) (homeDirs ++ homeFiles)))
     ];
 
-    dinit.tmpfiles.rules = srcDirRules ++ targetRules ++ homeFileLinks;
+    dinit.tmpfiles.rules = srcDirRules ++ targetRules;
   };
 }

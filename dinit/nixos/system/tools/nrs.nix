@@ -94,7 +94,7 @@ let
       nrs rollback           # 回滚到上一代
       nrs generations
       nrs diff               # 预览包变化
-      nrs update             # tack update + 本地包
+      nrs update             # tack update（含框架 .tack）+ 本地包
       nrs bump helium        # 只更新一个本地包
       nrs verify             # 装机后自检
       nrs gc                 # 清理旧代际
@@ -447,6 +447,9 @@ let
       # 用系统里的 tack（运行时依赖），TACK_NIX_CONF_TOKENS=1 复用
       # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
       ( cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update ) || rc=1
+      # 框架自带一份 .tack（QEMU 测试和 devShell 用它）；nrs update 一并更新，
+      # 否则框架的测试依赖会越来越旧、和生产用的 pin 脱节。
+      ( cd "$dir/modules/framework" && TACK_NIX_CONF_TOKENS=1 tack update ) || rc=1
       if load_updatable_pkgs; then
         BUMP_SHOW_HEADER=1
         bump_pkgs "''${local_pkgs[@]}" || rc=1
@@ -646,8 +649,8 @@ let
     { name = "generations"; desc = "列出 nrs 历史和 system profile 代际"; }
     { name = "diff"; desc = "构建新系统并对比当前系统的包变化"; }
     { name = "check"; desc = "只求值配置（不构建）"; }
-    { name = "verify"; desc = "装机后自检（hjem、持久化、服务等）"; }
-    { name = "update"; desc = "tack update + 更新本地包"; }
+    { name = "verify"; desc = "装机后自检（aohg.home、持久化、服务等）"; }
+    { name = "update"; desc = "tack update（含框架）+ 更新本地包"; }
     { name = "bump"; desc = "只更新 pkgs/updatable.txt 里的本地包"; }
     { name = "gc"; desc = "清理旧代际与 store"; }
     { name = "doctor"; desc = "检查环境前置条件（/boot、secrets、挂载、代理）"; }
@@ -665,7 +668,7 @@ let
   fishCompletions = builtins.concatStringsSep "\n" (
     map (o: "complete -c nrs -f -n '__fish_use_subcommand' -a ${o.name} -d '${o.desc}'") ops
     ++ [
-      "complete -c nrs -f -n '__fish_seen_subcommand_from bump' -a '(grep -v \"^#\" \"$HOME/.config/aohg-nixos/dinit/pkgs/updatable.txt\" 2>/dev/null)'"
+      "complete -c nrs -f -n '__fish_seen_subcommand_from bump' -a '(cat \"$NRS_DIR/pkgs/updatable.txt\" 2>/dev/null; cat \"$HOME/.config/aohg-nixos/dinit/pkgs/updatable.txt\" 2>/dev/null)'"
       "complete -c nrs -f -n '__fish_seen_subcommand_from rollback' -a '(cat /nix/var/nix/nrs/history 2>/dev/null | cut -d\"|\" -f2)'"
     ]
   );

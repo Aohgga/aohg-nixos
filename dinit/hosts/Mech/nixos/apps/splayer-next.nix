@@ -1,4 +1,4 @@
-# Mech 应用：SPlayer-Next（包与 hjem 配置）。
+# Mech 应用：SPlayer-Next（包与 aohg.home 配置）。
 { pkgs, ... }:
 {
   environment.systemPackages = [ pkgs.splayer-next ];

@@ -1,4 +1,4 @@
-# Legion 主机：system/users.nix
+# 共享：system/users.nix
 {
   lib,
   pkgs,

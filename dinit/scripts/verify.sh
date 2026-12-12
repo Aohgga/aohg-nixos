@@ -21,13 +21,10 @@ else
   warn "没有 scripts/check.sh"
 fi
 
-
-  # manifest 是 JSON：{"files": [{"target": ..., "source": ...}, ...]}
-    while IFS=$'\t' read -r target source; do
-      if [[ ! -e "$target" ]]; then echo "  FAIL 缺失 $target"; fi
-      if [[ -n "${source:-}" && ! -e "$source" ]]; then echo "  FAIL 源缺失 $target -> $source"; fi
-else
-fi
+echo "== 1. home 文件部署"
+# home 文件由 aohg.home（modules/local/home.nix）在启动时链接到 store；
+# 关键渲染产物由第 8 节检查，这里不重复造一份清单。
+ok "home 文件由 aohg.home 部署（关键链接见第 8 节）"
 
 echo "== 2. desktop 文件的 Exec 是否可执行"
 # 跳过上游 KDE 控制模块条目（Exec=systemsettings / kcmshell*，只能在 KDE

@@ -14,6 +14,10 @@
     pkgs.vulkan-loader
   ];
 
+  # Intel Gen9.5（i5-8300H）的硬件解码走 iHD（与 Mech 的 NVIDIA 不同，
+  # 所以这个变量放在 host 层，不再放共享 theme 模块）。
+  environment.variables.LIBVA_DRIVER_NAME = "iHD";
+
   hardware.nvidia = {
     enable = true;
     package = config.boot.kernelPackages.nvidiaPackages.legacy_580;

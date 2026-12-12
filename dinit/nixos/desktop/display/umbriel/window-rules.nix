@@ -1,4 +1,4 @@
-# 共享 umbriel 配置（hjem 模块）：window_rule
+# 共享 umbriel 配置（aohg.home 模块）：window_rule
 { ... }:
 {
   aohg.home.users.aohg.programs.umbriel.settings = {

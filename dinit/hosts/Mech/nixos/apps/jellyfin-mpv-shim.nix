@@ -1,4 +1,4 @@
-# Mech 应用：jellyfin-mpv-shim（包与 hjem 配置放在同一处）。
+# Mech 应用：jellyfin-mpv-shim（包与 aohg.home 配置放在同一处）。
 # 它只读取自己的 mpv.conf，因此这里内联了相同的设置。
 { pkgs, ... }:
 {

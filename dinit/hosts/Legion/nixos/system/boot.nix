@@ -30,7 +30,6 @@
     "ntsync"
     # mihomo TUN 模式需要 tun 驱动和 /dev/net/tun
     "tun"
-    "ntsync"
   ];
 
   # 对应原配置设置的 sysctl（游戏/桌面延迟）

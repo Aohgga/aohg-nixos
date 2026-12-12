@@ -14,6 +14,8 @@
   ];
 
   services.greetd.enable = lib.mkForce false;
+  # console 变体没有 greetd/turnstiled，健康检查列表会必然 FAIL；这不是启动链的问题。
+  services.dinit-health.enable = lib.mkForce false;
   dinit.turnstile.enable = lib.mkForce false;
   dinit.umbriel.enable = lib.mkForce false;
 

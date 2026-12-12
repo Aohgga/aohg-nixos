@@ -1,4 +1,4 @@
-# Legion 主机：services/ssh.nix
+# 共享：system/ssh.nix
 { ... }:
 {
   services.openssh.enable = true;

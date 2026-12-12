@@ -1,7 +1,7 @@
 # Legion 主机入口：模块导入与全局 dinit 设置。
 #
-# 软件包/脚本定义位于 packages.nix；主机特定设置位于 nixos/（system、services、
-# desktop、apps）和 home/。
+# 软件包定义位于 packages/；主机特定设置位于 nixos/（system、services、desktop、
+# apps）。
 # Legion 的 nixos-dinit 配置。
 #
 # 对应原始 NixOS 配置的 hosts/Legion：
@@ -17,6 +17,8 @@
   imports = [
     ../../nixos/default.nix
     ../../nixos/apps
+    ../../nixos/apps/Game/protontricks.nix
+    ../../nixos/apps/Game/steam.nix
     ./nixos/apps/jellyfin.nix
     ./nixos/apps/glide-browser.nix
     ./nixos/apps/zen-browser.nix
