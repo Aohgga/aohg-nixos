@@ -10,8 +10,6 @@ let
       "sh"
       "shadow"
 
-      # deprecated, remove at some point
-      "openresolv"
     ]
   );
 
@@ -26,7 +24,6 @@ let
       "keventd"
       "mdevd"
       "seatd"
-      "sessiond"
       "udev"
     ]
   );
