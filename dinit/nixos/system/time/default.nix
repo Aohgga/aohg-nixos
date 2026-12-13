@@ -1,11 +1,7 @@
 # 共享：system/time.nix
 { pkgs, ... }:
 {
-  # 只读取一次 RTC，作为合并后的早期 oneshot（rcboot）的一部分。
-  dinit.tasks.hwclock = {
-    command = "${pkgs.util-linux}/bin/hwclock --hctosys";
-  };
-  dinit.taskGroups.rcboot = [ "hwclock" ];
+  aohg.services.hwclock.enable = true;
 
   services.chrony = {
     enable = true;

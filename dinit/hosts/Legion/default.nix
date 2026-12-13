@@ -40,7 +40,7 @@
     ./nixos/system/filesystem.nix
     ./nixos/system/xdg-dirs.nix
     ./nixos/system/persistence.nix
-    ./nixos/services/media.nix
+    ./nixos/services/jellyfin.nix
     ./nixos/desktop/greeter.nix
   ];
 
