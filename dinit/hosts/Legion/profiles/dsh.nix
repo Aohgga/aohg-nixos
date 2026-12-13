@@ -21,4 +21,6 @@
       HTTPS_PROXY = config.networking.proxy.default;
     };
   };
+
+  dinit.services.dsh-web.options = "no-new-privs";
 }

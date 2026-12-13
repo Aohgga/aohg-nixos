@@ -21,6 +21,15 @@
       HTTPS_PROXY = config.networking.proxy.default;
     };
   };
+
+  dinit.cgroups."system/dsh-web" = {
+    memoryMax = "4G";
+    memoryHigh = "3G";
+    pidsMax = 2048;
+    oomGroup = true;
+  };
+  dinit.services.dsh-web."run-in-cgroup" = "/system/dsh-web";
+  dinit.services.dsh-web.options = "no-new-privs";
     aohg.persistence.home.directories = [
       ".dsh"
     ];
