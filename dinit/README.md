@@ -11,7 +11,7 @@
 |---|---|---|
 | 框架 | `modules/framework/` | dinit 本体，以及改写成 dinit 服务的 NixOS 模块（udev、elogind、greetd、NetworkManager、plymouth、nvidia…），提供系统构建入口、每个服务的 dinit 描述和系统选项 |
 | 共享配置 | `nixos/` | 两台机器共用的系统配置：服务、桌面、主题、持久化、应用 |
-| 本地模块 | `modules/local/` | 仓库自己的模块：用户、home 文件部署、XDG 目录、umbriel/主题/输入法/会话 |
+| 本地模块 | `modules/local/` | 仓库自己的模块：用户、home 文件部署、XDG 目录、umbriel/主题/输入法/会话、`services/` 自定义服务（`aohg.services.*`，与上游 `services.*` 区分） |
 | 机器差异 | `hosts/Legion/`、`hosts/Mech/` | hostName、分区、硬件、字体、屏幕布局、本机包、nrs profile |
 | 包与密文 | `pkgs/`、`secrets/` | 包 overlay（zen、helium、bookokrat、mpv 脚本等）、agenix 密文 |
 
@@ -68,7 +68,7 @@ default.nix / outputs.nix       入口和 outputs
 .tack/                          依赖清单与锁定
 modules/
   default.nix                   本地模块入口
-  local/                        本地模块（user/home/xdg/desktop）
+  local/                        本地模块（user/home/xdg/desktop/services）
   framework/                    dinit 与 NixOS 模块的移植版
 nixos/
   default.nix                   共享模块列表
@@ -113,7 +113,10 @@ docs/                           迁移对比等文档
   用户 home 文件由 `modules/local/home.nix` 部署（`aohg.home.users`）。
 - **服务**：全部是 dinit 服务（当前 boot 目标下 60 个），用户服务由 dinit 用户实例
   （turnstile）管理；没有 systemd 的 journald/logind/resolved，对应使用
-  syslogd、elogind、resolvconf。
+  syslogd、elogind、resolvconf。模块（`modules/`）里直接写 dinit-service(5)
+  原生键；`nixos/`、`hosts/` 的外部声明用 `dinit.services` / `dinit.tasks` 的语义
+  键（`command`、`needs`、`wants`、`restart`，见
+  `modules/framework/modules/dinit/service.nix`），细节由框架渲染。
 - **SSH**：`sshd` 是普通 dinit 服务（框架早期漏掉了它，之前虽然
   `services.openssh.enable = true` 但根本没监听）。只允许公钥登录，主机密钥
   持久化在 `/persistent/var/lib/sshd`，nftables 放行 tcp/22。

@@ -228,6 +228,44 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
 
 ## 验证状态
 
+- 服务实现集中在 `modules/local/services/`（jellyfin、mouselook、vboxnet0、
+  xdg-data-dirs、hwclock），模块选项按 NixOS 官方模块的方式提供外部声明点：
+  `enable`、`package`、`user`、目录/端口/参数等（命名空间是 `aohg.services.*`，
+  与 nixpkgs 官方的 systemd 模块区分），hosts 与 nixos 只写
+  `aohg.services.<name>.enable = true;` 和需要覆盖的值；`nixos/`、`hosts/` 的外部声明
+  用 `modules/framework/modules/dinit/service.nix` 的语义键，`modules/` 里的框架
+  服务仍直接写 dinit-service(5) 原生键。改动前后 Mech 的
+  `system.build.dinitServices` 与 `environment.etc."dinit/user".source`、Legion 的
+  `environment.etc."dinit/user".source` 逐字节一致；Legion 的 `dinitServices`
+  只有 `legion-xdg-dirs` 改名为 `xdg-data-dirs` 这一处任务名变化。框架 8 个测试
+  （`dinit`、`dinit-udev`、`dinit-desktop`、`dinit-user`、`boot`、`dhcpcd`、
+  `firewall`、`multi-node`）求值通过。
+- cgroup 资源限制试点：`dinit.cgroups` 在 stage 2 建 cgroup v2 树并写
+  `memory.max`/`pids.max`；`nix-daemon`、`sshd` 用 `run-in-cgroup` 进独立
+  cgroup，sshd 加 `rlimit-core = 0`，nix-daemon 加 `oom-score-adj = -500`。
+  `dinit-check` 能解析生成的服务文件；Mech 的 `dinitServices` 只有这两个服务
+  多出上述键，其他服务逐字节未变。socket activation 未启用（dinit 的
+  `socket-listen` 只是预开 socket、用 LISTEN_FDS 交给服务，不是按需启动，
+  需要服务本身支持）；`no-new-privs` 需要重新构建 dinit 开启 capabilities，
+  当前不可用。
+- cgroup 限制按 systemd 语义扩展：`dinit.cgroups` 支持 MemoryMax/MemoryHigh/
+  MemoryLow/MemoryMin/MemorySwapMax/CPUQuota/CPUWeight/TasksMax/IOWeight/
+  IOReadBandwidthMax/OOMPolicy 对应的 cgroup v2 文件；nix-daemon（8G/6G/swap 0/
+  800%/weight 50/8192 pids/oom.group）、sshd（1G/256 pids）、dsh-web（4G/3G/
+  2048 pids/oom.group）试点。stage 2 生成的命令、`dinitServices` 和框架测试
+  都已检查。
+- 每个有 `command` 的服务现在自动获得 `/system/<name>` cgroup（stage 2 建目录，
+  服务文件注入 `run-in-cgroup`，显式设置的保留），等价于 systemd 每个服务一个
+  cgroup；资源限制仍按同名路径写在 `dinit.cgroups`。Mech 生成结果：55 个 cgroup
+  目录、52 个服务文件带 `run-in-cgroup`（其余是没有进程的 internal 目标/boot）。
+- 框架模块只保留本树实际使用的：programs 16 个（coreutils、dconf、fish、
+  gnome-keyring、ifupdown-ng、modprobe、pipewire、plymouth、resolvconf、sh、
+  shadow、sudo、virtualbox、xinit、xorg、ydotool），services 30 个；xorg/xinit
+  由 shadow 模块引用，ifupdown-ng/dhcpcd/nftables 由框架测试使用。
+- 用户会话没有独立 cgroup 细分：用户 dinit 在 `/system/turnstiled`（turnstile
+  没有 cgroup 委托），资源限制只作用于 `/system/*` 下的系统服务。
+- greetd 的重启限制用 dinit 默认（3 次/10 秒）。
+
 - 构建：legion / legion-console 通过（toplevel `3k37x130…`）；mech 的 virtualbox
   扩展包问题已修、override 求值通过，但完整构建（VirtualBox 源码编译）没跑完。
 - 已装机验证（当前 `lkwag07…`，本轮第一版）：关机日志里

@@ -14,21 +14,23 @@
   `imports` 列表，没有额外的收集或分发机制。
 - 本目录是 dinit 树，PID 1 是 dinit，不使用 systemd。`modules/framework/` 是从上游
   移植的 dinit 框架（`nixos-dinit` 风格），自带一份 `.tack`（只影响框架测试和
-  devShell），`nrs update` 会同时更新它。框架只保留实际用到的模块：未使用的
-  服务模块已经删除；保留的模块要么由 `modules/dinit/services.nix` 提供原生服务
-  （dbus/polkit/seatd/greetd/rtkit/udev/accounts-daemon/mdevd），要么只有 options
-  （sessiond-*），要么已经迁移为原生服务（dhcpcd）；nftables 用 `dinit.tasks`。
-  不要把它当成 NixOS 上游的完整镜像；新增或恢复框架模块前先确认本树真的需要它。
+  devShell），`nrs update` 会同时更新它。框架只包含本树实际使用的模块：programs 有 coreutils、dconf、fish、
+  gnome-keyring、ifupdown-ng、modprobe、pipewire、plymouth、resolvconf、sh、
+  shadow、sudo、virtualbox、xinit、xorg、ydotool；其余服务由
+  `modules/dinit/services.nix` 提供原生实现（dbus/polkit/seatd/greetd/rtkit/
+  udev/accounts-daemon/mdevd），dhcpcd 已迁移为原生服务，nftables 用
+  `dinit.tasks`。它不是 NixOS 上游的完整镜像；新增或恢复框架模块前先确认本树
+  真的需要它。
 - 目录结构：
   - `nixos/`：两台机器共用的系统配置，按 `system/`、`desktop/`、`apps/` 分类；
-  - `modules/local/`：仓库自己的模块（用户、home 部署、XDG、桌面会话/主题）；
+  - `modules/local/`：仓库自己的模块（用户、home 部署、XDG、桌面会话/主题、自定义服务）；
   - `hosts/<Host>/`：主机入口和主机专属配置（`nixos/{system,hardware,desktop,apps,services}/`、
     `packages/`、`profiles/`）；
   - `profiles/system.nix`：构建入口（`bootFiles` / `toplevel` / `uki`）；
   - `modules/framework/`：dinit 框架本体（stage 1/2、服务定义、udev/NM/greetd 等模块）。
 - 组合根（没有自动收集，新文件必须手动 import）：
   - `nixos/default.nix`：两台机器都引入的共享系统模块；
-  - `modules/local/default.nix`：本地模块入口（user、home、xdg、desktop）；
+  - `modules/local/default.nix`：本地模块入口（user、home、xdg、desktop、services）；
   - `hosts/<Host>/default.nix`：本机入口，imports `../../nixos/default.nix`、
     `./nixos/*`、主机专属模块，声明 `networking.hostName` 和 `dinit.*`；
   - `outputs.nix`：输出入口，给出 `nixosConfigurations.{Legion,Mech}` 和
@@ -44,7 +46,7 @@
   `greeterCommand` 等由 `_module.args` 注入；模块用函数参数取用，例如
   `{ aohgPkgs, pkgs, ... }:`。本树没有 `inputs` specialArg，不要写 `{ inputs, ... }`。
 - `aohg.*` 是本仓库自定义选项（`aohg.user`、`aohg.home`、`aohg.persistence.*`、
-  `aohg.desktop.*`），不是上游选项；定义在 `modules/local/` 和
+  `aohg.desktop.*`、`aohg.services.*`），不是上游选项；定义在 `modules/local/` 和
   `nixos/system/persistence/`。
 
 ## 目录职责
@@ -53,6 +55,7 @@
 | --- | --- |
 | 与机器无关的 NixOS 配置 | `nixos/{system,desktop,apps}/<类目>/` |
 | 本地模块（用户、home 部署、XDG、桌面） | `modules/local/` |
+| 自定义服务（jellyfin、mouselook、vboxnet0、xdg-data-dirs、hwclock） | `modules/local/services/` |
 | 启动与启动项参数 | `nixos/system/boot/loader.nix`、`nixos/system/boot/plymouth.nix` |
 | 系统底座（环境、nix、user、overlays、packages） | `nixos/system/core/` |
 | 本地化 / 网络 / 安全 | `nixos/system/{locale,network,security,ssh}/` |
@@ -213,6 +216,25 @@ bind mount，`btrfs-wipe.nix` 是 Mech 的 btrfs 子卷 wipe，不再作为 tack
 - 增加单机专属功能：写进 `hosts/<Host>/nixos/` 或 `hosts/<Host>/packages/`，在该主机的
   入口里加一行 import。通用模块也能被单机入口直接 import（`../../flatpak.nix`）：
   只在某台机器启用的通用功能仍放在领域目录里，不要复制进 host 目录。
+- 新增服务：实现写 `modules/local/services/<name>.nix`（定义 `aohg.services.<name>`
+  选项和 dinit 服务），hosts 和 nixos 里只写 `aohg.services.<name>.enable = true;`
+  与参数；服务定义不要写在 hosts 或 nixos 里。本地服务用 `aohg.services.*` 而不是
+  `services.*`，避免和 nixpkgs 官方的 systemd 模块同名；机器特定的值（用户、数据
+  目录、接口名、主机路径）写在 nixos/ 或 hosts/ 的声明里，不要作为模块的默认值；
+  模块只给与机器无关的默认（包、标准目录布局、端口列表）。
+- 资源限制与隔离：cgroup v2 用 `dinit.cgroups`（stage 2 建树并写限制）+ 服务定义
+  里的原生键 `"run-in-cgroup"`。`dinit.cgroups` 字段对应 systemd：
+  `memoryMax`/`memoryHigh`/`memoryLow`/`memoryMin`（MemoryMax/High/Low/Min）、
+  `memorySwapMax`、`cpuQuota`（百分比，转成 cpu.max）、`cpuWeight`、`pidsMax`
+  （TasksMax）、`ioWeight`（IOWeight）、`ioMax`（IOReadBandwidthMax 等，原样写
+  io.max）、`oomGroup`（OOMPolicy，写 memory.oom.group）。rlimit、nice、ioprio、
+  oom 直接写 `dinit.services.<name>` 的原生键（`rlimit-nofile`、`nice`、
+  `ioprio`、`oom-score-adj`）。每个有 `command` 的服务默认自动放进
+  `/system/<name>`（stage 2 建目录，等价于 systemd 给每个服务一个 cgroup），
+  限制按同名路径写在 `dinit.cgroups` 里。用户会话在 `/system/turnstiled`
+  cgroup 内，turnstile 没有 cgroup 委托，用户应用不能再细分 cgroup。systemd 的
+  `DeviceAllow` 依赖 eBPF，dinit 没有对应能力；`no-new-privs` 需要重新构建
+  dinit 开启 capabilities。
 - 增加新主机：在 `outputs.nix` 的 `nixosConfigurations` 里加一行，然后创建
   `hosts/<Name>/default.nix` 和 `hosts/<Name>/profiles/dsh.nix`。
 - 增加新 input：`tack add <名字> <url>`（或手改 `.tack/pins.toml`）再 `tack update`；
@@ -261,7 +283,7 @@ bind mount，`btrfs-wipe.nix` 是 Mech 的 btrfs 子卷 wipe，不再作为 tack
 
 ### 3. 不排序（顺序就是语义）
 
-`PATH` 优先级、端口、`dinit` 的 `depends-on`/`waits-for`/`before`、`kernelParams`、
+`PATH` 优先级、端口、`dinit` 服务的 `needs`/`wants`/`before`、`kernelParams`、
 `substituters`、`boot.blacklistedKernelModules` 等。
 
 字母序统一使用 `LC_ALL=C sort -f`（点文件排在前面）。
@@ -405,8 +427,14 @@ done
   专属命令不可用。
 - `dinit.legacy` 选项仍然存在，但当前树保留的服务模块不再定义 inert 的 legacy
   服务（例外是未使用的 `programs/cosmic-greeter`、`programs/regreet` 和测试里的
-  dnsmasq 等）。新增服务一律写 `dinit.services.<name>` 或 `dinit.tasks.<name>`，
-  不要以为设置了 `services.<name>.enable = true` 就一定会启动。
+  dnsmasq 等）。新增服务时，模块（`modules/`）里直接写 dinit-service(5) 原生键
+  （`type`、`command`、`depends-on`、`log-type` 等），这就是对外模块的实现层，
+  不需要经过封装。`nixos/`、`hosts/` 里的外部声明才用语义键：`command`、
+  `type`（默认 `process`）、`needs`（`depends-on`）、`wants`（`waits-for`）、
+  `restart`、`user`、`workingDir`、`envFile`、`ready`、`logfile`，由
+  `modules/framework/modules/dinit/service.nix` 渲染成 dinit 键；少见键放
+  `extraConfig`。一次性的 `dinit.tasks` 同理。不要以为设置了
+  `services.<name>.enable = true` 就一定会启动。
 - 从旧提交恢复 `modules/framework/modules/services/` 里的模块时，先确认它没有和
   `modules/dinit/services.nix` 里的手写服务重名；恢复的 legacy 定义不会运行。
 - 用户 home 的路径只在 `aohg.home.users.<user>` 里出现；应用模块里直接写
