@@ -10,11 +10,14 @@ let
   # nixpkgs 的 virtualboxExtpack 是单个 .vbox-extpack 文件，buildEnv 不能
   # 直接把文件合并进 systemPackages。上游 NixOS 是把它作为 virtualbox
   # 的 override 参数（extensionPack）传进去，这里照做。
-  virtualboxPkg =
-    if cfg.enableExtensionPack then
-      cfg.package.override { extensionPack = pkgs.virtualboxExtpack; }
-    else
-      cfg.package;
+  virtualboxPkg = cfg.package.override {
+    enableHardening = cfg.enableHardening;
+    extensionPack = if cfg.enableExtensionPack then pkgs.virtualboxExtpack else null;
+  };
+
+  kernelModules = config.boot.kernelPackages.virtualbox.override {
+    virtualboxHardened = virtualboxPkg;
+  };
 
   devVBoxScript = pkgs.execline.writeScript "mdevd-vbox.el" "" ''
     # Usage: mdevd-vbox-usb.sh add|remove MAJOR MINOR SYSFS_PATH
@@ -27,9 +30,9 @@ let
     ifelse { test "$ACTION" = "add" } {
       redirfd -r 0 ''${SYSFS}/bDeviceClass
       importas -i CLASS 0
-      exec ${cfg.package}/libexec/virtualbox/VBoxCreateUSBNode.sh $MAJOR $MINOR $CLASS
+      exec ${virtualboxPkg}/libexec/virtualbox/VBoxCreateUSBNode.sh $MAJOR $MINOR $CLASS
     } {
-      exec ${cfg.package}/libexec/virtualbox/VBoxCreateUSBNode.sh --remove $MAJOR $MINOR
+      exec ${virtualboxPkg}/libexec/virtualbox/VBoxCreateUSBNode.sh --remove $MAJOR $MINOR
     }
   '';
 in
@@ -62,6 +65,16 @@ in
       default = false;
       description = "Install the Oracle VirtualBox Extension Pack (USB 2.0/3.0, RDP, ...).";
     };
+
+    enableHardening = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Enable hardened VirtualBox, which ensures that only the binaries in the
+        system path get access to the devices exposed by the kernel modules
+        instead of all users in the vboxusers group.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -71,9 +84,7 @@ in
       "vboxnetflt"
     ];
 
-    boot.extraModulePackages = [
-      config.boot.kernelPackages.virtualbox
-    ];
+    boot.extraModulePackages = [ kernelModules ];
 
     environment.systemPackages = [ virtualboxPkg ];
 
@@ -93,10 +104,10 @@ in
 
     services.udev.packages = [
       (pkgs.writeTextDir "/etc/udev/rules.d/virtualbox.rules" ''
-        SUBSYSTEM=="usb_device", ACTION=="add", RUN+="${cfg.package}/libexec/virtualbox/VBoxCreateUSBNode.sh $major $minor $attr{bDeviceClass}"
-        SUBSYSTEM=="usb", ACTION=="add", ENV{DEVTYPE}=="usb_device", RUN+="${cfg.package}/libexec/virtualbox/VBoxCreateUSBNode.sh $major $minor $attr{bDeviceClass}"
-        SUBSYSTEM=="usb_device", ACTION=="remove", RUN+="${cfg.package}/libexec/virtualbox/VBoxCreateUSBNode.sh --remove $major $minor"
-        SUBSYSTEM=="usb", ACTION=="remove", ENV{DEVTYPE}=="usb_device", RUN+="${cfg.package}/libexec/virtualbox/VBoxCreateUSBNode.sh --remove $major $minor"
+        SUBSYSTEM=="usb_device", ACTION=="add", RUN+="${virtualboxPkg}/libexec/virtualbox/VBoxCreateUSBNode.sh $major $minor $attr{bDeviceClass}"
+        SUBSYSTEM=="usb", ACTION=="add", ENV{DEVTYPE}=="usb_device", RUN+="${virtualboxPkg}/libexec/virtualbox/VBoxCreateUSBNode.sh $major $minor $attr{bDeviceClass}"
+        SUBSYSTEM=="usb_device", ACTION=="remove", RUN+="${virtualboxPkg}/libexec/virtualbox/VBoxCreateUSBNode.sh --remove $major $minor"
+        SUBSYSTEM=="usb", ACTION=="remove", ENV{DEVTYPE}=="usb_device", RUN+="${virtualboxPkg}/libexec/virtualbox/VBoxCreateUSBNode.sh --remove $major $minor"
 
         KERNEL=="vboxdrv",    OWNER="root", GROUP="vboxusers", MODE="0660", TAG+="systemd"
         KERNEL=="vboxdrvu",   OWNER="root", GROUP="root",      MODE="0666", TAG+="systemd"
@@ -107,5 +118,27 @@ in
     users.groups = {
       vboxusers.gid = config.ids.gids.vboxusers;
     };
+
+    security.wrappers =
+      let
+        mkSuid = program: {
+          source = "${virtualboxPkg}/libexec/virtualbox/${program}";
+          owner = "root";
+          group = "vboxusers";
+          setuid = true;
+        };
+        executables = [
+          "VBoxHeadless"
+          "VBoxNetAdpCtl"
+          "VBoxNetDHCP"
+          "VBoxNetNAT"
+          "VBoxVolInfo"
+          "VBoxSDL"
+          "VirtualBoxVM"
+        ];
+      in
+      lib.mkIf cfg.enableHardening (
+        builtins.listToAttrs (map (x: { name = x; value = mkSuid x; }) executables)
+      );
   };
 }
