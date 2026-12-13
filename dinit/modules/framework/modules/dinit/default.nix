@@ -7,6 +7,8 @@
 let
   cfg = config.dinit;
 
+  serviceLib = import ./service.nix { inherit lib; };
+
   # dinit-service(5) accepts both `key = value` and `key: value`.  Values that
   # may occur more than once (depends-on, waits-for, env-file, ...) are written
   # with the colon form; everything else uses `=`.
@@ -59,12 +61,17 @@ let
     // lib.optionalAttrs (task ? depends-on) {
       depends-on = if lib.isList task.depends-on then task.depends-on else [ task.depends-on ];
     }
-    // lib.optionalAttrs (task ? user) { "run-as" = task.user; }
+    // lib.optionalAttrs (task.needs or [ ] != [ ]) { depends-on = task.needs; }
+    // lib.optionalAttrs (task.user or null != null) { "run-as" = task.user; }
     // lib.optionalAttrs (task ? env-file) { "env-file" = task.env-file; }
+    // lib.optionalAttrs (task.envFile or null != null) { "env-file" = task.envFile; }
     // lib.optionalAttrs (task ? "working-dir") { "working-dir" = task."working-dir"; }
+    // lib.optionalAttrs (task.workingDir or null != null) { "working-dir" = task.workingDir; }
     // lib.optionalAttrs (task ? "start-timeout") { "start-timeout" = task."start-timeout"; }
+    // lib.optionalAttrs (task.startTimeout or null != null) { "start-timeout" = task.startTimeout; }
     // lib.optionalAttrs (task ? "stop-timeout") { "stop-timeout" = task."stop-timeout"; }
-    // lib.optionalAttrs (task ? restart) { inherit (task) restart; }
+    // lib.optionalAttrs (task.stopTimeout or null != null) { "stop-timeout" = task.stopTimeout; }
+    // lib.optionalAttrs (task.restart or null != null) { inherit (task) restart; }
     # Ordering hints: tasks such as home-activate need to run before tmpfiles
     # (which checks /home ownership) and may wait on specific services.
     // lib.optionalAttrs (task ? before) {
@@ -73,6 +80,7 @@ let
     // lib.optionalAttrs (task ? "waits-for") {
       "waits-for" = if lib.isList task."waits-for" then task."waits-for" else [ task."waits-for" ];
     }
+    // lib.optionalAttrs (task.wants or [ ] != [ ]) { "waits-for" = task.wants; }
   ) ungroupedTasks;
 
   # `enable = false` keeps the service file around (so it can be started
@@ -95,13 +103,29 @@ let
     }
   ) cfg.deviceWaits;
 
-  services = taskServices // taskGroupServices // cfg.services // deviceWaitServices // {
-    boot = {
-      type = "internal";
-      "waits-for.d" = "/etc/dinit.d/boot.d";
-    }
-    // (cfg.services.boot or { });
-  };
+  services =
+    taskServices
+    // taskGroupServices
+    // lib.mapAttrs (_: serviceLib.toAttrs) cfg.services
+    // deviceWaitServices
+    // {
+      boot = {
+        type = "internal";
+        "waits-for.d" = "/etc/dinit.d/boot.d";
+      };
+    };
+
+  # systemd gives every service its own cgroup; dinit does not.  Give every
+  # service with a process an explicit /system/<name> cgroup, created by stage
+  # 2, and let `dinit.cgroups` apply resource limits to the same paths.
+  serviceCgroup =
+    name: s:
+    if s ? "run-in-cgroup" || !(s ? command) then
+      s
+    else
+      s // { "run-in-cgroup" = "/system/${name}"; };
+
+  servicesWithCgroups = lib.mapAttrs serviceCgroup services;
 
   # With dinit.logDir set, services that do not choose their own logfile get
   # a persistent file log instead of the in-memory buffer (there is no
@@ -119,7 +143,7 @@ let
         logfile-permissions = "0644";
       };
 
-  loggedServices = lib.mapAttrs stampLog services;
+  loggedServices = lib.mapAttrs stampLog servicesWithCgroups;
 
   files = lib.mapAttrs (n: s: pkgs.writeText "dinit-${n}" (render s)) loggedServices;
 
@@ -132,6 +156,52 @@ let
     find $out -type f -exec chmod 0644 {} +
     find $out -type d -exec chmod 0755 {} +
   '';
+
+  # cgroup v2 resource limits, created in stage 2 before dinit starts: dinit
+  # moves processes into existing cgroups but never creates them.
+  cgroupCommands =
+    lib.optionalString (cfg.cgroups != { }) ''
+      # Controllers have to be enabled on every level between the root and the
+      # leaf cgroup, otherwise the leaf has no memory.max/pids.max files.
+      echo '+memory +cpu +pids' > /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null || true
+    ''
+    + lib.concatStrings (
+      lib.mapAttrsToList (
+        path: c:
+        let
+          dir = "/sys/fs/cgroup/${path}";
+          parent = lib.dirOf path;
+        in
+        lib.optionalString (parent != ".") ''
+          mkdir -p /sys/fs/cgroup/${parent}
+          echo '+memory +cpu +pids' > /sys/fs/cgroup/${parent}/cgroup.subtree_control 2>/dev/null || true
+        ''
+        + ''
+          mkdir -p ${dir}
+        ''
+        + lib.optionalString (c.memoryMax != null) "echo ${c.memoryMax} > ${dir}/memory.max 2>/dev/null || true\n"
+        + lib.optionalString (c.memoryHigh != null) "echo ${c.memoryHigh} > ${dir}/memory.high 2>/dev/null || true\n"
+        + lib.optionalString (c.memoryLow != null) "echo ${c.memoryLow} > ${dir}/memory.low 2>/dev/null || true\n"
+        + lib.optionalString (c.memoryMin != null) "echo ${c.memoryMin} > ${dir}/memory.min 2>/dev/null || true\n"
+        + lib.optionalString (c.memorySwapMax != null) "echo ${c.memorySwapMax} > ${dir}/memory.swap.max 2>/dev/null || true\n"
+        + lib.optionalString (c.cpuQuota != null) "echo '${toString (c.cpuQuota * 1000)} 100000' > ${dir}/cpu.max 2>/dev/null || true\n"
+        + lib.optionalString (c.cpuWeight != null) "echo ${toString c.cpuWeight} > ${dir}/cpu.weight 2>/dev/null || true\n"
+        + lib.optionalString (c.pidsMax != null) "echo ${toString c.pidsMax} > ${dir}/pids.max 2>/dev/null || true\n"
+        + lib.optionalString (c.ioWeight != null) "echo ${toString c.ioWeight} > ${dir}/io.weight 2>/dev/null || true\n"
+        + lib.optionalString (c.ioMax != null) "echo '${c.ioMax}' > ${dir}/io.max 2>/dev/null || true\n"
+        + lib.optionalString c.oomGroup "echo 1 > ${dir}/memory.oom.group 2>/dev/null || true\n"
+      ) cfg.cgroups
+    );
+
+  # Create the per-service cgroups before dinit starts (dinit refuses to
+  # create them itself).
+  serviceCgroupCommands = lib.concatStrings (
+    lib.mapAttrsToList (
+      name: s:
+      lib.optionalString (s ? "run-in-cgroup")
+        "mkdir -p /sys/fs/cgroup${s."run-in-cgroup"} 2>/dev/null || true\n"
+    ) servicesWithCgroups
+  );
 
   # Stage-2 entry point.  Stage 1 (modules/dinit/initrd.nix
   # dinit.initrd.enable = false) has already mounted the root filesystem and
@@ -157,6 +227,9 @@ let
     # "could not determine cgroup root path" and skips cgroup handling.
     mkdir -p /sys/fs/cgroup
     mountpoint -q /sys/fs/cgroup || mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null || true
+
+    ${cgroupCommands}
+    ${serviceCgroupCommands}
 
     # sched_ext（scx_lavd / scx_bpfland）在初始化时要求 debugfs；systemd
     # 会按需挂载它，脚本化 stage 2 必须自己挂，否则 scx_loader 报
@@ -468,24 +541,24 @@ in
     };
 
     services = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
+      type = lib.types.attrsOf serviceLib.submodule;
       default = { };
       description = ''
-        dinit-service(5) settings, keyed by service name.  List values are
-        rendered as repeated `key: value` lines.  `enable = false` keeps the
-        service file but leaves it out of boot.d.
+        Services keyed by name.  Declarations in nixos/ and hosts/ use the
+        semantic keys (`command`, `type`, `needs`/`wants`, `restart`, ...) and
+        the module renders the dinit-service(5) details; raw dinit keys still
+        pass through for the framework's own modules.  `enable = false` keeps
+        the service file but leaves it out of boot.d.
       '';
     };
 
     tasks = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.submodule {
-        freeformType = lib.types.attrsOf lib.types.anything;
-      });
+      type = lib.types.attrsOf serviceLib.submodule;
       default = { };
       description = ''
         One-shot tasks rendered as scripted dinit services (e.g. sysctl,
-        modprobe, tmpfiles).  Only {option}`dinit.services` settings are
-        honoured; extra attributes are ignored.
+        modprobe, tmpfiles).  Same keys as {option}`dinit.services`; `command`
+        is a shell snippet and is wrapped in a script.
       '';
     };
 
@@ -574,21 +647,70 @@ in
         default = null;
         description = "Inert, see {option}`dinit.legacy.services`.";
       };
-      cgroups = lib.mkOption {
-        type = lib.types.anything;
-        default = null;
-        description = "Inert, see {option}`dinit.legacy.services`.";
-      };
-      rlimits = lib.mkOption {
-        type = lib.types.anything;
-        default = null;
-        description = "Inert, see {option}`dinit.legacy.services`.";
-      };
-      sysv = lib.mkOption {
-        type = lib.types.anything;
-        default = null;
-        description = "Inert, see {option}`dinit.legacy.services`.";
-      };
+    };
+
+    cgroups = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        options = {
+          memoryMax = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "MemoryMax：memory.max 值（如 \"2G\"）。";
+          };
+          memoryHigh = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "MemoryHigh：memory.high，软限制。";
+          };
+          memoryLow = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "MemoryLow：memory.low，保护值。";
+          };
+          memoryMin = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "MemoryMin：memory.min，硬保护。";
+          };
+          memorySwapMax = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "MemorySwapMax：memory.swap.max。";
+          };
+          cpuQuota = lib.mkOption {
+            type = lib.types.nullOr lib.types.int;
+            default = null;
+            description = "CPUQuota：百分比（100 = 1 核），写成 cpu.max \"quota 100000\"。";
+          };
+          cpuWeight = lib.mkOption {
+            type = lib.types.nullOr lib.types.int;
+            default = null;
+            description = "CPUWeight：cpu.weight（1-10000，默认 100）。";
+          };
+          pidsMax = lib.mkOption {
+            type = lib.types.nullOr lib.types.int;
+            default = null;
+            description = "TasksMax：pids.max 值。";
+          };
+          ioWeight = lib.mkOption {
+            type = lib.types.nullOr lib.types.int;
+            default = null;
+            description = "IOWeight：io.weight。";
+          };
+          ioMax = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "IOReadBandwidthMax 等：io.max，原样写入（如 \"8:0 rbps=104857600\"）。";
+          };
+          oomGroup = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = "OOMPolicy：memory.oom.group，超内存时整组一起杀。";
+          };
+        };
+      });
+      default = { };
+      description = "cgroup v2 资源限制，键是相对 /sys/fs/cgroup 的路径（如 system/sshd）。字段对应 systemd 的 MemoryMax/MemoryHigh/MemoryLow/MemoryMin/MemorySwapMax/CPUQuota/CPUWeight/TasksMax/IOWeight/IOReadBandwidthMax/OOMPolicy；stage 2 在 dinit 启动前建树并写入。";
     };
 
     logDir = lib.mkOption {

@@ -82,9 +82,9 @@
   # hard 上限卡住提不上去。turnstiled 是用户会话的父进程，在这里把
   # rlimit 提上去，dinit --user 和 Steam 会继承。
   dinit.services.turnstiled = {
-    "rlimit-nofile" = 524288;
+    rlimitNofile = 524288;
   };
   dinit.services.greetd = {
-    "rlimit-nofile" = 524288;
+    rlimitNofile = 524288;
   };
 }
