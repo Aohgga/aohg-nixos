@@ -57,12 +57,6 @@
 #                   asset that isn't a release download
 [inputs]
 
-[inputs.agenix]
-url = "github:ryantm/agenix"
-
-[inputs.agenix.follows]
-nixpkgs = "nixpkgs"
-
 [inputs.deepseek-harness]
 url = "github:moraxyc/deepseek-harness.nix"
 
@@ -75,33 +69,8 @@ url = "github:noctalia-dev/luciole/cachix"
 [inputs.luciole.follows]
 nixpkgs = "nixpkgs"
 
-[inputs.millennium]
-url = "github:SteamClientHomebrew/Millennium"
-dir = "packages/nix"
-
-[inputs.millennium.follows]
-nixpkgs = "nixpkgs"
-
-[inputs.nix-flatpak]
-url = "github:gmodena/nix-flatpak"
-
 [inputs.nixpkgs]
 url = "github:nixos/nixpkgs/nixos-unstable"
-
-[inputs.noctalia]
-url = "github:noctalia-dev/noctalia/cachix"
-
-[inputs.noctalia-greeter]
-url = "github:noctalia-dev/noctalia-greeter"
-
-[inputs.noctalia-greeter.follows]
-nixpkgs = "nixpkgs"
-
-[inputs.qtengine]
-url = "github:kossLAN/qtengine"
-
-[inputs.qtengine.follows]
-nixpkgs = "nixpkgs"
 
 [inputs.umbriel]
 url = "github:noctalia-dev/umbriel/cachix"
