@@ -86,7 +86,6 @@
     ./apps/Office/glow.nix
 
     # apps/Settings
-    ./apps/Settings/appimage-manager.nix
 
     # apps/System
     ./apps/System/bluetui.nix

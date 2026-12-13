@@ -81,12 +81,3 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-
-      - name: Build appimage-manager
-        run: |
-          cd dinit
-          nix-build -E '
-            let
-              inputs = import ./.tack { };
-            in
-            inputs.appimage-manager.packages.x86_64-linux.default'

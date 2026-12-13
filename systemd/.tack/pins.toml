@@ -63,12 +63,6 @@ url = "github:ryantm/agenix"
 [inputs.agenix.follows]
 nixpkgs = "nixpkgs"
 
-[inputs.appimage-manager]
-url = "github:Aohgga/appimage-manager"
-
-[inputs.appimage-manager.follows]
-nixpkgs = "nixpkgs"
-
 [inputs.deepseek-harness]
 url = "github:moraxyc/deepseek-harness.nix"
 
