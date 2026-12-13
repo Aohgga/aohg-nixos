@@ -7,8 +7,6 @@
 let
   cfg = config.dinit;
 
-  serviceLib = import ./service.nix { inherit lib; };
-
   # dinit-service(5) accepts both `key = value` and `key: value`.  Values that
   # may occur more than once (depends-on, waits-for, env-file, ...) are written
   # with the colon form; everything else uses `=`.
@@ -61,17 +59,12 @@ let
     // lib.optionalAttrs (task ? depends-on) {
       depends-on = if lib.isList task.depends-on then task.depends-on else [ task.depends-on ];
     }
-    // lib.optionalAttrs (task.needs or [ ] != [ ]) { depends-on = task.needs; }
-    // lib.optionalAttrs (task.user or null != null) { "run-as" = task.user; }
+    // lib.optionalAttrs (task ? user) { "run-as" = task.user; }
     // lib.optionalAttrs (task ? env-file) { "env-file" = task.env-file; }
-    // lib.optionalAttrs (task.envFile or null != null) { "env-file" = task.envFile; }
     // lib.optionalAttrs (task ? "working-dir") { "working-dir" = task."working-dir"; }
-    // lib.optionalAttrs (task.workingDir or null != null) { "working-dir" = task.workingDir; }
     // lib.optionalAttrs (task ? "start-timeout") { "start-timeout" = task."start-timeout"; }
-    // lib.optionalAttrs (task.startTimeout or null != null) { "start-timeout" = task.startTimeout; }
     // lib.optionalAttrs (task ? "stop-timeout") { "stop-timeout" = task."stop-timeout"; }
-    // lib.optionalAttrs (task.stopTimeout or null != null) { "stop-timeout" = task.stopTimeout; }
-    // lib.optionalAttrs (task.restart or null != null) { inherit (task) restart; }
+    // lib.optionalAttrs (task ? restart) { inherit (task) restart; }
     # Ordering hints: tasks such as home-activate need to run before tmpfiles
     # (which checks /home ownership) and may wait on specific services.
     // lib.optionalAttrs (task ? before) {
@@ -80,7 +73,6 @@ let
     // lib.optionalAttrs (task ? "waits-for") {
       "waits-for" = if lib.isList task."waits-for" then task."waits-for" else [ task."waits-for" ];
     }
-    // lib.optionalAttrs (task.wants or [ ] != [ ]) { "waits-for" = task.wants; }
   ) ungroupedTasks;
 
   # `enable = false` keeps the service file around (so it can be started
@@ -106,7 +98,7 @@ let
   services =
     taskServices
     // taskGroupServices
-    // lib.mapAttrs (_: serviceLib.toAttrs) cfg.services
+    // cfg.services
     // deviceWaitServices
     // {
       boot = {
@@ -541,24 +533,22 @@ in
     };
 
     services = lib.mkOption {
-      type = lib.types.attrsOf serviceLib.submodule;
+      type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
       default = { };
       description = ''
-        Services keyed by name.  Declarations in nixos/ and hosts/ use the
-        semantic keys (`command`, `type`, `needs`/`wants`, `restart`, ...) and
-        the module renders the dinit-service(5) details; raw dinit keys still
-        pass through for the framework's own modules.  `enable = false` keeps
-        the service file but leaves it out of boot.d.
+        dinit-service(5) settings, keyed by service name.  List values are
+        rendered as repeated `key: value` lines.  `enable = false` keeps the
+        service file but leaves it out of boot.d.
       '';
     };
 
     tasks = lib.mkOption {
-      type = lib.types.attrsOf serviceLib.submodule;
+      type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
       default = { };
       description = ''
         One-shot tasks rendered as scripted dinit services (e.g. sysctl,
-        modprobe, tmpfiles).  Same keys as {option}`dinit.services`; `command`
-        is a shell snippet and is wrapped in a script.
+        modprobe, tmpfiles).  Only {option}`dinit.services` settings are
+        honoured; extra attributes are ignored.
       '';
     };
 

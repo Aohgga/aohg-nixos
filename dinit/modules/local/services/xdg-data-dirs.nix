@@ -66,7 +66,7 @@ in
         ln -sfn ${cfg.dataDir}/${cfg.wallpapers} "$home/.local/share/backgrounds"
         chown -h ${cfg.user}:${cfg.group} ${links}"$home/data" "$home/.local/share/backgrounds" || true
       '';
-      needs = [ "local-fs" ];
+      depends-on = [ "local-fs" ];
     };
   };
 }

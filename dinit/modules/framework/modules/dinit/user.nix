@@ -16,8 +16,6 @@ let
   turnstile = cfg.turnstile;
   umbriel = cfg.umbriel;
 
-  serviceLib = import ./service.nix { inherit lib; };
-
   render =
     attrs:
     lib.concatStrings (
@@ -34,14 +32,13 @@ let
 
   enabled = lib.filterAttrs (_: s: (s.enable or true) && (s.boot or true)) cfg.userServices;
 
-  userServices =
-    lib.mapAttrs (_: serviceLib.toAttrs) cfg.userServices
-    // {
-      boot = {
-        type = "internal";
-        "waits-for.d" = "/etc/dinit/user/boot.d";
-      };
-    };
+  userServices = cfg.userServices // {
+    boot = {
+      type = "internal";
+      "waits-for.d" = "/etc/dinit/user/boot.d";
+    }
+    // (cfg.userServices.boot or { });
+  };
 
   # same persistent logging as the system manager, when configured
   stampUserLog =
@@ -391,11 +388,11 @@ in
     };
 
     userServices = lib.mkOption {
-      type = lib.types.attrsOf serviceLib.submodule;
+      type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
       default = { };
       description = ''
-        Services for the per-user dinit instance, keyed by name.  Same keys as
-        {option}`dinit.services`; rendered into /etc/dinit/user.
+        dinit-service(5) settings for the per-user dinit instance, keyed by
+        service name.  Rendered into /etc/dinit/user.
       '';
     };
 

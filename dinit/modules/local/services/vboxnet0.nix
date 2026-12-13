@@ -47,10 +47,11 @@ in
         ${pkgs.iproute2}/bin/ip link set ${cfg.interface} up 2>/dev/null || true
         ${pkgs.iproute2}/bin/ip link show ${cfg.interface} >/dev/null 2>&1
       '';
-      needs = [
+      depends-on = [
         "rcboot"
         "udev-settle"
       ];
+      restart = false;
     };
   };
 }

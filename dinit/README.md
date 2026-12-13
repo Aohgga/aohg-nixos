@@ -113,10 +113,8 @@ docs/                           迁移对比等文档
   用户 home 文件由 `modules/local/home.nix` 部署（`aohg.home.users`）。
 - **服务**：全部是 dinit 服务（当前 boot 目标下 60 个），用户服务由 dinit 用户实例
   （turnstile）管理；没有 systemd 的 journald/logind/resolved，对应使用
-  syslogd、elogind、resolvconf。模块（`modules/`）里直接写 dinit-service(5)
-  原生键；`nixos/`、`hosts/` 的外部声明用 `dinit.services` / `dinit.tasks` 的语义
-  键（`command`、`needs`、`wants`、`restart`，见
-  `modules/framework/modules/dinit/service.nix`），细节由框架渲染。
+  syslogd、elogind、resolvconf。服务声明全部直接写 dinit-service(5) 原生键
+  （`type`、`command`、`depends-on`、`log-type` 等），模块、nixos、hosts 一致。
 - **SSH**：`sshd` 是普通 dinit 服务（框架早期漏掉了它，之前虽然
   `services.openssh.enable = true` 但根本没监听）。只允许公钥登录，主机密钥
   持久化在 `/persistent/var/lib/sshd`，nftables 放行 tcp/22。

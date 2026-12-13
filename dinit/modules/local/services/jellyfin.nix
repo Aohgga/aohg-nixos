@@ -75,9 +75,9 @@ in
       command =
         "${lib.getExe cfg.package} --datadir ${cfg.dataDir} --configdir ${cfg.configDir} --cachedir ${cfg.cacheDir} --logdir ${cfg.logDir}"
         + optionalString (cfg.extraArgs != [ ]) " ${lib.escapeShellArgs cfg.extraArgs}";
-      user = cfg.user;
-      workingDir = cfg.dataDir;
-      needs = [ "local-fs" ];
+      "run-as" = cfg.user;
+      "working-dir" = cfg.dataDir;
+      depends-on = [ "local-fs" ];
       restart = true;
     };
 

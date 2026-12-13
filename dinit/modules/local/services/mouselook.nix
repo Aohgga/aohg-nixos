@@ -26,7 +26,7 @@ in
         ${pkgs.coreutils}/bin/sleep 0.2
         exec ${cfg.package}/bin/mouselook daemon
       '';
-      needs = [ "dbus-setenv" ];
+      depends-on = [ "dbus-setenv" ];
       restart = true;
     };
   };

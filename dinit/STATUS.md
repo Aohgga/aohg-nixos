@@ -232,9 +232,9 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
   xdg-data-dirs、hwclock），模块选项按 NixOS 官方模块的方式提供外部声明点：
   `enable`、`package`、`user`、目录/端口/参数等（命名空间是 `aohg.services.*`，
   与 nixpkgs 官方的 systemd 模块区分），hosts 与 nixos 只写
-  `aohg.services.<name>.enable = true;` 和需要覆盖的值；`nixos/`、`hosts/` 的外部声明
-  用 `modules/framework/modules/dinit/service.nix` 的语义键，`modules/` 里的框架
-  服务仍直接写 dinit-service(5) 原生键。改动前后 Mech 的
+  `aohg.services.<name>.enable = true;` 和需要覆盖的值；服务声明全部直接写
+  dinit-service(5) 原生键（`run-in-cgroup`、`rlimit-nofile`、`options` 等），不再
+  有语义 schema。改动前后 Mech 的
   `system.build.dinitServices` 与 `environment.etc."dinit/user".source`、Legion 的
   `environment.etc."dinit/user".source` 逐字节一致；Legion 的 `dinitServices`
   只有 `legion-xdg-dirs` 改名为 `xdg-data-dirs` 这一处任务名变化。框架 8 个测试

@@ -283,7 +283,7 @@ bind mount，`btrfs-wipe.nix` 是 Mech 的 btrfs 子卷 wipe，不再作为 tack
 
 ### 3. 不排序（顺序就是语义）
 
-`PATH` 优先级、端口、`dinit` 服务的 `needs`/`wants`/`before`、`kernelParams`、
+`PATH` 优先级、端口、`dinit` 服务的 `depends-on`/`waits-for`/`before`、`kernelParams`、
 `substituters`、`boot.blacklistedKernelModules` 等。
 
 字母序统一使用 `LC_ALL=C sort -f`（点文件排在前面）。
@@ -426,14 +426,9 @@ done
   （`--attr nixosConfigurations.<Host>`）；`nix flake check`、`nix fmt` 这类 flake
   专属命令不可用。
 - `dinit.legacy` 选项仍然存在，但当前树保留的服务模块不再定义 inert 的 legacy
-  服务（例外是未使用的 `programs/cosmic-greeter`、`programs/regreet` 和测试里的
-  dnsmasq 等）。新增服务时，模块（`modules/`）里直接写 dinit-service(5) 原生键
-  （`type`、`command`、`depends-on`、`log-type` 等），这就是对外模块的实现层，
-  不需要经过封装。`nixos/`、`hosts/` 里的外部声明才用语义键：`command`、
-  `type`（默认 `process`）、`needs`（`depends-on`）、`wants`（`waits-for`）、
-  `restart`、`user`、`workingDir`、`envFile`、`ready`、`logfile`，由
-  `modules/framework/modules/dinit/service.nix` 渲染成 dinit 键；少见键放
-  `extraConfig`。一次性的 `dinit.tasks` 同理。不要以为设置了
+  服务（测试里的 dnsmasq 等除外）。新增服务时直接写 dinit-service(5) 原生键
+  （`type`、`command`、`depends-on`、`log-type`、`restart` 等），模块、nixos、
+  hosts 都一样，没有额外的封装层。不要以为设置了
   `services.<name>.enable = true` 就一定会启动。
 - 从旧提交恢复 `modules/framework/modules/services/` 里的模块时，先确认它没有和
   `modules/dinit/services.nix` 里的手写服务重名；恢复的 legacy 定义不会运行。
