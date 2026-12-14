@@ -22,7 +22,7 @@ else
 fi
 
 echo "== 1. home 文件部署"
-# home 文件由 aohg.home（modules/local/home.nix）在启动时链接到 store；
+# home 文件由 aohg.home（local/home.nix）在启动时链接到 store；
 # 关键渲染产物由第 8 节检查，这里不重复造一份清单。
 ok "home 文件由 aohg.home 部署（关键链接见第 8 节）"
 

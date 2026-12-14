@@ -1,5 +1,5 @@
 # Mech 的 dinit + DeepSeek Harness 网页 UI。
-# 服务定义是框架模块 services.dsh-web，这里只负责启用和传参。
+# 服务定义是框架模块 services.dsh-web；enable 在 config/startup/dsh.nix，这里只传参。
 {
   config,
   lib,
@@ -10,11 +10,11 @@
 {
   imports = [
     ../default.nix
+    ../../../config/startup/dsh.nix
     modules.dsh-web
   ];
 
   services.dsh-web = {
-    enable = true;
     package = dshPkg;
     profile = "nix-aohg";
     environment = lib.optionalAttrs (config.networking.proxy.default != null) {

@@ -4,22 +4,14 @@
 # 文件系统布局。
 {
   lib,
-  modules,
   ...
 }:
 {
   imports = [
     ../default.nix
-    modules.getty
+    ../../../config/startup/console-legion.nix
   ];
 
-  services.greetd.enable = lib.mkForce false;
-  # console 变体没有 greetd/turnstiled，健康检查列表会必然 FAIL；这不是启动链的问题。
-  services.dinit-health.enable = lib.mkForce false;
-  dinit.turnstile.enable = lib.mkForce false;
-  dinit.umbriel.enable = lib.mkForce false;
-
-  services.getty.enable = true;
   services.getty.ttys = lib.mkForce [
     "tty1"
     "ttyS0"

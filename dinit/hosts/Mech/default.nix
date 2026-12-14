@@ -12,46 +12,40 @@
 }:
 {
   imports = [
-    ../../nixos/default.nix
-    ../../nixos/apps
-    ./nixos/apps/helium.nix
-    ./nixos/apps/splayer-next.nix
-    ./nixos/apps/jellyfin-mpv-shim.nix
-    ./nixos/apps/reims-ctl.nix
-    ./nixos/apps/swayimg.nix
+    ../../config/default.nix
+    ../../config/startup/mech.nix
+    ../../config/apps
+    ./config/apps/helium.nix
+    ./config/apps/splayer-next.nix
+    ./config/apps/jellyfin-mpv-shim.nix
+    ./config/apps/reims-ctl.nix
+    ./config/apps/swayimg.nix
     modules.lact
     modules.virtualbox
     modules.flatpak
 
     ./packages
-    ./nixos/system/boot.nix
-    ./nixos/system/filesystem.nix
-    ./nixos/hardware/graphics.nix
-    ./nixos/hardware/audio.nix
-    ./nixos/hardware/bluetooth.nix
-    ./nixos/hardware/power.nix
-    ./nixos/hardware/lact.nix
-    ./nixos/hardware/virtualbox.nix
-    ./nixos/hardware/reims-vgpu.nix
-    ./nixos/desktop/fonts.nix
-    ./nixos/desktop/greeter.nix
-    ./nixos/desktop/umbriel-overrides.nix
+    ./config/system/boot.nix
+    ./config/system/filesystem.nix
+    ./config/hardware/graphics.nix
+    ./config/hardware/audio.nix
+    ./config/hardware/bluetooth.nix
+    ./config/hardware/power.nix
+    ./config/hardware/lact.nix
+    ./config/hardware/virtualbox.nix
+    ./config/hardware/reims-vgpu.nix
+    ./config/desktop/fonts.nix
+    ./config/desktop/greeter.nix
+    ./config/desktop/umbriel-overrides.nix
   ];
 
   networking.hostName = "Mech";
 
-  dinit.enable = true;
-  dinit.logDir = "/var/log/dinit";
-  dinit.userLogDir = "$HOME/.local/state/dinit";
-  dinit.failOnLegacyServices = true;
-
-  # 旧 systemd 配置里的两项主机特性，换到 dinit 后要显式打开：
-  # - Intel 12 代需要微码更新；
-  # - flatpak 服务提供 PAM PATH/XDG_DATA_DIRS、polkit 规则和 flatpak 用户组，
-  #   只装 CLI 的话 flatpak 应用不会出现在 PATH/菜单里。
+  # 旧 systemd 配置里的主机硬件特性，换到 dinit 后要显式打开：
+  # - Intel 12 代需要微码更新。
+  # flatpak 的启动声明在 config/startup/mech.nix；它提供 PAM PATH/XDG_DATA_DIRS、
+  # polkit 规则和 flatpak 用户组，只装 CLI 的话 flatpak 应用不会出现在 PATH/菜单里。
   hardware.cpu.intel.updateMicrocode = true;
-  services.flatpak.enable = true;
-
   # Mech 的持久化 home 数据在 /persist-home/home/aohg（沿用旧 systemd
   # 配置），不是 Legion 的 /persistent/home/aohg。不显式设置时会用默认的
   # /persist-home，bind 源就成了 /persist-home/.config 这类空目录。

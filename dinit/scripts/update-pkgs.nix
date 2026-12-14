@@ -16,5 +16,5 @@ in
   glide = pkgs.callPackage ../pkgs/glide { };
   go-musicfox = pkgs.go-musicfox;
   helium = pkgs.helium;
-  zen-browser = (pkgs.callPackage ../pkgs/zen/package.nix { }).unwrapped;
+  zen-browser = (pkgs.callPackage ../pkgs/zen { }).unwrapped;
 }

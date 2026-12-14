@@ -4,7 +4,7 @@
 #   nix-build profiles/system.nix -A bootFiles --arg profile ./hosts/<Host>/profiles/dsh.nix
 #
 # UKI 与 bootFiles 由 framework 的 boot.loader.uki 选项生成
-# （modules/framework/modules/boot/loader.nix），这里只暴露构建结果。
+# （framework/modules/boot/loader.nix），这里只暴露构建结果。
 {
   profile ? ../hosts/Legion/profiles/dsh.nix,
 }:
@@ -14,7 +14,7 @@ let
     config.allowUnfree = true;
   };
   lib = pkgs.lib;
-  self = import ../modules/framework/default.nix;
+  self = import ../framework/default.nix;
 
   sys = self.lib.mkSystem {
     inherit lib;
