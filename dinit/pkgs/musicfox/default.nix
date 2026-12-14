@@ -10,7 +10,7 @@
 
 buildGoModule (finalAttrs: {
   pname = "go-musicfox";
-  version = "5.3.1";
+  version = "5.4.0";
 
   src = fetchFromGitHub {
     owner = "go-musicfox";
@@ -20,6 +20,9 @@ buildGoModule (finalAttrs: {
   };
 
   deleteVendor = true;
+
+  # 构建沙箱不走代理，proxy.golang.org 直连 IPv6 会超时。
+  env.GOPROXY = "https://goproxy.cn,direct";
 
   vendorHash = "sha256-7tZxWWuDs4XaYLjvI+HH+ZAMXrswW9vUNlRzIURX4yU=";
 
