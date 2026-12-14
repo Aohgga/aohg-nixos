@@ -38,6 +38,7 @@
     ./Terminal/fish.nix
     ./Terminal/kitty.nix
     ./Terminal/yazi.nix
+    ./Utility/dsh-skills.nix
     ./Utility/fastfetch.nix
     ./Utility/fetch.nix
     ./Utility/tree.nix

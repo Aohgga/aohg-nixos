@@ -16,6 +16,7 @@
   services.dsh-web = {
     enable = true;
     package = dshPkg;
+    profile = "nix-aohg";
     environment = lib.optionalAttrs (config.networking.proxy.default != null) {
       HTTP_PROXY = config.networking.proxy.default;
       HTTPS_PROXY = config.networking.proxy.default;

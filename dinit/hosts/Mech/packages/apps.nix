@@ -4,7 +4,7 @@
 let
   dshSrc = (import ../../../.tack)."deepseek-harness".outPath;
 
-  dshPkg = (pkgs.extend (import (dshSrc + "/overlays/default.nix"))).dsh.dsh;
+  dshPkg = import ../../../pkgs/dsh { inherit pkgs; };
 in
 {
   # dsh TUI 和 dsh-web 服务共用同一个包；之前只装进服务，PATH 里
