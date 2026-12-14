@@ -3,7 +3,7 @@
 对照对象：
 
 - **dinit-chimera**：`chimera-linux/dinit-chimera`，commit `da21507`，151 个文件。
-- **framework**：本仓库 `dinit/modules/framework/modules/dinit/`、`dinit/modules/framework/modules/filesystems/`、`dinit/nixos/`。
+- **framework**：本仓库 `dinit/framework/modules/dinit/`、`dinit/framework/modules/filesystems/`、`dinit/config/`。
 
 ## 一、定位
 

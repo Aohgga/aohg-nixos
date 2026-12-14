@@ -6,7 +6,7 @@
 - 原：systemd 作为 PID 1，使用 NixOS 标准模块；journald / logind / resolved /
   timesyncd / systemd-udev 全部存在。
 - 现：dinit 0.23 作为 PID 1（dinit 框架，位于
-  modules/framework/ 目录），仓库内不再包含 systemd 模块。
+  framework/ 目录），仓库内不再包含 systemd 模块。
   - 无 journald → syslogd + /var/log 持久化；logind → elogind；resolved →
     resolvconf；timesyncd → chrony；systemd-udev → eudev 3.3.0；
     tmpfiles 仍用 systemd-tmpfiles；会话用 turnstile + seatd。
@@ -16,7 +16,7 @@
     rtkit-daemon、greetd、getty、nix-daemon、nix-store-perms、agenix、mihomo、
     jellyfin、dsh-web、scx-loader、scx-sched、ydotoold、zram-swap、rcboot、
     boot-timing、dinit-health、drm-ready、plymouth 等。
-  - home 文件由 `aohg.home`（`modules/local/home.nix`）部署，用户服务由 dinit
+  - home 文件由 `aohg.home`（`local/home.nix`）部署，用户服务由 dinit
     用户实例（turnstile）拉起：gcr-ssh-agent、mouselook、dbus。
 
 ## 构建与安装
@@ -63,11 +63,11 @@
   scx/tack/xrdb 等保留。
 
 ## 包与目录结构
-- 原：nixos/apps/<大类>/ 只装包，home/<同类>/ 放用户配置，两棵树一一对应。
-- 现：两者合并进 nixos/apps/<大类>/<app>.nix（包 + aohg.home 文件同一文件）；
-  根目录 home/ 删除，用户配置并入 nixos/desktop/、nixos/system/；
+- 原：config/apps/<大类>/ 只装包，home/<同类>/ 放用户配置，两棵树一一对应。
+- 现：两者合并进 config/apps/<大类>/<app>.nix（包 + aohg.home 文件同一文件）；
+  根目录 home/ 删除，用户配置并入 config/desktop/、config/system/；
   主题（GTK/图标/光标/字体 + 用户级 noctalia 模板）集中在
-  nixos/desktop/theme/theme.nix；umbriel 配置在 nixos/desktop/umbriel.nix +
+  config/desktop/theme/theme.nix；umbriel 配置在 config/desktop/umbriel.nix +
   umbriel/*（import 顺序保持不变）；删除 app2unit、独立 qtengine-config.json
   （改为内联）、依赖项 slurp（gpu-screen-recorder 的运行时依赖）；
   清理模块顶部多余参数（53 个文件）；systemPackages 共 161 个。

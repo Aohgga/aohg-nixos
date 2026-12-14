@@ -5,15 +5,31 @@
 
 两台机器（**Legion**、**Mech**）的 NixOS 配置，系统以 **dinit** 作为 PID 1，不使用 systemd。
 
-整个仓库分为三层：
+整个仓库分为五类：
 
 | 层 | 位置 | 内容 |
 |---|---|---|
-| 框架 | `modules/framework/` | dinit 本体，以及改写成 dinit 服务的 NixOS 模块（udev、elogind、greetd、NetworkManager、plymouth、nvidia…），提供系统构建入口、每个服务的 dinit 描述和系统选项 |
-| 共享配置 | `nixos/` | 两台机器共用的系统配置：服务、桌面、主题、持久化、应用 |
-| 本地模块 | `modules/local/` | 仓库自己的模块：用户、home 文件部署、XDG 目录、umbriel/主题/输入法/会话、`services/` 自定义服务（`aohg.services.*`，与上游 `services.*` 区分） |
+| 框架 | `framework/` | dinit 本体，以及改写成 dinit 服务的 NixOS 模块（udev、elogind、greetd、NetworkManager、plymouth、nvidia…），提供系统构建入口、每个服务的 dinit 描述和系统选项 |
+| 共享配置 | `config/` | 两台机器共用的系统配置：服务、桌面、主题、持久化、应用 |
+| 本地模块 | `local/` | 仓库自己的模块：用户、home 文件部署、XDG 目录、主题/输入法/会话、`services/` 自定义服务（`aohg.services.*`，与上游 `services.*` 区分） |
 | 机器差异 | `hosts/Legion/`、`hosts/Mech/` | hostName、分区、硬件、字体、屏幕布局、本机包、nrs profile |
 | 包与密文 | `pkgs/`、`secrets/` | 包 overlay（zen、helium、bookokrat、mpv 脚本等）、agenix 密文 |
+
+`framework/` 是可复用的 dinit 系统实现和系统服务（包括仓库维护的 dsh-web、
+dinit-health 等系统级能力）；`local/` 放仓库自己的 `aohg.*` 封装；`config/` 只放
+两台机器共享的配置取值和系统组合。
+
+`framework/` 与 `local/` 只定义模块和默认关闭的选项；模块不自动补依赖的 enable。
+所有运行时程序、服务和会话的顶层开关只在 `config/startup/` 中声明，host 和
+profile 入口只 import 对应清单。
+
+## 封装原则
+
+实现为了性能或具体工程约束可以复杂，但对外接口应简短、稳定、可理解。配置层只使用
+公开选项；内部路径和拆分是模块实现细节，不影响不想读实现的人，想读细节的人可以
+进入模块查看。比如 umbriel 公开的是 `programs.umbriel.enable` 和
+`programs.umbriel.settings`，per-user 的 home 存储路径由
+`local/desktop/umbriel-settings.nix` 封装。
 
 依赖版本钉在 `.tack/`（`pins.toml` + `pins.lock.json`，用 `tack update` 维护）。根目录
 `default.nix` 负责 `import ./.tack` 并交给 `outputs.nix`，后者给出
@@ -68,13 +84,16 @@ profile 按主机自动选 `./hosts/<主机>/profiles/dsh.nix`（`NRS_HOST`、`N
 ```
 default.nix / outputs.nix       入口和 outputs
 .tack/                          依赖清单与锁定
-modules/
-  default.nix                   本地模块入口
-  local/                        本地模块（user/home/xdg/desktop/services）
-  framework/                    dinit 与 NixOS 模块的移植版
-nixos/
+framework/                      dinit 与 NixOS 模块的移植版
+  modules/
+  tests/
+  flake.nix default.nix
+local/                          本地模块（user/home/xdg/desktop/services）
+config/
   default.nix                   共享模块列表
+  startup/                      运行时启动清单（base/legion/mech/dsh/console-*）
   apps/<大类>/<app>.nix         应用的包 + 配置片段
+  apps/<大类>/<app>/            应用补丁或资源（若有）
   desktop/
     display/umbriel.nix + display/umbriel/   umbriel 系统配置 + 用户配置片段
     input/                      输入法、wl-kbptr
@@ -84,9 +103,9 @@ nixos/
     persistence/ security/ ssh/ time/ tools/ users/
 hosts/Legion/  hosts/Mech/
   default.nix                   hostName 与 import 列表
-  nixos/{system,hardware,desktop,apps,services}/   机器差异（硬件配置只写这里）
+  config/{system,hardware,desktop,apps,services}/  机器差异（硬件配置只写这里）
   packages/  profiles/          本机包、nrs 的 profile
-pkgs/ scripts/ secrets/
+pkgs/ scripts/ secrets/ profiles/system.nix
 STATUS.md  AGENTS.md  README.md
 docs/                           迁移对比等文档
 ```
@@ -111,12 +130,16 @@ docs/                           迁移对比等文档
   fbcon 重绘出文字），清空 VT 缓冲并启动 shutdown splash。dinit 的 shutdown helper
   随后会杀掉这个 splash，`/etc/dinit/shutdown-hook` 再把它重新拉起来，一直覆盖到
   poweroff/reboot。调试日志：`/persistent/shutdown-splash.log`。
-- **应用**：`nixos/apps/<大类>/<app>.nix` 里写应用的包和它的配置片段；
-  用户 home 文件由 `modules/local/home.nix` 部署（`aohg.home.users`）。
-- **服务**：全部是 dinit 服务（当前 boot 目标下 60 个），用户服务由 dinit 用户实例
+- **应用**：`config/apps/<大类>/<app>.nix` 里写应用的包和它的配置片段；
+  主用户的 home 文件配置写 `aohg.home.files` / `aohg.home.xdg.*`，由 `local/home.nix`
+  部署；多用户才用 `aohg.home.users.<user>`。
+- **服务**：全部是 dinit 服务（当前 boot 目标由 `boot.d` 决定），用户服务由 dinit 用户实例
   （turnstile）管理；没有 systemd 的 journald/logind/resolved，对应使用
   syslogd、elogind、resolvconf。服务声明全部直接写 dinit-service(5) 原生键
-  （`type`、`command`、`depends-on`、`log-type` 等），模块、nixos、hosts 一致。
+  （`type`、`command`、`depends-on`、`log-type` 等），模块、config、hosts 一致。
+- **启动声明**：运行时程序、服务和会话是否启动，以 `config/startup/` 为唯一顶层
+  声明处；`base` 共享，`legion`/`mech` 主机专属，`dsh`/`console-*` profile 专属。
+  模块不默认打开程序或服务，也不替配置层补依赖。
 - **SSH**：`sshd` 是普通 dinit 服务（框架早期漏掉了它，之前虽然
   `services.openssh.enable = true` 但根本没监听）。只允许公钥登录，主机密钥
   持久化在 `/persistent/var/lib/sshd`，nftables 放行 tcp/22。

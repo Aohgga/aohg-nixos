@@ -54,7 +54,7 @@ mech-console     同上
 
 ## 本轮改动
 
-### nrs 补全（`nixos/system/tools/nrs.nix`）
+### nrs 补全（`config/system/tools/nrs.nix`）
 
 - 恢复 systemd 版 nrs 的功能面，按 dinit 重写：
   `build / boot / switch / list / rollback / generations / diff / check /
@@ -71,7 +71,7 @@ mech-console     同上
 - 新增 `scripts/update-pkgs.nix`（`nrs bump/update` 的 nix-update 入口）和
   `scripts/verify.sh`（装机后自检，`nrs verify` 调用）。
 
-### 关机 Plymouth 文字（`modules/framework/modules/dinit/{services,default}.nix`）
+### 关机 Plymouth 文字（`framework/modules/dinit/{services,default}.nix`）
 
 根因有两个，叠在一起就是关机时先看到约 5 秒控制台文字、最后才闪一下 splash：
 
@@ -125,21 +125,21 @@ mech-console     同上
 
 | 应用 | 迁移前 | 本轮后 |
 |---|---|---|
-| Jellyfin 服务端 | Legion | Legion（`hosts/Legion/nixos/apps/jellyfin.nix`） |
+| Jellyfin 服务端 | Legion | Legion（`hosts/Legion/config/apps/jellyfin.nix`） |
 | glide-browser | Legion | Legion |
 | zen-browser | Legion | Legion |
-| mouselook（含用户服务） | Legion | Legion（服务移到 `hosts/Legion/nixos/desktop/mouselook.nix`，健康检查改为按需） |
+| mouselook（含用户服务） | Legion | Legion（服务移到 `hosts/Legion/config/desktop/mouselook.nix`，健康检查改为按需） |
 | jellyfin-mpv-shim | Mech | Mech |
 | splayer-next | Mech | Mech |
 | helium | Mech | Mech |
-| reims-ctl | Mech | Mech（`hosts/Mech/nixos/apps/reims-ctl.nix`） |
+| reims-ctl | Mech | Mech（`hosts/Mech/config/apps/reims-ctl.nix`） |
 | lact | Mech | Mech（框架 `services.lact`，无独立 app 文件） |
 | mpv/musicfox/…、virtualbox | 共享 | 共享 |
 
 - 迁移前这些 host 专属的应用文件还各自声明了持久化（glide 的
   `.config/glide` + `.mozilla/glide`、zen 的 `.config/zen`）；持久化由各自的
   应用模块登记（`glide-browser.nix` 已经包含 `.mozilla/glide`），host 的
-  `nixos/system/persistence.nix` 只放主机级系统路径和 home 根。
+  `config/system/persistence.nix` 只放主机级系统路径和 home 根。
 - Mech 不再安装 Jellyfin 服务端（只剩 `jellyfin-mpv-shim` 客户端）。
   nftables 的 `tcp/8096` 也改成按 `config.dinit.services ? jellyfin` 生成：
   Legion 有该服务所以放行，Mech 不再放行（22/53317 等共享规则不变）。
@@ -151,7 +151,7 @@ mech-console     同上
 
 - 两台机器都删掉 `vim`（保留 `neovim`，`EDITOR` 本来就是 nvim）；顺带
   `gvim.desktop` 的 verify 警告也消失。
-- Mech 专属应用从共享 bundle 移到 `hosts/Mech/nixos/apps/`：
+- Mech 专属应用从共享 bundle 移到 `hosts/Mech/config/apps/`：
   `helium`、`splayer-next`、`jellyfin-mpv-shim`；`lact` 由框架的
   `services.lact` 提供（不再单独放 app 文件）。Legion 上这四个包都不再安装，
   Legion 的 helium fontconfig 规则也删了。Jellyfin **服务端**仍两台都有。
@@ -179,7 +179,7 @@ mech-console     同上
   被 SIGTERM 后会**把 VT 切回 KD_TEXT** 并退出；随后 helper 写
   `/dev/console` 的 "Executing shutdown hook..."（以及之前写入缓冲的
   "Sending TERM/KILL..."）在 KD_TEXT 下触发 fbcon takeover，文字就这样闪出来。
-- 修复：新增 `dinit-vt-guard`（[services.nix](/home/aohg/.config/aohg-nixos/modules/framework/modules/dinit/services.nix)），
+- 修复：新增 `dinit-vt-guard`（[services.nix](/home/aohg/.config/aohg-nixos/dinit/framework/modules/dinit/services.nix)），
   在 early splash 之前启动，忽略 SIGTERM，每 20ms 对 `/dev/tty1` 重新
   `KDSETMODE=KD_GRAPHICS`；helper 的 SIGKILL 才把它带走，VT 留在 graphics
   模式，hook 再起新 splash。这样 helper 的 SIGTERM 不会让控制台重新可见。
@@ -221,15 +221,16 @@ debugfs 修好后 `scx_loader` 还是没加载调度器：`/sys/kernel/sched_ext
 根因是 `dbusd` 的 `depends-on` 只保证进程 fork 了、不等 socket；
 `scx_loader` 在 `/run/dbus/system_bus_socket` 出现前连 D-Bus 失败，就永久
 退化成 monitor 模式，`default_sched` 自然不会加载。
-修复（[power/default.nix](hosts/<Host>/nixos/hardware/power.nix)）：
+修复（[power/default.nix](hosts/<Host>/config/hardware/power.nix)）：
 启动脚本先等 socket，再 exec `scx_loader -a`；另加一次性 `scx-sched` 任务
 用 `scxctl restore` 兜底。`scripts/verify.sh` 增加
 `/sys/kernel/sched_ext/root/ops` 检查。
 
 ## 验证状态
 
-- 服务实现集中在 `modules/local/services/`（jellyfin、mouselook、vboxnet0、
-  xdg-data-dirs、hwclock），模块选项按 NixOS 官方模块的方式提供外部声明点：
+- 通用服务实现集中在 `local/services/`（jellyfin、mouselook、xdg-data-dirs、hwclock）；
+  vboxnet0 作为 VirtualBox 的配套服务归 `programs.virtualbox` 管理。模块选项按 NixOS
+  官方模块的方式提供外部声明点：
   `enable`、`package`、`user`、目录/端口/参数等（命名空间是 `aohg.services.*`，
   与 nixpkgs 官方的 systemd 模块区分），hosts 与 nixos 只写
   `aohg.services.<name>.enable = true;` 和需要覆盖的值；服务声明全部直接写

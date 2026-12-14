@@ -43,7 +43,7 @@ nrs verify        # 在当前系统上自检
 runner 后会运行：
 
 ```sh
-cd dinit/modules/framework
+cd dinit/framework
 for t in dinit dinit-udev dinit-desktop dinit-user boot dhcpcd firewall multi-node; do
   nix-build tests -A "$t" --no-out-link
 done
