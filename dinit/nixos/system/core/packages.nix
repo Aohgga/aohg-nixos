@@ -41,10 +41,7 @@ let
 
   mihomoPkg = pkgs.mihomo;
 
-  lucioleSrc = (import ../../../.tack).luciole.outPath;
-  luciolePkg = pkgs.callPackage (lucioleSrc + "/nix/package.nix") {
-    buildRevision = "5faaa0f4b79634784708ebe42493fc8dab3a4cc8";
-  };
+  luciolePkg = pkgs.luciole;
 
   wlKbptr = pkgs.wl-kbptr.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ../../../modules/local/desktop/input/wl-kbptr/label-tweaks.patch ];
@@ -66,6 +63,6 @@ let
 in
 {
   _module.args = {
-    inherit agenixSecrets aohgPkgs mihomoPkg esc lucioleSrc luciolePkg wlKbptr zen-browser steamPkg jellyfinPkg kittyWrapper kittenWrapper;
+    inherit agenixSecrets aohgPkgs mihomoPkg esc luciolePkg wlKbptr zen-browser steamPkg jellyfinPkg kittyWrapper kittenWrapper;
   };
 }

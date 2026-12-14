@@ -5,13 +5,7 @@
   ...
 }:
 let
-  # 和 systemd 树同一个 commit（e79cecd，12/09）：nixpkgs 的 v1.0.0 tag
-  # 在 games 的 Wayland 呈现上会卡住，两套系统保持一致。
-  umbrielSrc = (import ../../../../.tack).umbriel.outPath;
-
-  umbrielPkg = pkgs.callPackage (umbrielSrc + "/nix/package.nix") {
-    rev = "e79cecd";
-  };
+  umbrielPkg = pkgs.umbriel;
 
   # noctalia 用 nixpkgs 版本。
   noctaliaPkg = pkgs.noctalia;
@@ -58,7 +52,6 @@ in
       noctaliaGreeterPkg
     ];
 
-    # dinit 用户服务用与系统包相同的版本（.tack 最新），不再落到 nixpkgs 的旧快照。
     dinit.umbriel.package = umbrielPkg;
     dinit.noctalia.package = noctaliaPkg;
   };
