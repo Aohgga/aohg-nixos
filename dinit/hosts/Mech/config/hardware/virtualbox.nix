@@ -27,8 +27,8 @@ in
   '';
   services.udev.packages = [ vboxnet0UdevRules ];
 
-  # vboxnet0 的 enable 在 config/startup/mech.nix 中声明；
-  # 这里只保留接口命名与 udev 硬件规则。
+  # vboxnet0 随 programs.virtualbox.enable 启动；这里只保留接口命名与
+  # udev 硬件规则。
 
   # impermanence 给 bind 目标建的父目录是 root:root，.var 会挡住用户
   # 在 ~/.var 下建东西（flatpak 只用 .var/app，但属主正确更稳）。

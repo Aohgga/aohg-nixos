@@ -36,6 +36,9 @@ let
     }
   '';
 
+  # VirtualBox 的 host-only 接口固定为 vboxnet0；MAC 命名修正由主机 udev
+  # 规则处理。
+  vboxnet0Interface = "vboxnet0";
 in
 {
   options.programs.virtualbox = {
@@ -76,17 +79,6 @@ in
         instead of all users in the vboxusers group.
       '';
     };
-
-    vboxnet0 = {
-      enable = lib.mkEnableOption "the VirtualBox vboxnet0 host-only network interface service";
-
-      interface = lib.mkOption {
-        type = lib.types.str;
-        default = "vboxnet0";
-        description = "Name of the VirtualBox host-only interface.";
-      };
-    };
-
   };
 
   config = lib.mkIf cfg.enable {
@@ -153,19 +145,20 @@ in
         builtins.listToAttrs (map (x: { name = x; value = mkSuid x; }) executables)
       );
 
-    dinit.services.vboxnet0 = lib.mkIf cfg.vboxnet0.enable {
+    # vboxnet0 是 VirtualBox 的一部分：programs.virtualbox.enable 即启动。
+    dinit.services.vboxnet0 = {
       type = "scripted";
       command = pkgs.writeShellScript "vboxnet0" ''
-        if [ ! -e /sys/class/net/${cfg.vboxnet0.interface} ]; then
+        if [ ! -e /sys/class/net/${vboxnet0Interface} ]; then
           ${cfg.package}/bin/VBoxManage hostonlyif create || true
         fi
         i=0
-        while [ ! -e /sys/class/net/${cfg.vboxnet0.interface} ] && [ "$i" -lt 60 ]; do
+        while [ ! -e /sys/class/net/${vboxnet0Interface} ] && [ "$i" -lt 60 ]; do
           i=$((i + 1))
           ${pkgs.coreutils}/bin/sleep 0.5
         done
-        ${pkgs.iproute2}/bin/ip link set ${cfg.vboxnet0.interface} up 2>/dev/null || true
-        ${pkgs.iproute2}/bin/ip link show ${cfg.vboxnet0.interface} >/dev/null 2>&1
+        ${pkgs.iproute2}/bin/ip link set ${vboxnet0Interface} up 2>/dev/null || true
+        ${pkgs.iproute2}/bin/ip link show ${vboxnet0Interface} >/dev/null 2>&1
       '';
       depends-on = [
         "rcboot"

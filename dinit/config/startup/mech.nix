@@ -2,7 +2,6 @@
 { ... }:
 {
   programs.virtualbox.enable = true;
-  programs.virtualbox.vboxnet0.enable = true;
   services.flatpak.enable = true;
   services.lact.enable = true;
 }
