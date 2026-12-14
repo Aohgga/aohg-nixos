@@ -63,15 +63,11 @@ url = "github:moraxyc/deepseek-harness.nix"
 [inputs.deepseek-harness.follows]
 nixpkgs = "nixpkgs"
 
-[inputs.luciole]
-url = "github:noctalia-dev/luciole/cachix"
+[inputs.nixkits]
+url = "github:Kihara777/NixKits"
 
-[inputs.luciole.follows]
+[inputs.nixkits.follows]
 nixpkgs = "nixpkgs"
 
 [inputs.nixpkgs]
 url = "github:nixos/nixpkgs/nixos-unstable"
-
-[inputs.umbriel]
-url = "github:noctalia-dev/umbriel/cachix"
-

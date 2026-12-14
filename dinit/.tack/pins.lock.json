@@ -1,44 +1,34 @@
 {
- "$declared": {
-  "deepseek-harness": "github:moraxyc/deepseek-harness.nix",
-  "luciole": "github:noctalia-dev/luciole/cachix",
-  "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
-  "umbriel": "github:noctalia-dev/umbriel/cachix"
- },
- "deepseek-harness": {
-  "type": "github",
-  "owner": "moraxyc",
-  "repo": "deepseek-harness.nix",
-  "rev": "09e60eed9642c3f92ec4a5c4ca0e68a0c544ab3f",
-  "narHash": "sha256-EBDLmbT+H4NfpCYtaRcLNl8r07I3E2+xXvkLu5kbd94=",
-  "lastModified": 1796719549,
-  "public": true
- },
- "luciole": {
-  "type": "github",
-  "owner": "noctalia-dev",
-  "repo": "luciole",
-  "rev": "4399c6ca297478292e8ce2de66490bdfb1195f11",
-  "narHash": "sha256-YUAyY402e7BPijIbRventHb/jzKlikEGnNptJ/aCE0U=",
-  "lastModified": 1796698638,
-  "public": true
- },
- "nixpkgs": {
-  "type": "github",
-  "owner": "nixos",
-  "repo": "nixpkgs",
-  "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
-  "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
-  "lastModified": 1796840808,
-  "public": true
- },
- "umbriel": {
-  "type": "github",
-  "owner": "noctalia-dev",
-  "repo": "umbriel",
-  "rev": "e79cecdecc46ea750940e9694a47d5da13a10424",
-  "narHash": "sha256-A/eXICFAJbvSJhBK4iYWxjMYjGm9regvcLnqkD5GY7w=",
-  "lastModified": 1796806643,
-  "public": true
- }
+  "$declared": {
+    "deepseek-harness": "github:moraxyc/deepseek-harness.nix",
+    "nixkits": "github:Kihara777/NixKits",
+    "nixpkgs": "github:nixos/nixpkgs/nixos-unstable"
+  },
+  "deepseek-harness": {
+    "type": "github",
+    "owner": "moraxyc",
+    "repo": "deepseek-harness.nix",
+    "rev": "9a0e15e9678eff30fbc8a201b19814e81fe13c63",
+    "narHash": "sha256-AJkWCDTf+KkqT9GMZpEmE05Ej4ofWSUx9Z+F5MjYDGg=",
+    "lastModified": 1797246390,
+    "public": true
+  },
+  "nixkits": {
+    "type": "github",
+    "owner": "Kihara777",
+    "repo": "NixKits",
+    "rev": "b9686774f6a5fa88e1efaf04d24ec7b194b4eaa9",
+    "narHash": "sha256-AkH50GLahlLgMxrRD7v87To+I9Hxjmr6bJ3TE84nQP0=",
+    "lastModified": 1796796668,
+    "public": true
+  },
+  "nixpkgs": {
+    "type": "github",
+    "owner": "nixos",
+    "repo": "nixpkgs",
+    "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+    "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
+    "lastModified": 1796840808,
+    "public": true
+  }
 }
