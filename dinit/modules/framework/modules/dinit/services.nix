@@ -97,6 +97,10 @@ ${lib.concatMapStrings (fs:
     fi
     if [ "$rc" -ne 0 ]; then
       echo "local-fs: mount -a exited $rc (some mounts failed)" > /dev/console
+      mkdir -p /run/boot
+      : > /run/boot/local-fs.failed
+    else
+      rm -f /run/boot/local-fs.failed
     fi
     # A broken /data or /boot must not take the whole session down.
     exit 0
@@ -146,18 +150,6 @@ ${lib.concatMapStrings (fs:
     "${mdevd.package}/bin/mdevd-coldplug"
     + lib.optionalString (mdevd.nlgroups != null) " -O ${toString mdevd.nlgroups}"
     + lib.optionalString mdevd.debug " -v 3";
-
-  # One-shot helpers are regular framework tasks whose command is just a script;
-  # run them natively under dinit.
-  taskService =
-    name: extra:
-    {
-      type = "scripted";
-      command = tasks.${name}.command;
-      restart = false;
-      "log-type" = "buffer";
-    }
-    // extra;
 
   mdevdDeps = [ "tmpfiles" ];
   mdevdWaits = lib.optional (tasks ? modprobe) "rcboot";
@@ -247,7 +239,9 @@ in
       command = "${pkgs.nettools}/bin/hostname -F /etc/hostname";
     };
 
-    dinit.taskGroups.rcboot = [
+    # These members come from optional framework modules; include only what
+    # this configuration actually defines (tests/minimal profiles omit some).
+    dinit.taskGroups.rcboot = lib.filter (n: tasks ? ${n}) [
       "modprobe"
       "sysctl"
       "loadkmap"
@@ -399,10 +393,6 @@ in
           "log-type" = "buffer";
         };
       }
-
-      (lib.optionalAttrs (tasks ? suid-sgid-wrappers) {
-        suid-sgid-wrappers = taskService "suid-sgid-wrappers" { depends-on = [ "local-fs" ]; };
-      })
 
       (lib.mkIf mdevd.enable {
         mdevd = {

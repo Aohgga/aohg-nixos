@@ -18,6 +18,7 @@
 let
   cfg = config.dinit;
   initrdCfg = cfg.initrd;
+  bindFilePaths = initrdCfg.bindFiles or [ ];
 
   pseudoFs = [
     "proc"
@@ -90,6 +91,7 @@ let
   # second pass because their source usually lives in another filesystem.
   others = lib.filter (fs: fs.mountPoint != "/" && fs.neededForBoot) fsList;
   isBind = fs: lib.elem "bind" (fs.options or [ ]);
+  isBindFile = fs: lib.elem fs.mountPoint bindFilePaths;
   byDepth = a: b: lib.stringLength a.mountPoint < lib.stringLength b.mountPoint;
   mounts = lib.sort byDepth (lib.filter (fs: !(isBind fs)) others);
   binds = lib.sort byDepth (lib.filter isBind others);
@@ -158,25 +160,47 @@ let
         fi
       '';
 
-  bindLine = fs: ''
-    _bind_src=${lib.escapeShellArg ("/newroot" + fs.device)}
-    _bind_dst=${lib.escapeShellArg (targetOf fs)}
-    # The source may not exist yet on a fresh filesystem (tmpfiles runs in
-    # stage 2, too late).  For directories create both ends; for a file bind
-    # (e.g. home.files) only create the parents and make sure the target
-    # exists as a file, otherwise mount --bind fails.
-    if [ -d "$_bind_src" ] || [ ! -e "$_bind_src" ]; then
-      mkdir -p "$_bind_src" "$_bind_dst"
-    else
-      [ -d "$_bind_dst" ] && rmdir "$_bind_dst" 2>/dev/null || true
+  bindLine =
+    fs:
+    let
+      src = lib.escapeShellArg ("/newroot" + fs.device);
+      dst = lib.escapeShellArg (targetOf fs);
+    in
+    if isBindFile fs then ''
+      _bind_src=${src}
+      _bind_dst=${dst}
+      # A file bind must stay a file even when its persistent source has not
+      # been created yet.  Treating a missing source as a directory would turn
+      # ~/.gitconfig etc. into empty directories.
       mkdir -p "$(dirname "$_bind_src")" "$(dirname "$_bind_dst")"
-      touch "$_bind_dst"
-    fi
-    if ! mount --bind "$_bind_src" "$_bind_dst"; then
-      echo "dinit-initrd: failed to bind ${fs.device} to ${fs.mountPoint}" > /dev/console
-      exec sh
-    fi
-  '';
+      if [ -d "$_bind_src" ] || [ -d "$_bind_dst" ]; then
+        echo "dinit-initrd: expected files for ${fs.mountPoint} (${fs.device})" > /dev/console
+        exec sh
+      fi
+      [ -e "$_bind_src" ] || : > "$_bind_src"
+      [ -e "$_bind_dst" ] || : > "$_bind_dst"
+      if ! mount --bind "$_bind_src" "$_bind_dst"; then
+        echo "dinit-initrd: failed to bind ${fs.device} to ${fs.mountPoint}" > /dev/console
+        exec sh
+      fi
+    '' else ''
+      _bind_src=${src}
+      _bind_dst=${dst}
+      # The source may not exist yet on a fresh filesystem (tmpfiles runs in
+      # stage 2, too late).  For directories create both ends; file binds are
+      # declared through dinit.initrd.bindFiles above.
+      if [ -d "$_bind_src" ] || [ ! -e "$_bind_src" ]; then
+        mkdir -p "$_bind_src" "$_bind_dst"
+      else
+        [ -d "$_bind_dst" ] && rmdir "$_bind_dst" 2>/dev/null || true
+        mkdir -p "$(dirname "$_bind_src")" "$(dirname "$_bind_dst")"
+        touch "$_bind_dst"
+      fi
+      if ! mount --bind "$_bind_src" "$_bind_dst"; then
+        echo "dinit-initrd: failed to bind ${fs.device} to ${fs.mountPoint}" > /dev/console
+        exec sh
+      fi
+    '';
 
   # The kernel only auto-loads modules through udev/mdevd hotplug, which this
   # minimal stage 1 does not run.  Load everything the initramfs shipped,
@@ -299,13 +323,6 @@ let
     fi
     read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/initrd-root
 
-    # /run 在 stage 2 会被 tmpfs 覆盖，stage-1 日志（wipe/mount 结果）
-    # 复制到新 root 的 /var/log，启动后可用 /var/log/initrd.log 检查。
-    if [ -e /run/initrd.log ]; then
-      mkdir -p /newroot/var/log 2>/dev/null || true
-      cp /run/initrd.log /newroot/var/log/initrd.log 2>/dev/null || true
-    fi
-
     # /run must be a real mount before nested mounts such as /run/wrappers;
     # otherwise the stage-2 tmpfs on /run would cover them.  With the early
     # splash the initrd /run (holding the plymouth pid/socket) is moved into
@@ -317,6 +334,13 @@ let
 
     ${lib.concatMapStrings mountLine mounts}
     ${lib.concatMapStrings bindLine binds}
+
+    # Copy after the bind mounts: /var/log is frequently a persistent bind
+    # mount, and copying earlier would hide the log under that mount.
+    if [ -e /run/initrd.log ]; then
+      mkdir -p /newroot/var/log 2>/dev/null || true
+      cp /run/initrd.log /newroot/var/log/initrd.log 2>/dev/null || true
+    fi
 
     mkdir -p /newroot/proc /newroot/sys /newroot/dev /newroot/run
 

@@ -72,6 +72,7 @@ in
 
   config = mkIf cfg.enable {
     dinit.services.jellyfin = {
+      type = "process";
       command =
         "${lib.getExe cfg.package} --datadir ${cfg.dataDir} --configdir ${cfg.configDir} --cachedir ${cfg.cacheDir} --logdir ${cfg.logDir}"
         + optionalString (cfg.extraArgs != [ ]) " ${lib.escapeShellArgs cfg.extraArgs}";

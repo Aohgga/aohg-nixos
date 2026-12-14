@@ -37,14 +37,14 @@ if [[ ! -f /etc/NIXOS && ! "$(grep -E "^ID=\"?$distroId\"?" /etc/os-release 2>/d
   exit 1
 fi
 
-# mkdir -p -m 755 /run/dinit
-# 
-# # Acquire lock
-# exec {lockfd}>/run/dinit/switch-to-configuration.lock
-# if ! flock -n "$lockfd"; then
-#   echo "Could not acquire lock" >&2
-#   exit 1
-# fi
+mkdir -p -m 755 /run/dinit
+
+# Acquire lock
+exec {lockfd}>/run/dinit/switch-to-configuration.lock
+if ! @flock@ -n "$lockfd"; then
+  echo "Could not acquire lock" >&2
+  exit 1
+fi
 
 "$logger/bin/logger" -t dinit "starting switch-to-configuration ($action)"
 

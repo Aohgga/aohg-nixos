@@ -13,6 +13,7 @@
 }:
 let
   cfg = config.aohg.desktop.input;
+  healthInterval = config.services.dinit-health.userWatchdogInterval or 300;
 in
 {
   options.aohg.desktop.input = {
@@ -59,10 +60,17 @@ in
       type = "process";
       command = "${pkgs.writeShellScript "dinit-health-user-start" ''
         ${pkgs.coreutils}/bin/sleep 20
-        exec ${userHealthCheck}
+        ${if healthInterval == 0 then ''
+          exec ${userHealthCheck}
+        '' else ''
+          while true; do
+            ${userHealthCheck} >/dev/null 2>&1 || true
+            ${pkgs.coreutils}/bin/sleep ${toString healthInterval}
+          done
+        ''}
       ''}";
       depends-on = [ "login.target" ];
-      restart = false;
+      restart = healthInterval != 0;
       "log-type" = "buffer";
     };
 

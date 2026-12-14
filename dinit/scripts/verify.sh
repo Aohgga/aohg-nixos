@@ -123,6 +123,7 @@ fi
 # 用户会话服务：没有图形会话时（ssh）跳过，不要误报。
 if dinitctl --user list >/dev/null 2>&1; then
   for s in dbus pipewire wireplumber fcitx5; do
+    [[ -e "/etc/dinit/user/$s" ]] || continue
     if dinitctl --user is-started "$s" >/dev/null 2>&1; then ok "user service $s"; else
       if [[ "$s" == dbus || "$s" == pipewire || "$s" == wireplumber ]]; then
         bad "user service $s 未运行"
@@ -131,6 +132,17 @@ if dinitctl --user list >/dev/null 2>&1; then
       fi
     fi
   done
+  uhd="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/dinit-health.log"
+  if [[ -r "$uhd" ]]; then
+    if grep -q 'summary: PASS' "$uhd"; then
+      ok "user dinit-health summary: PASS"
+    else
+      bad "user dinit-health 不是 PASS（$uhd）"
+      grep -E 'FAIL' "$uhd" | head -10 | sed 's/^/      /'
+    fi
+  else
+    warn "没有用户 dinit-health 日志（$uhd）"
+  fi
 else
   warn "没有用户 dinit 实例（不在图形会话里？）"
 fi

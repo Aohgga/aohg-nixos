@@ -67,8 +67,9 @@ jobs:
           done
 
   build-package:
-    # Public repo: standard runners are free. Building catches noctalia lib/ API
-    # changes that an eval-only check would miss.
+    # Build the dinit boot artefacts, generated service descriptions and
+    # generated stage-2 scripts.  This catches build-time failures that an
+    # eval-only check misses.
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
@@ -81,3 +82,47 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
+
+      - name: Build dinit outputs
+        run: |
+          cd dinit
+          for host in Mech Legion; do
+            nix-build --no-out-link profiles/system.nix \
+              --arg profile "./hosts/$host/profiles/dsh.nix" \
+              -A bootFiles \
+              -A sys.config.system.build.dinitCheck \
+              -A sys.config.system.build.dinitCgroupSetup \
+              -A sys.config.boot.init
+          done
+
+      - name: Check generated shell scripts
+        run: |
+          cd dinit
+          for host in Mech Legion; do
+            for attr in sys.config.boot.init sys.config.system.build.dinitCgroupSetup; do
+              out=$(nix-build --no-out-link profiles/system.nix \
+                --arg profile "./hosts/$host/profiles/dsh.nix" -A "$attr")
+              bash -n "$out"
+            done
+          done
+
+  # Optional KVM-backed QEMU tests. Register a self-hosted runner with the
+  # labels below and set the repository variable RUN_QEMU_TESTS=true to enable.
+  qemu-tests:
+    if: vars.RUN_QEMU_TESTS == 'true'
+    runs-on: [self-hosted, linux, kvm]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Run dinit QEMU tests
+        run: |
+          cd dinit/modules/framework
+          for t in dinit dinit-udev dinit-desktop dinit-user boot dhcpcd firewall multi-node; do
+            nix-build tests -A "$t" --no-out-link
+          done

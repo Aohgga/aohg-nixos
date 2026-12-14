@@ -74,11 +74,12 @@ let
 
   installBoot = pkgs.writeShellScript "dinit-boot-install" ''
     set -eu
-    gen="''${1:?usage: install <generation> <boot-base> <entries-dir> <loader-conf> <machine-id>}"
+    gen="''${1:?usage: install <generation> <boot-base> <entries-dir> <loader-conf> <machine-id> [commit-default]}"
     base="''${2:?}"
     entries="''${3:?}"
     loader_conf="''${4:?}"
     machine_id="''${5:-}"
+    commit_default="''${6:-1}"
 
     bootfiles=$(cd "$(dirname "$0")" && pwd)
     built=$(date +%Y-%m-%d)
@@ -97,17 +98,19 @@ let
     { cat "$tmp"; [ -z "$machine_id" ] || echo "machine-id $machine_id"; } >"$entries/dinit-gen-$gen.conf"
     rm -f "$tmp"
 
-    if [ -f "$loader_conf" ]; then
-      sed -i -e '/^default[[:space:]]/d' -e '/^timeout[[:space:]]/d' \
-        -e '/^console-mode[[:space:]]/d' "$loader_conf"
-    else
-      echo "# managed by dinit-boot-install" >"$loader_conf"
+    if [ "$commit_default" = 1 ]; then
+      if [ -f "$loader_conf" ]; then
+        sed -i -e '/^default[[:space:]]/d' -e '/^timeout[[:space:]]/d' \
+          -e '/^console-mode[[:space:]]/d' "$loader_conf"
+      else
+        echo "# managed by dinit-boot-install" >"$loader_conf"
+      fi
+      {
+        echo "default dinit-gen-$gen.conf"
+        echo "timeout ''${NRS_TIMEOUT:-3}"
+        echo "console-mode ''${NRS_CONSOLE_MODE:-max}"
+      } >>"$loader_conf"
     fi
-    {
-      echo "default dinit-gen-$gen.conf"
-      echo "timeout ''${NRS_TIMEOUT:-3}"
-      echo "console-mode ''${NRS_CONSOLE_MODE:-max}"
-    } >>"$loader_conf"
   '';
 
   bootFiles =

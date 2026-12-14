@@ -15,6 +15,13 @@
 - **`/etc/static`**：`setup-etc.sh` 用 `ln -sfn` 原子地把 `/etc/static` 指向新配置的 etc 树；
   绝大多数 `/etc` 文件是指向 `/etc/static/...` 的符号链接，因此会整体切换。
 - **`/run/current-system`**：指向新 toplevel 的符号链接切换是原子的。
+- **启动项默认项**：`nrs switch` 先安装新的 boot entry 但暂不修改 loader 默认项；
+  activation、cgroup 树同步和 `dinit-health` 都通过后才提交默认项。失败时默认项仍指向
+  旧 generation（`NRS_SKIP_HEALTH=1` 可跳过健康检查）。
+- **启动确认回退（健康门槛）**：`nrs boot` / `nrs switch` 会记录上一个 loader
+  默认项。新 generation 启动后，`nrs-boot-confirm` 在 120 秒后复查健康；健康通过时
+  确认并清除记录，失败则把 loader 默认项恢复为上一代并在下次启动生效（这是
+  用户态健康门槛，不是 bootloader 级 boot counting）。
 - **启动边界**：成功安装 boot entry 并重启后，kernel、initrd、PID 1、`/etc`、
   system profile 全部来自同一个 generation，不会出现“新内核 + 旧用户态”或反之。
   注意 boot 安装脚本本身不是跨文件事务；如果复制过程中断电，按 loader 当前默认项或
@@ -26,9 +33,11 @@
 - **服务重启是逐个进行的**：`nrs switch` 对变更服务逐个 `dinitctl reload` / `restart`；
   没有跨服务事务。`dbusd`、`elogind`、`polkitd`、`turnstiled`、`greetd`、`udevd`、
   `NetworkManager` 等核心服务被保护，不会热重启。
-- **启动项安装先于 activation**：当前 `nrs switch` 会先安装新 boot entry，再执行
-  `activate`；如果 activation 失败，loader 默认项可能已经指向新 generation，但当前运行
-  的系统仍是旧的。下次启动会进入新系统，而不是自动回到旧系统。
+- **热切换仍不是完整事务**：`nrs switch` 虽然延迟提交 loader 默认项，但 activation
+  本身可能已经改写 `/etc` 与 `/run/current-system`，而且新 boot entry 和 generation
+  会保留；它只是避免下次启动自动进入失败的 generation，不能回滚已激活的用户态。
+- **启动确认不是 bootloader 级**：`nrs-boot-confirm` 只能在新系统已经启动到用户态
+  并运行服务后工作；如果内核/initrd 或 dinit 自身在用户态之前失败，无法自动回退。
 - **没有 cgroup 事务**：不能把一组服务当作一个整体冻结、切换、失败回滚。
 - **用户会话不会热迁移**：合成器、登录会话和已打开的应用继续使用旧 closure；需要
   重新登录或重启。
@@ -80,7 +89,8 @@ nrs list                      # 当前 generation / loader 默认项
 1. **两阶段 switch**
    先安装 boot files 但不改 loader 默认项；`activate` 成功后做健康检查，再原子地提交
    loader 默认项；失败则把 `/etc/static`、`/run/current-system` 和已重启服务回滚。
-   这能消除“activation 失败但启动项已切换”的窗口，但仍不能替换 PID 1。
+   基本的两阶段提交已经实现（activation + cgroup 同步 + `dinit-health` 通过后才提交
+   loader 默认项）；仍缺少失败时对 activation 副作用的回滚，且仍不能替换 PID 1。
 
 2. **启动成功确认 / boot counting**
    给新 entry 加启动计数，首次启动后由健康检查确认；连续失败时自动隐藏新 entry 或切回

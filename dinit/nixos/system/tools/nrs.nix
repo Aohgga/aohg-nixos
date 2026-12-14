@@ -1,7 +1,8 @@
 # nrs：dinit 系统上的 nixos-rebuild 等价物。
 #
-# 与 systemd 版 nrs 的区别：没有 live switch。`switch` = 构建 + 安装启动项 +
-# 运行 activate + 重启有变化的服务；内核/initrd 仍然要重启才能生效。
+# 与 systemd 版 nrs 的区别：没有 live switch。`switch` = 构建 + 运行 activate +
+# 重启有变化的服务 + 健康检查通过后提交 loader 默认项；内核/initrd 仍然要
+# 重启才能生效。
 #
 # systemd 版里的子命令（build/boot/test/update/bump/check/verify/diff/
 # rollback/generations/gc/doctor）是这里的蓝本；`test`/`dry-activate` 在
@@ -31,6 +32,7 @@ let
     entries_dir=/boot/loader/entries
     loader_conf_path=/boot/loader/loader.conf
     history_path=/nix/var/nix/nrs/history
+    pending_path=/nix/var/nix/nrs/boot-pending
     system_profile_path=/nix/var/nix/profiles/system
     timeout=3
     console_mode=max
@@ -44,6 +46,7 @@ let
     entry_dir="''${NRS_ENTRY_DIR:-$entries_dir}"
     loader_conf="''${NRS_LOADER_CONF:-$loader_conf_path}"
     history="''${NRS_HISTORY:-$history_path}"
+    pending="''${NRS_PENDING:-$pending_path}"
     system_profile="''${NRS_SYSTEM_PROFILE:-$system_profile_path}"
 
     # profile 选择：PROFILE/NRS_PROFILE > ./hosts/<主机>/profiles/<kind>.nix
@@ -61,6 +64,8 @@ let
     local_pkgs=()
     BUMP_CHANGED=0
     BUMP_SHOW_HEADER=0
+    installed_gen=""
+    installed_entry=""
 
     die() { echo "nrs: $*" >&2; exit 1; }
     need_root() { sudo -v || die "需要 sudo 权限"; }
@@ -83,6 +88,8 @@ let
       NRS_KEEP         覆盖 boot.loader.maxGenerations（默认读 /etc/nrs/bootloader.conf）
       NRS_GC_AGE       nrs gc 传给 nix-collect-garbage 的年龄，默认 14d
       NRS_DIFF=1       nrs bump/update 后打印完整 diff（默认只打 --stat）
+      NRS_SKIP_HEALTH=1  nrs switch 不在提交 loader 默认项前运行 dinit-health
+      NRS_LOCK_FILE    nrs 的并发锁文件（默认 $XDG_RUNTIME_DIR/nrs.lock）
 
     附加参数原样传给 nix-build（例如 --no-out-link、-L）。
 
@@ -90,6 +97,7 @@ let
       nrs                    # 等于 nrs switch
       nrs boot               # 只装成下次启动的启动项
       nrs build --no-out-link
+      nrs plan               # 预览将启停/重启哪些服务
       nrs list               # 已安装的 generation 和 loader 默认项
       nrs rollback           # 回滚到上一代
       nrs generations
@@ -169,6 +177,20 @@ let
       } | sudo tee -a "$loader_conf" >/dev/null
     }
 
+    loader_default() {
+      sudo sed -n 's/^default[[:space:]]*//p' "$loader_conf" 2>/dev/null | head -n1 || true
+    }
+
+    write_boot_pending() {
+      local tl=$1 prev=$2
+      sudo mkdir -p "$(dirname "$pending")"
+      printf '%s|%s\n' "$tl" "$prev" | sudo tee "$pending" >/dev/null
+    }
+
+    clear_boot_pending() {
+      sudo rm -f "$pending"
+    }
+
     prune() {
       local max=$1 keep_from old
       keep_from=$((max - keep + 1))
@@ -184,11 +206,16 @@ let
 
     install_boot() {
       local tl gen last last_gen last_tl last_bf reused=0
+      local commit_default="''${1:-1}"
+      local prev_default=""
       bootfiles=$(readlink -f "$dir/result")
       [ -d "$bootfiles/dinit" ] || die "result 不是启动文件构建产物（先 nrs build）"
       [ -f "$bootfiles/loader/entries/dinit.conf" ] || die "result 里没有 loader/entries/dinit.conf"
       tl=$(toplevel_of)
       [ -n "$tl" ] || die "无法从启动项里读出 toplevel"
+      if [ "$commit_default" = 1 ]; then
+        prev_default=$(loader_default)
+      fi
 
       # 重复 nrs 会生成一堆内容完全相同的 generation（/boot 和 store 都会
       # 被它们撑大）。最新一代的 toplevel 和启动文件都没变时，只把 loader
@@ -198,7 +225,12 @@ let
         IFS='|' read -r _last_ts last_gen last_tl last_bf <<<"$last"
         if [ "''${last_tl:-}" = "$tl" ] && [ "''${last_bf:-}" = "$bootfiles" ] &&
            sudo test -f "$entry_dir/dinit-gen-$last_gen.conf"; then
-          set_loader_default "$last_gen"
+          if [ "$commit_default" = 1 ]; then
+            set_loader_default "$last_gen"
+            write_boot_pending "$tl" "$prev_default"
+          fi
+          installed_gen="$last_gen"
+          installed_entry="dinit-gen-$last_gen.conf"
           reused=1
         fi
       fi
@@ -212,7 +244,12 @@ let
       gen=$(( $(max_gen) + 1 ))
       sudo env NRS_TIMEOUT="$timeout" NRS_CONSOLE_MODE="$console_mode" \
         "$bootfiles/install" "$gen" "$base" "$entry_dir" "$loader_conf" \
-        "$(cat /etc/machine-id 2>/dev/null || true)"
+        "$(cat /etc/machine-id 2>/dev/null || true)" "$commit_default"
+      installed_gen="$gen"
+      installed_entry="dinit-gen-$gen.conf"
+      if [ "$commit_default" = 1 ]; then
+        write_boot_pending "$tl" "$prev_default"
+      fi
       sudo nix-env -p "$system_profile" --set "$tl"
       sudo mkdir -p /nix/var/nix/nrs
       sudo ln -sfn "$bootfiles" /nix/var/nix/gcroots/nrs-bootfiles
@@ -225,49 +262,89 @@ let
     # ---- switch ----------------------------------------------------------
 
     restart_changed() {
-      local old_etc=$1 new_etc=$2 changed="" newboot="" removed="" f n
+      local old_etc=$1 new_etc=$2 dry_run="''${3:-0}"
+      local changed="" added="" removed="" oldboot="" newboot="" f n
       # 这些服务热重启会把当前会话/网络/DBus 一起带走，只提示。
       # plymouth-shutdown 还要额外保护：它的 stop-command 会 SIGKILL 持有
       # DRM 的合成器并启动关机 splash，热切换时停它等于杀掉当前会话。
       local protected=" dbusd elogind polkitd turnstiled greetd udevd NetworkManager accounts-daemon plymouth-shutdown "
+      # 启停状态由 boot.d 链接决定，不是服务文件是否存在：禁用服务仍保留
+      # 服务文件。先收集新旧 boot.d 集合，再比较新增/移除和内容变化。
+      for f in "$old_etc"/boot.d/*; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        oldboot="$oldboot $(basename "$f")"
+      done
+      for f in "$new_etc"/boot.d/*; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        n=$(basename "$f")
+        newboot="$newboot $n"
+        case " $oldboot " in
+          *" $n "*) ;;
+          *) added="$added $n" ;;
+        esac
+      done
+      for n in $oldboot; do
+        case " $newboot " in
+          *" $n "*) ;;
+          *) removed="$removed $n" ;;
+        esac
+      done
       for f in "$new_etc"/*; do
         [ -f "$f" ] || continue
         n=$(basename "$f")
-        if [ ! -f "$old_etc/$n" ]; then
-          if [ -L "$new_etc/boot.d/$n" ]; then newboot="$newboot $n"; fi
-        elif ! cmp -s "$f" "$old_etc/$n"; then
+        case " $newboot " in
+          *" $n "*) ;;
+          *) continue ;;
+        esac
+        if [ -f "$old_etc/$n" ] && ! cmp -s "$f" "$old_etc/$n"; then
           changed="$changed $n"
         fi
-      done
-      for f in "$old_etc"/boot.d/*; do
-        n=$(basename "$f")
-        [ -f "$new_etc/$n" ] || removed="$removed $n"
       done
       for n in $removed; do
         case "$protected" in
           *" $n "*)
-            echo "nrs: $n 已从 boot.d 移除；保持运行（重启后按新依赖顺序生效）"
+            if [ "$dry_run" = 1 ]; then
+              echo "nrs: 计划移除 $n（受保护，热切换时保持运行）"
+            else
+              echo "nrs: $n 已从 boot.d 移除；保持运行（重启后按新依赖顺序生效）"
+            fi
             ;;
           *)
-            echo "nrs: 停止已移除的服务 $n"
-            sudo dinitctl stop "$n" >/dev/null 2>&1 || true
+            if [ "$dry_run" = 1 ]; then
+              echo "nrs: 计划停止已移除的服务 $n"
+            else
+              echo "nrs: 停止已移除的服务 $n"
+              sudo dinitctl stop "$n" >/dev/null 2>&1 || true
+            fi
             ;;
         esac
       done
-      for n in $newboot; do
-        echo "nrs: 启动新服务 $n"
-        sudo dinitctl start "$n" >/dev/null 2>&1 || true
+      for n in $added; do
+        if [ "$dry_run" = 1 ]; then
+          echo "nrs: 计划启动新服务 $n"
+        else
+          echo "nrs: 启动新服务 $n"
+          sudo dinitctl start "$n" >/dev/null 2>&1 || true
+        fi
       done
       for n in $changed; do
         case "$protected" in
           *" $n "*)
-            echo "nrs: $n 有变化；保持运行（重启后生效）"
+            if [ "$dry_run" = 1 ]; then
+              echo "nrs: 计划变更 $n（受保护，热切换时保持运行）"
+            else
+              echo "nrs: $n 有变化；保持运行（重启后生效）"
+            fi
             ;;
           *)
-            sudo dinitctl reload "$n" >/dev/null 2>&1 || true
-            if sudo dinitctl is-started "$n" >/dev/null 2>&1; then
-              echo "nrs: 重启 $n"
-              sudo dinitctl restart "$n" >/dev/null 2>&1 || echo "nrs: 无法重启 $n" >&2
+            if [ "$dry_run" = 1 ]; then
+              echo "nrs: 计划 reload/restart $n"
+            else
+              sudo dinitctl reload "$n" >/dev/null 2>&1 || true
+              if sudo dinitctl is-started "$n" >/dev/null 2>&1; then
+                echo "nrs: 重启 $n"
+                sudo dinitctl restart "$n" >/dev/null 2>&1 || echo "nrs: 无法重启 $n" >&2
+              fi
             fi
             ;;
         esac
@@ -277,19 +354,58 @@ let
     do_switch() {
       need_root
       do_build "$@"
-      install_boot
+      install_boot 0
       local tl old_etc new_etc
       tl=$(toplevel_of)
       old_etc=$(readlink -f /etc/dinit.d 2>/dev/null || true)
       echo "nrs: 正在对 $tl 执行 activation"
       sudo "$tl/activate"
+      sudo rm -f /run/boot/activation.failed
       sudo ln -sfn "$tl" /run/current-system
       new_etc=$(readlink -f /etc/dinit.d 2>/dev/null || true)
+      if [ -x /etc/dinit/cgroup-setup ]; then
+        if ! sudo /etc/dinit/cgroup-setup; then
+          sudo touch /run/boot/cgroup-setup.failed 2>/dev/null || true
+          die "cgroup setup 失败；loader 默认项保持不变"
+        fi
+        sudo rm -f /run/boot/cgroup-setup.failed
+      fi
       if [ -n "$old_etc" ] && [ -n "$new_etc" ] && [ "$old_etc" != "$new_etc" ]; then
         restart_changed "$old_etc" "$new_etc"
       fi
+      if [ "''${NRS_SKIP_HEALTH:-0}" != 1 ] && [ -x /run/current-system/sw/bin/dinit-health ]; then
+        if ! sudo /run/current-system/sw/bin/dinit-health; then
+          die "dinit-health 检查失败；loader 默认项未提交，仍指向旧 generation"
+        fi
+      fi
+      [ -n "$installed_gen" ] || die "内部错误：没有记录本次安装的 generation"
+      local prev_default
+      prev_default=$(loader_default)
+      set_loader_default "$installed_gen" "$installed_entry"
+      write_boot_pending "$tl" "$prev_default"
       echo "nrs: 已切换到 $tl"
+      echo "nrs: loader 默认项已提交为 generation $installed_gen"
       echo "nrs: 内核/initrd 重启后生效；会话服务需要重新登录"
+    }
+
+    # ---- plan ------------------------------------------------------------
+
+    do_plan() {
+      do_build "$@"
+      local tl old_etc new_etc
+      tl=$(toplevel_of)
+      echo "nrs: 新系统 $tl"
+      old_etc=$(readlink -f /etc/dinit.d 2>/dev/null || true)
+      ( cd "$dir" && nix-build profiles/system.nix --arg profile "$profile" \
+          -A sys.config.system.build.dinitServices -o result-services >/dev/null )
+      new_etc=$(readlink -f "$dir/result-services")
+      if [ -n "$old_etc" ] && [ -n "$new_etc" ]; then
+        restart_changed "$old_etc" "$new_etc" 1
+      else
+        echo "nrs: 无法读取当前/新 dinit 服务目录；跳过服务计划" >&2
+      fi
+      echo "nrs: 计划完成（未 activation、未重启服务、未修改 loader 默认项）"
+      echo "nrs: 实际 switch 还会重跑 cgroup 同步，并只在 activation + dinit-health 通过后提交 loader 默认项"
     }
 
     # ---- list / rollback / generations -----------------------------------
@@ -340,6 +456,7 @@ let
         die "generation $gen 在 /boot 里已被清理"
       fi
       sudo nix-env -p "$system_profile" --set "$tl"
+      clear_boot_pending
       echo "nrs: loader 默认项现在是 generation $gen（$tl）；重启后生效"
     }
 
@@ -580,6 +697,19 @@ let
       shift
     fi
 
+    # Serialize mutating actions.  The default lock lives in the user's
+    # runtime directory (or /tmp when no session exists); NRS_LOCK_FILE can
+    # point at a fixed path shared by root and unprivileged invocations.
+    case "$op" in
+      build | boot | switch | rollback | gc | update | bump | diff | plan)
+        lock_file="''${NRS_LOCK_FILE:-''${XDG_RUNTIME_DIR:-/tmp}/nrs.lock}"
+        exec 200>"$lock_file"
+        if ! ${pkgs.util-linux}/bin/flock -n 200; then
+          die "另一个 nrs 正在运行（锁文件 $lock_file）"
+        fi
+        ;;
+    esac
+
     case "$op" in
       build)
         do_build "$@"
@@ -591,6 +721,9 @@ let
         ;;
       switch)
         do_switch "$@"
+        ;;
+      plan)
+        do_plan "$@"
         ;;
       list)
         do_list
@@ -640,7 +773,8 @@ let
   ops = [
     { name = "build"; desc = "只构建启动文件"; }
     { name = "boot"; desc = "构建并安装为新的启动项"; }
-    { name = "switch"; desc = "构建 + 安装 + 立即 activate（默认）"; }
+    { name = "switch"; desc = "构建 + 激活 + 健康检查通过后提交启动项（默认）"; }
+    { name = "plan"; desc = "构建并预览 switch 的服务启停/重启计划（不激活）"; }
     { name = "list"; desc = "列出已安装的 generation 与 loader 默认项"; }
     { name = "rollback"; desc = "把 loader 指回上一代"; }
     { name = "generations"; desc = "列出 nrs 历史和 system profile 代际"; }
@@ -686,10 +820,66 @@ let
     }
     complete -F _nrs_complete nrs
   '';
+
+  # Health-gated fallback for a freshly installed generation.  This is not
+  # bootloader-level boot counting (which would also cover failures before
+  # userspace); it only acts after the new system has booted far enough to run
+  # services.  nrs writes /nix/var/nix/nrs/boot-pending before rebooting.
+  bootConfirm = pkgs.writeShellScript "nrs-boot-confirm" ''
+    set -u
+    pending="''${NRS_PENDING:-/nix/var/nix/nrs/boot-pending}"
+    delay="''${NRS_BOOT_CONFIRM_DELAY:-120}"
+    current_system="''${NRS_CURRENT_SYSTEM:-/run/current-system}"
+    health_cmd="''${NRS_HEALTH_CMD:-$current_system/sw/bin/dinit-health}"
+    boot_log="''${NRS_BOOT_LOG:-/var/log/nrs-boot.log}"
+    loader_conf="''${NRS_LOADER_CONF:-/boot/loader/loader.conf}"
+    bootloader_conf="''${NRS_BOOTLOADER_CONF:-/etc/nrs/bootloader.conf}"
+    ${pkgs.coreutils}/bin/mkdir -p "$(dirname "$boot_log")" 2>/dev/null || true
+    if [ -r "$bootloader_conf" ]; then
+      . "$bootloader_conf"
+      loader_conf="''${loader_conf_path:-$loader_conf}"
+    fi
+    [ -r "$pending" ] || exit 0
+    IFS='|' read -r pending_tl prev_entry < "$pending"
+    current=$(${pkgs.coreutils}/bin/readlink -f "$current_system" 2>/dev/null || true)
+    [ -n "$pending_tl" ] && [ "$pending_tl" = "$current" ] || exit 0
+    ${pkgs.coreutils}/bin/sleep "$delay"
+    if [ ! -x "$health_cmd" ]; then
+      ${pkgs.coreutils}/bin/rm -f "$pending"
+      echo "$(${pkgs.coreutils}/bin/date -Is) boot confirm skipped: dinit-health missing" >> "$boot_log"
+      exit 0
+    fi
+    if "$health_cmd" >/dev/null 2>&1; then
+      ${pkgs.coreutils}/bin/rm -f "$pending"
+      echo "$(${pkgs.coreutils}/bin/date -Is) boot confirmed: $current" >> "$boot_log"
+      exit 0
+    fi
+    if [ -n "$prev_entry" ] && [ -f "$loader_conf" ]; then
+      if ${pkgs.gnugrep}/bin/grep -q '^default ' "$loader_conf"; then
+        ${pkgs.gnused}/bin/sed -i "s|^default .*|default $prev_entry|" "$loader_conf"
+      else
+        printf 'default %s\n' "$prev_entry" >> "$loader_conf"
+      fi
+      echo "$(${pkgs.coreutils}/bin/date -Is) boot failed health; loader default reverted to $prev_entry" >> "$boot_log"
+    else
+      echo "$(${pkgs.coreutils}/bin/date -Is) boot failed health; no previous default recorded" >> "$boot_log"
+    fi
+    ${pkgs.coreutils}/bin/rm -f "$pending"
+    exit 0
+  '';
 in
 {
   _module.args = {
     inherit nrs;
+  };
+
+  system.build.nrsBootConfirm = bootConfirm;
+  dinit.services.nrs-boot-confirm = {
+    type = "process";
+    command = "${bootConfirm}";
+    depends-on = [ "local-fs" ];
+    restart = false;
+    "log-type" = "buffer";
   };
 
   environment.systemPackages = [

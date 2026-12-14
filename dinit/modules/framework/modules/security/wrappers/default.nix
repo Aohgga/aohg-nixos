@@ -273,6 +273,9 @@ in
       description = "create suid/sgid wrappers";
       runlevel = "S12345";
       log = { };
+      # Must run after the filesystem mounts are ready; this used to be
+      # supplied by a duplicate dinit.services entry in dinit/services.nix.
+      "depends-on" = [ "local-fs" ];
       command = wrappersScript;
       path = [ config.programs.coreutils.package ];
     };

@@ -16,6 +16,7 @@ in
 
   config = lib.mkIf cfg.enable {
     dinit.userServices.mouselook = {
+      type = "process";
       command = pkgs.writeShellScript "mouselook-start" ''
         _i=0
         while [ "$_i" -lt 100 ] && [ ! -S /run/ydotoold/socket ]; do

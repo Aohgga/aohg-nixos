@@ -36,7 +36,8 @@ sudo reboot
 
 | 命令 | 作用 |
 |---|---|
-| `nrs` / `nrs switch` | 构建 + 安装启动项 + 立即 activate + 重启有变化的服务（非原子热切换，默认） |
+| `nrs` / `nrs switch` | 构建 + 立即 activate + 重启有变化的服务，健康检查通过后提交 loader 默认项（非原子热切换，默认） |
+| `nrs plan` | 构建并预览将启停/重启哪些服务（不激活） |
 | `nrs build` | 只构建启动文件 |
 | `nrs boot` | 构建并安装为新的 classic 启动项（bzImage / initrd）；重启后原子生效 |
 | `nrs list` | 列出已安装的 generation、条目类型和 loader 默认项 |
@@ -53,8 +54,9 @@ sudo reboot
 
 `switch` 是尽力而为的热切换，不是原子更新：`activate` 立即改 `/etc`，变更的普通服务会
 reload/restart，但 dbusd/elogind/polkitd/turnstiled/greetd/udevd/NetworkManager 不热重启，
-内核/initrd 也要重启才生效；而且启动项安装发生在 activation 之前，activation 失败时
-loader 可能已经指向新 generation。完整原子性以一次启动为边界，使用 `nrs boot` +
+内核/initrd 也要重启才生效。`switch` 先安装新 boot entry，但只有 activation、cgroup
+树同步和 `dinit-health` 都通过后才提交 loader 默认项（`NRS_SKIP_HEALTH=1` 可跳过健康
+检查）；失败时新 entry 已复制但不是默认项。完整原子性以一次启动为边界，使用 `nrs boot` +
 `sudo reboot`。细节和后续增强见 [docs/atomic-updates.md](docs/atomic-updates.md)。
 构建日志默认用 `nom`
 渲染（`NRS_NOM=0` 关闭）；默认目录是 `~/.config/aohg-nixos/dinit`（`REPO`/`NRS_DIR` 覆盖），
@@ -134,4 +136,5 @@ agenix 密文、nrs generation，以及 plymouth 关机路径（`plymouth-shutdo
 `boot.d`、greetd 依赖它、shutdown hook 可执行）。
 
 状态与未完成项见 [STATUS.md](./STATUS.md)；systemd 与 dinit 的逐项对比见
-[docs/migration-systemd-to-dinit.md](./docs/migration-systemd-to-dinit.md)。
+[docs/migration-systemd-to-dinit.md](./docs/migration-systemd-to-dinit.md)；升级与
+回归顺序见 [docs/upgrades.md](./docs/upgrades.md)。

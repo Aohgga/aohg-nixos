@@ -7,6 +7,12 @@
 let
   cfg = config.dinit;
 
+  # cgroup values are interpolated into the stage-2 script; reject shell
+  # metacharacters at build time.  Kernel-format numbers/suffixes and systemd
+  # style percentages are allowed (e.g. "4G", "50%", "max").
+  cgroupValueType = lib.types.strMatching "[A-Za-z0-9_.%+-]+";
+  cgroupIoValueType = lib.types.strMatching "[A-Za-z0-9 _.,:=%+-]+";
+
   # dinit-service(5) accepts both `key = value` and `key: value`.  Values that
   # may occur more than once (depends-on, waits-for, env-file, ...) are written
   # with the colon form; everything else uses `=`.
@@ -79,6 +85,13 @@ let
   # manually) but does not pull it into boot.d.
   enabled = lib.filterAttrs (_: s: s.enable or true) services;
 
+  # After the old free-form service schema was removed, a missing `type` is
+  # no longer filled in with a default.  dinit then ignores `command` for the
+  # resulting (internal) service, so catch this at evaluation time.
+  missingServiceTypes =
+    lib.filter (n: !(cfg.services.${n} ? type)) (lib.attrNames cfg.services)
+    ++ lib.filter (n: !(cfg.userServices.${n} ? type)) (lib.attrNames cfg.userServices);
+
   # dinit --system starts the `boot` service, which in turn starts everything
   # symlinked into boot.d (the same convention KaOS/Chimera use).
   # Chimera-style device waits: a scripted service per configured device that
@@ -112,7 +125,13 @@ let
   # 2, and let `dinit.cgroups` apply resource limits to the same paths.
   serviceCgroup =
     name: s:
-    if s ? "run-in-cgroup" || !(s ? command) then
+    # The per-user dinit manager is spawned by turnstiled.  The PAM
+    # session-cgroup hook in user.nix moves that manager (and its children)
+    # from the root cgroup into the logind session cgroup.  Keeping
+    # turnstiled itself outside /system/<name> preserves that assumption;
+    # otherwise the manager starts in /system/turnstiled and the hook never
+    # sees it (logind then cannot map the user manager to the session).
+    if name == "turnstiled" || s ? "run-in-cgroup" || !(s ? command) then
       s
     else
       s // { "run-in-cgroup" = "/system/${name}"; };
@@ -149,51 +168,142 @@ let
     find $out -type d -exec chmod 0755 {} +
   '';
 
-  # cgroup v2 resource limits, created in stage 2 before dinit starts: dinit
-  # moves processes into existing cgroups but never creates them.
-  cgroupCommands =
-    lib.optionalString (cfg.cgroups != { }) ''
-      # Controllers have to be enabled on every level between the root and the
-      # leaf cgroup, otherwise the leaf has no memory.max/pids.max files.
-      echo '+memory +cpu +pids' > /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null || true
-    ''
-    + lib.concatStrings (
+  # Validate every generated service description with dinit's own parser.
+  # This catches syntax errors and unknown keys that Nix-level evaluation
+  # cannot see.
+  dinitCheck = pkgs.runCommand "dinit-check" { nativeBuildInputs = [ cfg.package ]; } ''
+    mkdir -p $out
+    # Validate a copy with runtime-only references neutralised: the build
+    # sandbox has no /etc/passwd entry for run-as, no env-file/workdir/log
+    # directories, and boot's waits-for.d points at /etc.  Syntax, values,
+    # dependencies and cycles are still checked by dinit's own parser.
+    checkdir=$(mktemp -d)
+    cp -r ${dir}/. "$checkdir/"
+    chmod -R u+w "$checkdir"
+    for f in "$checkdir"/*; do
+      [ -f "$f" ] || continue
+      sed -i \
+        -e '/^run-as =/d' \
+        -e '/^env-file =/d' \
+        -e '/^working-dir =/d' \
+        -e '/^logfile =/d' \
+        -e '/^logfile-permissions =/d' \
+        -e 's/^log-type = file$/log-type = buffer/' "$f"
+    done
+    sed -i "s|^waits-for.d = /etc/dinit.d/boot.d$|waits-for.d = $checkdir/boot.d|" "$checkdir/boot"
+    dinit-check --services-dir "$checkdir" > $out/report.txt 2>&1
+  '';
+
+  # cgroup v2 resource limits, created before dinit starts: dinit moves
+  # processes into existing cgroups but never creates them.  This lives in a
+  # standalone script so `nrs switch` can reconcile the tree without a reboot.
+  cgroupValues = lib.attrValues cfg.cgroups;
+  cgroupControllers =
+    lib.optional (
+      lib.any (
+        c:
+        c.memoryMax != null
+        || c.memoryHigh != null
+        || c.memoryLow != null
+        || c.memoryMin != null
+        || c.memorySwapMax != null
+        || c.oomGroup
+      ) cgroupValues
+    ) "memory"
+    ++ lib.optional (
+      lib.any (c: c.cpuQuota != null || c.cpuWeight != null) cgroupValues
+    ) "cpu"
+    ++ lib.optional (lib.any (c: c.pidsMax != null) cgroupValues) "pids"
+    ++ lib.optional (
+      lib.any (c: c.ioWeight != null || c.ioMax != null) cgroupValues
+    ) "io";
+
+  cgroupSetup = pkgs.writeShellScript "dinit-cgroup-setup" ''
+    set -u
+    fail=0
+    controllers="${lib.concatStringsSep " " cgroupControllers}"
+
+    cg_mkdir() {
+      if ! ${pkgs.coreutils}/bin/mkdir -p "$1"; then
+        echo "dinit-cgroup: cannot create $1" >&2
+        fail=1
+      fi
+    }
+
+    cg_enable() {
+      [ -n "$controllers" ] || return 0
+      for _c in $controllers; do
+        if ${pkgs.gnugrep}/bin/grep -qw "$_c" "$1/cgroup.subtree_control" 2>/dev/null; then
+          continue
+        fi
+        if ! printf '+%s\n' "$_c" > "$1/cgroup.subtree_control" 2>/dev/null; then
+          echo "dinit-cgroup: cannot enable controller $_c in $1" >&2
+          fail=1
+        fi
+      done
+    }
+
+    cg_ensure() {
+      # $1 is relative to /sys/fs/cgroup. Controllers must be enabled on
+      # every ancestor of the leaf, not only on its immediate parent.
+      local _rel="$1" _prefix="" _part _i
+      cg_mkdir /sys/fs/cgroup
+      cg_enable /sys/fs/cgroup
+      IFS='/' read -ra _parts <<< "$_rel"
+      for ((_i=0; _i<''${#_parts[@]}-1; _i++)); do
+        _part="''${_parts[_i]}"
+        _prefix="''${_prefix:+$_prefix/}$_part"
+        cg_mkdir "/sys/fs/cgroup/$_prefix"
+        cg_enable "/sys/fs/cgroup/$_prefix"
+      done
+      cg_mkdir "/sys/fs/cgroup/$_rel"
+    }
+
+    cg_write() {
+      if ! printf '%s\n' "$3" > "/sys/fs/cgroup/$1/$2" 2>/dev/null; then
+        echo "dinit-cgroup: cannot write $2 for $1" >&2
+        fail=1
+      fi
+    }
+
+    ${lib.concatStrings (
       lib.mapAttrsToList (
         path: c:
-        let
-          dir = "/sys/fs/cgroup/${path}";
-          parent = lib.dirOf path;
-        in
-        lib.optionalString (parent != ".") ''
-          mkdir -p /sys/fs/cgroup/${parent}
-          echo '+memory +cpu +pids' > /sys/fs/cgroup/${parent}/cgroup.subtree_control 2>/dev/null || true
-        ''
-        + ''
-          mkdir -p ${dir}
-        ''
-        + lib.optionalString (c.memoryMax != null) "echo ${c.memoryMax} > ${dir}/memory.max 2>/dev/null || true\n"
-        + lib.optionalString (c.memoryHigh != null) "echo ${c.memoryHigh} > ${dir}/memory.high 2>/dev/null || true\n"
-        + lib.optionalString (c.memoryLow != null) "echo ${c.memoryLow} > ${dir}/memory.low 2>/dev/null || true\n"
-        + lib.optionalString (c.memoryMin != null) "echo ${c.memoryMin} > ${dir}/memory.min 2>/dev/null || true\n"
-        + lib.optionalString (c.memorySwapMax != null) "echo ${c.memorySwapMax} > ${dir}/memory.swap.max 2>/dev/null || true\n"
-        + lib.optionalString (c.cpuQuota != null) "echo '${toString (c.cpuQuota * 1000)} 100000' > ${dir}/cpu.max 2>/dev/null || true\n"
-        + lib.optionalString (c.cpuWeight != null) "echo ${toString c.cpuWeight} > ${dir}/cpu.weight 2>/dev/null || true\n"
-        + lib.optionalString (c.pidsMax != null) "echo ${toString c.pidsMax} > ${dir}/pids.max 2>/dev/null || true\n"
-        + lib.optionalString (c.ioWeight != null) "echo ${toString c.ioWeight} > ${dir}/io.weight 2>/dev/null || true\n"
-        + lib.optionalString (c.ioMax != null) "echo '${c.ioMax}' > ${dir}/io.max 2>/dev/null || true\n"
-        + lib.optionalString c.oomGroup "echo 1 > ${dir}/memory.oom.group 2>/dev/null || true\n"
+        "  cg_ensure ${lib.escapeShellArg path}\n"
+        + lib.optionalString (c.memoryMax != null)
+          "  cg_write ${lib.escapeShellArg path} memory.max ${lib.escapeShellArg c.memoryMax}\n"
+        + lib.optionalString (c.memoryHigh != null)
+          "  cg_write ${lib.escapeShellArg path} memory.high ${lib.escapeShellArg c.memoryHigh}\n"
+        + lib.optionalString (c.memoryLow != null)
+          "  cg_write ${lib.escapeShellArg path} memory.low ${lib.escapeShellArg c.memoryLow}\n"
+        + lib.optionalString (c.memoryMin != null)
+          "  cg_write ${lib.escapeShellArg path} memory.min ${lib.escapeShellArg c.memoryMin}\n"
+        + lib.optionalString (c.memorySwapMax != null)
+          "  cg_write ${lib.escapeShellArg path} memory.swap.max ${lib.escapeShellArg c.memorySwapMax}\n"
+        + lib.optionalString (c.cpuQuota != null)
+          "  cg_write ${lib.escapeShellArg path} cpu.max ${lib.escapeShellArg "${toString (c.cpuQuota * 1000)} 100000"}\n"
+        + lib.optionalString (c.cpuWeight != null)
+          "  cg_write ${lib.escapeShellArg path} cpu.weight ${toString c.cpuWeight}\n"
+        + lib.optionalString (c.pidsMax != null)
+          "  cg_write ${lib.escapeShellArg path} pids.max ${toString c.pidsMax}\n"
+        + lib.optionalString (c.ioWeight != null)
+          "  cg_write ${lib.escapeShellArg path} io.weight ${toString c.ioWeight}\n"
+        + lib.optionalString (c.ioMax != null)
+          "  cg_write ${lib.escapeShellArg path} io.max ${lib.escapeShellArg c.ioMax}\n"
+        + lib.optionalString c.oomGroup
+          "  cg_write ${lib.escapeShellArg path} memory.oom.group 1\n"
       ) cfg.cgroups
-    );
-
-  # Create the per-service cgroups before dinit starts (dinit refuses to
-  # create them itself).
-  serviceCgroupCommands = lib.concatStrings (
-    lib.mapAttrsToList (
-      name: s:
-      lib.optionalString (s ? "run-in-cgroup")
-        "mkdir -p /sys/fs/cgroup${s."run-in-cgroup"} 2>/dev/null || true\n"
-    ) servicesWithCgroups
-  );
+    )}
+    ${lib.concatStrings (
+      lib.mapAttrsToList (
+        _name: s:
+        lib.optionalString (s ? "run-in-cgroup") ''
+          cg_mkdir ${lib.escapeShellArg ("/sys/fs/cgroup/" + lib.removePrefix "/" s."run-in-cgroup")}
+        '' + "\n"
+      ) servicesWithCgroups
+    )}
+    exit "$fail"
+  '';
 
   # Stage-2 entry point.  Stage 1 (modules/dinit/initrd.nix
   # dinit.initrd.enable = false) has already mounted the root filesystem and
@@ -219,9 +329,6 @@ let
     # "could not determine cgroup root path" and skips cgroup handling.
     mkdir -p /sys/fs/cgroup
     mountpoint -q /sys/fs/cgroup || mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null || true
-
-    ${cgroupCommands}
-    ${serviceCgroupCommands}
 
     # sched_ext（scx_lavd / scx_bpfland）在初始化时要求 debugfs；systemd
     # 会按需挂载它，脚本化 stage 2 必须自己挂，否则 scx_loader 报
@@ -249,6 +356,16 @@ let
     read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/stage2
     install -m 0666 /dev/null /run/boot/greeter 2>/dev/null || true
 
+    # Build the cgroup tree and apply resource limits (dinit only moves
+    # processes into existing cgroups). A failure is recorded for
+    # dinit-health instead of aborting the boot.
+    cgroup_setup_rc=0
+    ${cgroupSetup} > /run/cgroup-setup.log 2>&1 || cgroup_setup_rc=$?
+    if [ "$cgroup_setup_rc" -ne 0 ]; then
+      touch /run/boot/cgroup-setup.failed
+      echo "dinit-stage2: cgroup setup failed (see /run/cgroup-setup.log)" > /dev/console
+    fi
+
     # `init=` is reduced by stage 1 to the stage-2 toplevel entry point.
     systemConfig=
     for o in $(cat /proc/cmdline); do
@@ -268,9 +385,13 @@ let
       if ! "$systemConfig/activate" >/run/activate.log 2>&1; then
         echo "dinit-stage2: activation failed" > /dev/console
         ${pkgs.coreutils}/bin/tail -n 10 /run/activate.log > /dev/console 2>/dev/null || true
+        touch /run/boot/activation.failed
+      else
+        rm -f /run/boot/activation.failed
       fi
     else
       echo "dinit-stage2: no activation script, /etc will be incomplete" > /dev/console
+      touch /run/boot/activation.failed
     fi
 
     read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/activate
@@ -505,6 +626,17 @@ in
           days are deleted, and a fresh empty subvolume is created.
         '';
       };
+
+      bindFiles = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = ''
+          Mount points of bind-mounted files whose source must be treated as a
+          regular file even when it does not exist yet.  Without this, the
+          initrd creates a directory at the source and target.  Persistence
+          modules that bind individual files should add those targets here.
+        '';
+      };
     };
 
     package = lib.mkOption {
@@ -639,31 +771,41 @@ in
       };
     };
 
+    failOnLegacyServices = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Fail the build when a module still contributes an inert
+        `dinit.legacy.services` entry.  Host configurations set this so a
+        forgotten systemd-style definition cannot silently do nothing.
+      '';
+    };
+
     cgroups = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
           memoryMax = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
+            type = lib.types.nullOr cgroupValueType;
             default = null;
             description = "MemoryMax：memory.max 值（如 \"2G\"）。";
           };
           memoryHigh = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
+            type = lib.types.nullOr cgroupValueType;
             default = null;
             description = "MemoryHigh：memory.high，软限制。";
           };
           memoryLow = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
+            type = lib.types.nullOr cgroupValueType;
             default = null;
             description = "MemoryLow：memory.low，保护值。";
           };
           memoryMin = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
+            type = lib.types.nullOr cgroupValueType;
             default = null;
             description = "MemoryMin：memory.min，硬保护。";
           };
           memorySwapMax = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
+            type = lib.types.nullOr cgroupValueType;
             default = null;
             description = "MemorySwapMax：memory.swap.max。";
           };
@@ -688,7 +830,7 @@ in
             description = "IOWeight：io.weight。";
           };
           ioMax = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
+            type = lib.types.nullOr cgroupIoValueType;
             default = null;
             description = "IOReadBandwidthMax 等：io.max，原样写入（如 \"8:0 rbps=104857600\"）。";
           };
@@ -728,8 +870,12 @@ in
   config = lib.mkIf cfg.enable {
     boot.init = lib.mkForce stage2;
     system.build.dinitServices = dir;
+    system.build.dinitCgroupSetup = cgroupSetup;
+    system.build.dinitCheck = dinitCheck;
     # Fail the build (instead of the boot) when a rendered service refers to
     # an env-file that no module creates or to a service that does not exist.
+    # Task-group typos, colliding generated service names, ordering cycles and
+    # malformed cgroup paths are also rejected before a reboot can hit them.
     assertions =
       let
         names = lib.attrNames services;
@@ -739,12 +885,85 @@ in
             p = svc."env-file" or null;
           in
           p == null || !(lib.hasPrefix "/etc/" p) || config.environment.etc ? ${lib.removePrefix "/etc/" p};
-        depsOk =
+        refsOf =
           svc:
+          lib.toList (svc."depends-on" or [ ])
+          ++ lib.toList (svc."waits-for" or [ ])
+          ++ lib.toList (svc."before" or [ ])
+          ++ lib.toList (svc."after" or [ ]);
+        missingRefs = svc: lib.filter (d: !(lib.elem d names)) (refsOf svc);
+        depsOk = svc: missingRefs svc == [ ];
+
+        taskNames = lib.attrNames taskServices;
+        groupNames = lib.attrNames taskGroupServices;
+        serviceNames = lib.attrNames cfg.services;
+        deviceWaitNames = lib.attrNames deviceWaitServices;
+        overlap = a: b: lib.filter (x: lib.elem x b) a;
+        duplicateNames = lib.unique (
+          overlap taskNames groupNames
+          ++ overlap taskNames serviceNames
+          ++ overlap groupNames serviceNames
+          ++ overlap deviceWaitNames (taskNames ++ groupNames ++ serviceNames)
+          ++ lib.filter (x: x == "boot") (taskNames ++ groupNames ++ serviceNames ++ deviceWaitNames)
+        );
+
+        taskGroupMembers = lib.concatLists (lib.attrValues cfg.taskGroups);
+        missingTaskGroupMembers = lib.unique (
+          lib.filter (n: !(cfg.tasks ? ${n})) taskGroupMembers
+        );
+        duplicateTaskGroupMembers = lib.unique (
+          lib.filter (
+            n: lib.length (lib.filter (x: x == n) taskGroupMembers) > 1
+          ) taskGroupMembers
+        );
+
+        # Hard ordering edges only.  waits-for is intentionally soft in dinit;
+        # depends-on, before and after must not form a cycle.
+        edgeContributions = lib.concatMap (
+          n:
           let
-            deps = lib.toList (svc."depends-on" or [ ]) ++ lib.toList (svc."waits-for" or [ ]);
+            s = services.${n};
           in
-          lib.all (d: lib.elem d names) deps;
+          map (d: { from = d; to = n; }) (
+            lib.toList (s."depends-on" or [ ]) ++ lib.toList (s."after" or [ ])
+          )
+          ++ map (b: { from = n; to = b; }) (lib.toList (s."before" or [ ]))
+        ) names;
+        directEdges = lib.foldl' (
+          acc: e:
+          if lib.elem e.from names && lib.elem e.to names then
+            acc
+            // {
+              ${e.from} = lib.unique ((acc.${e.from} or [ ]) ++ [ e.to ]);
+            }
+          else
+            acc
+        ) (lib.listToAttrs (map (n: { name = n; value = [ ]; }) names)) edgeContributions;
+        reachStep =
+          reach:
+          lib.mapAttrs (
+            n: _:
+            lib.unique (
+              reach.${n} ++ lib.concatMap (m: reach.${m} or [ ]) reach.${n}
+            )
+          ) reach;
+        reachClosure = lib.foldl' (acc: _: reachStep acc) directEdges (lib.range 1 (lib.length names));
+        cycleNodes = lib.filter (n: lib.elem n reachClosure.${n}) names;
+
+        cgroupPathOk =
+          p:
+          let
+            parts = lib.splitString "/" p;
+          in
+          parts != [ ]
+          && lib.all (
+            segment:
+            segment != ""
+            && segment != "."
+            && segment != ".."
+            && builtins.match "[A-Za-z0-9_.-]+" segment != null
+          ) parts;
+        badCgroupPaths = lib.filter (p: !(cgroupPathOk p)) (lib.attrNames cfg.cgroups);
       in
       lib.mapAttrsToList (n: s: {
         assertion = envOk s;
@@ -752,10 +971,56 @@ in
       }) services
       ++ lib.mapAttrsToList (n: s: {
         assertion = depsOk s;
-        message = "dinit service '${n}' depends on missing: " + lib.concatStringsSep " " (lib.filter (d: !(lib.elem d names)) (lib.toList (s."depends-on" or [ ]) ++ lib.toList (s."waits-for" or [ ])));
-      }) services;
+        message = "dinit service '${n}' depends on missing: "
+          + lib.concatStringsSep " " (missingRefs s);
+      }) services
+      ++ [
+        {
+          assertion = missingTaskGroupMembers == [ ];
+          message = "dinit.taskGroups references missing tasks: "
+            + lib.concatStringsSep " " missingTaskGroupMembers;
+        }
+        {
+          assertion = duplicateTaskGroupMembers == [ ];
+          message = "dinit.taskGroups lists these tasks more than once: "
+            + lib.concatStringsSep " " duplicateTaskGroupMembers;
+        }
+        {
+          assertion = duplicateNames == [ ];
+          message = "dinit services/tasks/deviceWaits define duplicate names: "
+            + lib.concatStringsSep " " duplicateNames;
+        }
+        {
+          assertion = cycleNodes == [ ];
+          message = "dinit service ordering has a hard dependency cycle involving: "
+            + lib.concatStringsSep " " cycleNodes;
+        }
+        {
+          assertion = badCgroupPaths == [ ];
+          message = "dinit.cgroups paths must be relative, non-empty, and shell-safe: "
+            + lib.concatStringsSep " " badCgroupPaths;
+        }
+        {
+          assertion = missingServiceTypes == [ ];
+          message = "dinit services without an explicit type (command would be ignored): "
+            + lib.concatStringsSep " " missingServiceTypes;
+        }
+        {
+          assertion = !(cfg.failOnLegacyServices && (
+            cfg.legacy.services != { } || cfg.legacy.run != { } || cfg.legacy.settings != { }
+          ));
+          message = "dinit.legacy still contains inert definitions: services=["
+            + lib.concatStringsSep " " (lib.attrNames cfg.legacy.services)
+            + "] run=["
+            + lib.concatStringsSep " " (lib.attrNames cfg.legacy.run)
+            + "] settings=["
+            + lib.concatStringsSep " " (lib.attrNames cfg.legacy.settings)
+            + "]";
+        }
+      ];
 
     environment.etc."dinit.d".source = dir;
+    environment.etc."dinit/cgroup-setup".source = cgroupSetup;
     environment.etc."dinit/environment".text =
       "PATH=/run/current-system/sw/bin:/bin:/sbin\n"
       + lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") cfg.environment);

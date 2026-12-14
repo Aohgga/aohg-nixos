@@ -52,4 +52,5 @@
   dinit.enable = true;
   dinit.logDir = "/var/log/dinit";
   dinit.userLogDir = "$HOME/.local/state/dinit";
+  dinit.failOnLegacyServices = true;
 }

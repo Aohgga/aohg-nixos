@@ -198,6 +198,7 @@ in
               --subst-var-by distroId nixos \
               --subst-var-by dinit ${config.dinit.package} \
               --subst-var-by logger ${pkgs.util-linuxMinimal} \
+              --subst-var-by flock ${pkgs.util-linux}/bin/flock \
               --subst-var-by coreutils ${config.programs.coreutils.package} \
               --subst-var-by installHook ${config.providers.bootloader.installHook} \
               --subst-var-by inhibitCheck ${config.system.build.checkSwitchInhibitors}

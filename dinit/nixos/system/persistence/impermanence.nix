@@ -102,6 +102,10 @@ in
       (lib.listToAttrs (map (e: lib.nameValuePair (home + "/" + e.path) (mkBind (homeRoot + "/" + e.path) (home + "/" + e.path))) (homeDirs ++ homeFiles)))
     ];
 
+    # File binds need their type known before the source exists; otherwise the
+    # initrd's generic bind handler creates a directory for e.g. .gitconfig.
+    dinit.initrd.bindFiles = map (e: home + "/" + e.path) homeFiles;
+
     dinit.tmpfiles.rules = srcDirRules ++ targetRules;
   };
 }

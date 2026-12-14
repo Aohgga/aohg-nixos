@@ -43,6 +43,7 @@
   dinit.enable = true;
   dinit.logDir = "/var/log/dinit";
   dinit.userLogDir = "$HOME/.local/state/dinit";
+  dinit.failOnLegacyServices = true;
 
   # 旧 systemd 配置里的两项主机特性，换到 dinit 后要显式打开：
   # - Intel 12 代需要微码更新；

@@ -83,14 +83,8 @@ let
     umbriel-session = {
       type = "internal";
       restart = false;
-      depends-on = [
-        "umbriel"
-        "pipewire"
-      ];
-      waits-for = [
-        "wireplumber"
-        "pipewire-pulse"
-      ]
+      depends-on = [ "umbriel" ] ++ lib.optionals pipewireEnabled [ "pipewire" ];
+      waits-for = lib.optionals pipewireEnabled [ "wireplumber" "pipewire-pulse" ]
       ++ lib.optional cfg.fcitx5.enable "fcitx5"
       ++ lib.optional cfg.noctalia.enable "noctalia";
       "waits-for.d" = "$HOME/.config/dinit.d/umbriel-session.d";
@@ -290,6 +284,15 @@ let
       sleep 0.1
     done
     [ -n "$managers" ] || exit 0
+    # Only managers still in the root cgroup belong to the session that is
+    # being opened; managers from other sessions are already in their own
+    # session cgroups and must not be moved again.
+    root_managers=
+    for m in $managers; do
+      [ "$(cut -d: -f3 "/proc/$m/cgroup" 2>/dev/null)" = "/" ] && root_managers="$root_managers $m"
+    done
+    managers=$root_managers
+    [ -n "$managers" ] || exit 0
 
     is_managed() {
       p=$1
@@ -410,6 +413,35 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
+      assertions =
+        let
+          userServiceNames = lib.attrNames cfg.userServices;
+          allowedRef = d:
+            lib.elem d userServiceNames
+            || d == "boot"
+            || lib.hasSuffix ".target" d
+            || lib.elem d [ "system" "graphical.monitor" ];
+          refsOf =
+            svc:
+            lib.toList (svc."depends-on" or [ ])
+            ++ lib.toList (svc."waits-for" or [ ])
+            ++ lib.toList (svc."before" or [ ])
+            ++ lib.toList (svc."after" or [ ]);
+          missingRefs = lib.concatLists (
+            lib.mapAttrsToList (
+              n: svc:
+              map (d: "${n} -> ${d}") (lib.filter (d: !(allowedRef d)) (refsOf svc))
+            ) cfg.userServices
+          );
+        in
+        [
+          {
+            assertion = missingRefs == [ ];
+            message = "dinit.userServices references missing services: "
+              + lib.concatStringsSep " " missingRefs;
+          }
+        ];
+
       dinit.userServices = lib.mkMerge [
         userDirs
         sessionBus

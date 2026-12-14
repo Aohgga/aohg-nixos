@@ -50,6 +50,7 @@ in
       type = "process";
       command = "${cfg.package}/bin/ydotoold --socket-path=${cfg.socketPath} --socket-perm=0600";
       run-as = cfg.user;
+      options = "no-new-privs";
       "working-dir" = home;
       depends-on = [ "tmpfiles" ];
       waits-for = [
