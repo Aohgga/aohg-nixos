@@ -4,7 +4,7 @@
   outputs =
     { self }:
     let
-      sources = import ./.tack;
+      sources = import ../../.tack;
       lib = sources.nixpkgs.lib;
 
       systems = [

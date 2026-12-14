@@ -45,7 +45,7 @@ sudo reboot
 | `nrs diff` | 构建新系统并对比当前系统的包变化 |
 | `nrs check` | 只求值配置，不构建 |
 | `nrs verify` | 装机后自检（aohg.home、持久化、dinit 服务、plymouth 关机路径…） |
-| `nrs update` | `tack update`（含框架 `.tack`）+ 更新 `pkgs/updatable.txt` 里的本地包 |
+| `nrs update` | `tack update` + 更新 `pkgs/updatable.txt` 里的本地包 |
 | `nrs bump [pkg…]` | 只更新本地包（`scripts/update-pkgs.nix`） |
 | `nrs gc` | 清理旧 generation、`/boot/dinit` 和 store |
 | `nrs doctor` | 检查环境（/boot 空间、secrets、挂载、代理、PID 1） |

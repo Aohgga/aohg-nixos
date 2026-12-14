@@ -1,6 +1,0 @@
-# tack pins for the dinit system.
-# nix reads pins.lock.json; this file drives `tack update`.
-
-[inputs.nixpkgs]
-url = "github:nixos/nixpkgs/nixos-unstable"
-

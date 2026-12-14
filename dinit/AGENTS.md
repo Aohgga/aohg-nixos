@@ -13,8 +13,8 @@
   `.tack/` 里，入口是根目录的 `default.nix`。全部模块都是 NixOS 模块，组装方式只有
   `imports` 列表，没有额外的收集或分发机制。
 - 本目录是 dinit 树，PID 1 是 dinit，不使用 systemd。`modules/framework/` 是从上游
-  移植的 dinit 框架（`nixos-dinit` 风格），自带一份 `.tack`（只影响框架测试和
-  devShell），`nrs update` 会同时更新它。框架只包含本树实际使用的模块：programs 有 coreutils、dconf、fish、
+  移植的 dinit 框架（`nixos-dinit` 风格），测试和 devShell 也使用主树的 `.tack`。
+  框架只包含本树实际使用的模块：programs 有 coreutils、dconf、fish、
   gnome-keyring、ifupdown-ng、modprobe、pipewire、plymouth、resolvconf、sh、
   shadow、sudo、virtualbox、xinit、xorg、ydotool；其余服务由
   `modules/dinit/services.nix` 提供原生实现（dbus/polkit/seatd/greetd/rtkit/
@@ -39,7 +39,7 @@
   新增主机在 `outputs.nix` 加一行，并在 `hosts/<Host>/` 建入口和 profile。
 - `.tack/pins.toml` 是依赖清单（`tack add` / `tack update` 维护），
   `.tack/pins.lock.json` 是锁定结果；`import ./.tack` 返回各输入解出来的 flake
-  outputs。`modules/framework/.tack` 是框架自己的锁定，不要和主树的混用。
+  outputs。框架的 flake、tests 和 devShell 也引用主树的 `.tack`。
 - `default.nix` 只做 `let inputs = import ./.tack; in import ./outputs.nix inputs`。
   `outputs.nix` 是输出入口，`profiles/system.nix` 是构建入口。
 - 模块参数：`modules`（框架模块集）、`agenixSecrets`、`aohgPkgs`、`dshPkg`、
@@ -73,7 +73,7 @@
 | 通用系统组合根 | `nixos/default.nix` |
 | 用户 home 的挂载点 | `aohg.home.users.<user>`（由 `modules/local/home.nix` 生成 `home-activate-<user>`） |
 | 一台机器的入口 | `hosts/<Host>/default.nix`、`hosts/<Host>/profiles/{dsh,console}.nix` |
-| 依赖声明与锁定 | `.tack/pins.toml`、`.tack/pins.lock.json`；框架另有一份 |
+| 依赖声明与锁定 | `.tack/pins.toml`、`.tack/pins.lock.json` |
 | 输出（`nixosConfigurations`、`packages`） | `outputs.nix`、`default.nix` |
 | 框架 | `modules/framework/`（只保留实际使用的服务模块） |
 | 模块的数据文件 | 模块同名的 `<name>/` 目录（例如 `modules/local/desktop/theme/umbriel-gtk/`） |
@@ -421,7 +421,6 @@ done
   同一个文件。
 - `.tack/default.nix` 是 tack 生成的解析器（带 `tack-managed` 头），不要手改；依赖只改
   `.tack/pins.toml` 然后 `tack update`。删掉那一行头注释可以让 tack 不再维护它。
-  框架的 `.tack` 也一样，`nrs update` 会一并更新。
 - 非 flake 的构建命令带 `-f default.nix`，`nixos-rebuild` 用 `--file`/`--attr`
   （`--attr nixosConfigurations.<Host>`）；`nix flake check`、`nix fmt` 这类 flake
   专属命令不可用。
