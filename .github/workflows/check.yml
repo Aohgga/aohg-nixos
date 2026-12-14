@@ -38,6 +38,24 @@ jobs:
           nix-instantiate default.nix \
             -A "nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel"
 
+      - name: Check dinit module startup declarations
+        run: |
+          cd dinit
+          if grep -RInE '^[[:space:]]*(services|programs)\.[A-Za-z0-9_.-]+\.enable = (true|lib\.mkDefault true|lib\.mkForce true)' framework/modules local --include='*.nix' \
+            | grep -v '^framework/modules/system/activation/specialisation.nix:'; then
+            echo "模块不得直接打开顶层程序或服务；启动声明写到 config/startup/" >&2
+            exit 1
+          fi
+          if grep -RIn 'aohg\.home\.users\.aohg' config hosts local --include='*.nix'; then
+            echo "主用户 home 配置使用 aohg.home.files / aohg.home.xdg" >&2
+            exit 1
+          fi
+          if grep -RInE '^[[:space:]]*(services|programs|aohg|dinit|networking\.firewall|xdg\.portal)\.[A-Za-z0-9_.-]+\.enable = (true|false|lib\.mkForce (true|false)|lib\.mkDefault (true|false))' config hosts --include='*.nix' \
+            | grep -v '^config/startup/'; then
+            echo "运行时启动声明必须写在 config/startup/" >&2
+            exit 1
+          fi
+
       - name: Check shell scripts
         run: |
           for f in dinit/scripts/*.sh systemd/scripts/*.sh; do
@@ -61,7 +79,7 @@ jobs:
 
       - name: Evaluate dinit framework tests
         run: |
-          cd dinit/modules/framework
+          cd dinit/framework
           for t in dinit dinit-udev dinit-desktop dinit-user boot dhcpcd firewall multi-node; do
             nix-instantiate tests -A "$t"
           done
@@ -122,7 +140,7 @@ jobs:
 
       - name: Run dinit QEMU tests
         run: |
-          cd dinit/modules/framework
+          cd dinit/framework
           for t in dinit dinit-udev dinit-desktop dinit-user boot dhcpcd firewall multi-node; do
             nix-build tests -A "$t" --no-out-link
           done
