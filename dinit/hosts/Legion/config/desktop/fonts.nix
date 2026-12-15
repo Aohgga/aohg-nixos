@@ -181,13 +181,21 @@
   };
 
   # GTK 的界面设置跟随 Legion 的点阵字体（系统级 settings.ini 覆盖）。
+  # Qt 走 qtengine，Legion 与 GTK/kitty 一样用点阵宋体和 Terminess 12。
+  aohg.desktop.theme = {
+    qtFont = lib.mkForce "WenQuanYi WenQuanYi Bitmap Song";
+    qtFontFixed = lib.mkForce "Terminess Nerd Font";
+    qtFontSize = lib.mkForce 12;
+    qtFontFixedSize = lib.mkForce 12;
+  };
+
   environment.etc = {
     "xdg/gtk-3.0/settings.ini".text = lib.mkForce ''
       [Settings]
       gtk-theme-name=adw-gtk3
       gtk-icon-theme-name=Papirus
       gtk-cursor-theme-name=Bibata-Modern-Ice
-      gtk-cursor-theme-size=20
+      gtk-cursor-theme-size=24
       gtk-font-name=WenQuanYi WenQuanYi Bitmap Song 12
     '';
 
@@ -196,7 +204,7 @@
       gtk-theme-name=adw-gtk3
       gtk-icon-theme-name=Papirus
       gtk-cursor-theme-name=Bibata-Modern-Ice
-      gtk-cursor-theme-size=20
+      gtk-cursor-theme-size=24
       gtk-font-name=WenQuanYi WenQuanYi Bitmap Song 12
     '';
   };

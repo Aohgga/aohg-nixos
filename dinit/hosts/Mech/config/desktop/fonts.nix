@@ -1,5 +1,7 @@
-{ ... }:
+{ lib, ... }:
 {
+  aohg.desktop.theme.cursorSize = lib.mkForce 20;
+
   fonts.fontconfig.defaultFonts = {
     emoji = [ "Noto Color Emoji" ];
     monospace = [ "Maple Mono NL NF CN" ];
