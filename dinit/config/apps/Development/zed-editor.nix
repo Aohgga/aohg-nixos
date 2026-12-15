@@ -1,7 +1,7 @@
-{ aohgPkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    aohgPkgs.zed-editor
+    pkgs.zed-editor
   ];
   aohg.persistence.home.directories = [
     ".config/zed"

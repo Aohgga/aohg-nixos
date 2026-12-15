@@ -23,7 +23,7 @@ let
     # 因此这个非特权会话可以自己写入时间戳）
     read -r _boot_uptime _ < /proc/uptime 2>/dev/null && echo "$_boot_uptime" > /run/boot/greeter 2>/dev/null || true
     started=$(${pkgs.coreutils}/bin/date +%s)
-    ${noctaliaGreeterPkg}/bin/noctalia-greeter-session -- --session umbriel --user aohg
+    ${noctaliaGreeterPkg}/bin/noctalia-greeter-session -- --session umbriel --user ${config.aohg.user.name}
     rc=$?
     now=$(${pkgs.coreutils}/bin/date +%s)
     # 图形 greeter 立刻退出几乎总是 DRM/seat 问题；
@@ -34,9 +34,6 @@ let
     fi
     exit "$rc"
   '';
-  # 面向 dinit 系统的最小 nixos-rebuild 等价物：构建、安装到 /boot、
-  # 注册一个 generation、列出历史并回滚。没有 systemd 就无法做
-  # 实时切换，所以 `switch` 的含义是“安装并重启”。
 in
 {
   config = {

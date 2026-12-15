@@ -1,9 +1,9 @@
-{ zen-browser, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    zen-browser
+    pkgs.zen-browser
   ];
-    aohg.persistence.home.directories = [
-      ".config/zen"
-    ];
+  aohg.persistence.home.directories = [
+    ".config/zen"
+  ];
 }

@@ -18,7 +18,7 @@
       save-position-on-quit=yes
     '';
   };
-    aohg.persistence.home.directories = [
-      ".config/jellyfin-mpv-shim"
-    ];
+  aohg.persistence.home.directories = [
+    ".config/jellyfin-mpv-shim"
+  ];
 }

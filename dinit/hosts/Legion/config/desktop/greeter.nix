@@ -1,7 +1,8 @@
 # Legion 主机：desktop/display-manager.nix
 {
+  config,
   lib,
-  aohgPkgs,
+  pkgs,
   greeterCommand,
   ...
 }:
@@ -10,7 +11,7 @@
     [cursor]
     theme = "miku-cursor-linux"
     size = 24
-    path = "${aohgPkgs.miku-cursors}"
+    path = "${pkgs.miku-cursors}"
 
     [output]
     refresh_rate = "DP-1:59.997; eDP-1:60.164"
@@ -19,7 +20,7 @@
     default = "umbriel"
 
     [user]
-    default = "aohg"
+    default = "${config.aohg.user.name}"
   '';
 
   # 将 greeter 固定到 tty1：测试时 "next" 会选到 tty2，
@@ -48,7 +49,7 @@
 
   # Umbriel 自己的 dinit 用户服务；start-umbriel 会接上 turnstiled
   # 生成的用户管理器。
-    aohg.persistence.system.directories = [
-      "/var/lib/noctalia-greeter"
-    ];
+  aohg.persistence.system.directories = [
+    "/var/lib/noctalia-greeter"
+  ];
 }

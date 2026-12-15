@@ -1,9 +1,9 @@
 # luciole：文件选择器 portal 后端（共享）。
-{ luciolePkg, ... }:
+{ pkgs, ... }:
 {
-  environment.systemPackages = [ luciolePkg ];
-    aohg.persistence.home.directories = [
-      ".config/luciole"
-      ".local/state/luciole"
-    ];
+  environment.systemPackages = [ pkgs.luciole ];
+  aohg.persistence.home.directories = [
+    ".config/luciole"
+    ".local/state/luciole"
+  ];
 }

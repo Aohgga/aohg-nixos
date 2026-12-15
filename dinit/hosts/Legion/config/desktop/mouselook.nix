@@ -1,7 +1,7 @@
 # Legion 主机：mouselook 用户服务与包。
-{ aohgPkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    aohgPkgs.mouselook
+    pkgs.mouselook
   ];
 }

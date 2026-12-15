@@ -3,7 +3,6 @@
   config,
   lib,
   pkgs,
-  agenixSecrets,
   noctaliaGreeterPkg,
   ...
 }:
@@ -22,11 +21,11 @@
           subject.isInGroup("wheel")) {
         return polkit.Result.YES;
       }
-      // 原 passwordless-sync-users：aohg 可在欢迎界面无密码同步外观。
+      // 原 passwordless-sync-users：主用户可在欢迎界面无密码同步外观。
       if (action.id == "org.noctalia.greeter.sync-appearance" &&
           action.lookup("program") == "${noctaliaGreeterPkg}/bin/noctalia-greeter-apply-appearance" &&
           action.lookup("user") == "root" &&
-          subject.local && subject.active && subject.user == "aohg") {
+          subject.local && subject.active && subject.user == "${config.aohg.user.name}") {
         return polkit.Result.YES;
       }
     });
@@ -37,15 +36,15 @@
     identityFile = "/persistent/etc/ssh/ssh_host_ed25519_key";
     secrets = {
       github-token = {
-        source = agenixSecrets + "/github-token.age";
-        owner = "aohg:users";
+        source = config.aohg.secretsPath + "/github-token.age";
+        owner = "${config.aohg.user.name}:${config.users.users.${config.aohg.user.name}.group}";
       };
       musicfox-cookie = {
-        source = agenixSecrets + "/musicfox-cookie.age";
-        owner = "aohg:users";
+        source = config.aohg.secretsPath + "/musicfox-cookie.age";
+        owner = "${config.aohg.user.name}:${config.users.users.${config.aohg.user.name}.group}";
       };
       mihomo-config = {
-        source = agenixSecrets + "/mihomo-config.age";
+        source = config.aohg.secretsPath + "/mihomo-config.age";
         owner = "root:root";
       };
     };

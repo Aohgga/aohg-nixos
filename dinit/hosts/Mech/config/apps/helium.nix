@@ -1,9 +1,9 @@
-{ aohgPkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    aohgPkgs.helium
+    pkgs.helium
   ];
-    aohg.persistence.home.directories = [
-      ".config/net.imput.helium"
-    ];
+  aohg.persistence.home.directories = [
+    ".config/net.imput.helium"
+  ];
 }

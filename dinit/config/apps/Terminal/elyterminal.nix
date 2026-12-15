@@ -1,8 +1,8 @@
 # 用户模块：ELYTerminal（本地预编译 tar.gz 包）。
-{ aohgPkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    aohgPkgs.elyterminal
+    pkgs.elyterminal
   ];
 
   aohg.persistence.home.directories = [

@@ -39,6 +39,6 @@ let
 in
 {
   services.cron.systab = lib.mkAfter [
-    "0 9 * * 1 aohg ${check}/bin/nixos-update-check"
+    "0 9 * * 1 ${config.aohg.user.name} ${check}/bin/nixos-update-check"
   ];
 }

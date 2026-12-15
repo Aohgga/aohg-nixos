@@ -22,7 +22,6 @@ buildNpmPackage rec {
   npmInstallFlags = [ "--ignore-scripts" ];
 
   dontNpmBuild = true;
-  buildPhase = ":";
 
   meta = {
     description = "OpenCode i18n plugin — Chinese/Traditional Chinese interface localization";

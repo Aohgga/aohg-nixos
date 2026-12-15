@@ -1,4 +1,4 @@
-# 本地维护的包，由 config/system/core/packages.nix 的 aohgPkgs overlay 注入。
+# 本地维护的包，由 profiles/system.nix 应用到 nixpkgs。
 final: prev: {
   bilibili-mpv = final.callPackage ./bilibili-mpv { };
   bookokrat = final.callPackage ./bookokrat { };
@@ -10,6 +10,7 @@ final: prev: {
   };
   go-musicfox = final.callPackage ./musicfox { };
   helium = final.callPackage ./helium { };
+  kitty-wrapper = final.callPackage ./kitty-wrapper { pkgs = final; };
   miku-cursors = final.callPackage ./miku-cursors { };
   mouselook = final.callPackage ./mouselook { };
   opencode-i18n-v2 = final.callPackage ./opencode-i18n-v2 { };

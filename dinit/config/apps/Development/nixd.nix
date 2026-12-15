@@ -1,6 +1,6 @@
-{ aohgPkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    aohgPkgs.nixd
+    pkgs.nixd
   ];
 }

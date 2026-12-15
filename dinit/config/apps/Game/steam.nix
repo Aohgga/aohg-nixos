@@ -1,13 +1,13 @@
-{ pkgs, steamPkg, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    steamPkg
+    pkgs.steam
     pkgs.protonplus
   ];
-    aohg.persistence.home.directories = [
-      ".aspnet"
-      ".local/share/Steam"
-      ".local/share/umu"
-      ".steam"
-    ];
+  aohg.persistence.home.directories = [
+    ".aspnet"
+    ".local/share/Steam"
+    ".local/share/umu"
+    ".steam"
+  ];
 }

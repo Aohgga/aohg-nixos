@@ -1,8 +1,8 @@
 # 用户模块：ElyOffice（本地包，源码来自官方 Arch .pkg.tar.zst + buildFHSEnv）。
-{ aohgPkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    aohgPkgs.elyoffice
+    pkgs.elyoffice
   ];
 
   aohg.persistence.home.directories = [

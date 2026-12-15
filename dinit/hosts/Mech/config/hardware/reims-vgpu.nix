@@ -4,7 +4,7 @@
 {
   users.groups.kvm = { };
 
-  users.users.aohg.extraGroups = [ "kvm" ];
+  users.users.${config.aohg.user.name}.extraGroups = [ "kvm" ];
 
   # reims-ctl 只扫描标准的 Vulkan ICD 目录。
   environment.etc."vulkan/icd.d/nvidia_icd.json".source =

@@ -6,11 +6,11 @@
   lib,
   modules,
   pkgs,
-  aohgPkgs,
   ...
 }:
 let
   cfg = config.aohg.desktop.theme;
+  userHome = config.users.users.${config.aohg.user.name}.home;
 in
 {
   options.aohg.desktop.theme = {
@@ -54,8 +54,8 @@ in
         noto-fonts-cjk-sans
         noto-fonts-cjk-serif
         noto-fonts-color-emoji
-        aohgPkgs.unifontexmono
-        aohgPkgs.wqy-bitmap-song
+        pkgs.unifontexmono
+        pkgs.wqy-bitmap-song
       ];
       description = "Programs providing the fonts used by the desktop.";
     };
@@ -108,8 +108,8 @@ in
       + ":/run/current-system/sw/lib/qt-5.15.19/plugins"
       + ":/var/lib/flatpak/exports/lib/qt-6/plugins"
       + ":/var/lib/flatpak/exports/lib/qt-5.15.19/plugins"
-      + ":${config.users.users.aohg.home}/.local/share/flatpak/exports/lib/qt-6/plugins"
-      + ":${config.users.users.aohg.home}/.local/share/flatpak/exports/lib/qt-5.15.19/plugins";
+      + ":${userHome}/.local/share/flatpak/exports/lib/qt-6/plugins"
+      + ":${userHome}/.local/share/flatpak/exports/lib/qt-5.15.19/plugins";
     QML2_IMPORT_PATH.default = "/run/current-system/sw/lib/qt-6/qml";
   };
 
@@ -129,7 +129,7 @@ in
         "wheelScrollLines": 3
       },
       "theme": {
-        "colorScheme": "${config.users.users.aohg.home}/.local/share/color-schemes/noctalia.colors",
+        "colorScheme": "${userHome}/.local/share/color-schemes/noctalia.colors",
         "font": {
           "family": "${cfg.qtFont}",
           "size": 10,
@@ -161,8 +161,8 @@ in
     xrdb
     maple-mono.NL-NF-CN-unhinted
   ] ++ [
-    aohgPkgs.unifontexmono
-    aohgPkgs.wqy-bitmap-song
+    pkgs.unifontexmono
+    pkgs.wqy-bitmap-song
   ];
 
   # 用户级主题（noctalia 模板、GTK/Qt 外观）：合并到这里，

@@ -1,4 +1,5 @@
 {
+  config,
   greeterCommand,
   pkgs,
   ...
@@ -17,7 +18,7 @@
     default = "umbriel"
 
     [user]
-    default = "aohg"
+    default = "${config.aohg.user.name}"
   '';
 
   services.greetd.settings.terminal = {
@@ -38,7 +39,7 @@
     "tty5"
     "tty6"
   ];
-    aohg.persistence.system.directories = [
-      "/var/lib/noctalia-greeter"
-    ];
+  aohg.persistence.system.directories = [
+    "/var/lib/noctalia-greeter"
+  ];
 }

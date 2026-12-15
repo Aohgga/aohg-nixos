@@ -1,9 +1,11 @@
 # 共享：system/locale.nix
 {
   lib,
-  esc,
   ...
 }:
+let
+  esc = builtins.fromJSON ''"\u001b"'';
+in
 {
 
   time.timeZone = "Asia/Shanghai";
@@ -16,6 +18,6 @@
   ];
 
   environment.etc.issue.text = lib.mkForce ''
-    ${esc}[1;32m<<< nixos for aohg >>>${esc}[0m
+    ${esc}[1;32m<<< nixos >>>${esc}[0m
   '';
 }

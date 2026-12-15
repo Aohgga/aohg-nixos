@@ -7,7 +7,6 @@
   config,
   lib,
   pkgs,
-  agenixSecrets,
   ...
 }:
 {
@@ -30,15 +29,14 @@
     "/var/lib/sshd"
   ];
 
-  aohg.persistence.home.root = "/persistent/home/aohg";
-
+  aohg.persistence.home.root = "/persistent/home/${config.aohg.user.name}";
 
   dinit.stage2PreActivation = ''
     mkdir -p /run/agenix
     _password_fallback=/persistent/secrets/user-password
     if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ]; then
       if ! ${pkgs.age}/bin/age -d -i /persistent/etc/ssh/ssh_host_ed25519_key \
-        ${agenixSecrets}/user-password.age > /run/agenix/user-password; then
+        ${config.aohg.secretsPath}/user-password.age > /run/agenix/user-password; then
         cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
       fi
     else
@@ -58,9 +56,9 @@
   '';
 
   dinit.stage2Commands = ''
-    home=/home/aohg
-    if [ -f /persistent/home/aohg/.gitconfig ] && [ ! -e "$home/.gitconfig" ]; then
-      ln -s /persistent/home/aohg/.gitconfig "$home/.gitconfig"
+    home=${config.users.users.${config.aohg.user.name}.home}
+    if [ -f ${config.aohg.persistence.home.root}/.gitconfig ] && [ ! -e "$home/.gitconfig" ]; then
+      ln -s ${config.aohg.persistence.home.root}/.gitconfig "$home/.gitconfig"
     fi
     # 供 agenix 身份使用的稳定 SSH 主机密钥。
     if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ] && [ ! -e /etc/ssh/ssh_host_ed25519_key ]; then

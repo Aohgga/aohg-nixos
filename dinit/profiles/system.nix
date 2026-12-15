@@ -12,6 +12,7 @@ let
   sources = import ../.tack;
   pkgs = import sources.nixpkgs.outPath {
     config.allowUnfree = true;
+    overlays = [ (import ../pkgs) ];
   };
   lib = pkgs.lib;
   self = import ../framework/default.nix;

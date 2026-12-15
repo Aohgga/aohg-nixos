@@ -16,7 +16,7 @@
       ];
       trusted-users = [
         "root"
-        "aohg"
+        config.aohg.user.name
       ];
       auto-optimise-store = true;
       max-jobs = 4;
@@ -38,8 +38,8 @@
     };
     # 用于 flake 解析的 GitHub PAT：token 在启动时解密到
     # /run/agenix/github-token，因此懒加载引入，而不是直接写死。
-    # 注意：aohg 是 trusted-user，nix 客户端读 nix.conf 时也会解析
-    # !include，所以 aohg 能读到这个 token；token 一旦泄露（例如
+    # 注意：主用户是 trusted-user，nix 客户端读 nix.conf 时也会解析
+    # !include，所以主用户能读到这个 token；token 一旦泄露（例如
     # `nix config show` 的输出）必须去 GitHub 轮换并重新加密
     # secrets/github-token.age。
     extraOptions = ''
@@ -48,7 +48,7 @@
   };
 
   # CURL_CA_BUNDLE 由框架 nix-daemon 模块生成到 /etc/nix/daemon.env。
-    aohg.persistence.system.directories = [
-      "/var/lib/nixos"
-    ];
+  aohg.persistence.system.directories = [
+    "/var/lib/nixos"
+  ];
 }

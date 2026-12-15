@@ -7,7 +7,6 @@
   lib,
   pkgs,
   modules,
-  agenixSecrets,
   ...
 }:
 {
@@ -46,10 +45,10 @@
   # flatpak 的启动声明在 config/startup/mech.nix；它提供 PAM PATH/XDG_DATA_DIRS、
   # polkit 规则和 flatpak 用户组，只装 CLI 的话 flatpak 应用不会出现在 PATH/菜单里。
   hardware.cpu.intel.updateMicrocode = true;
-  # Mech 的持久化 home 数据在 /persist-home/home/aohg（沿用旧 systemd
-  # 配置），不是 Legion 的 /persistent/home/aohg。不显式设置时会用默认的
+  # Mech 的持久化 home 数据在 /persist-home/home/<user>（沿用旧 systemd
+  # 配置），不是 Legion 的 /persistent/home/<user>。不显式设置时会用默认的
   # /persist-home，bind 源就成了 /persist-home/.config 这类空目录。
-  aohg.persistence.home.root = "/persist-home/home/aohg";
+  aohg.persistence.home.root = "/persist-home/home/${config.aohg.user.name}";
 
   # 在 btrfs-wipe 之后保留。清单对齐旧 systemd 配置的实际 bind 目标
   # （home 侧用整目录覆盖，避免逐个登记漏项）。
@@ -68,7 +67,7 @@
   # 应用配置按原配置逐个登记在各应用文件里）。
   aohg.persistence.home.directories = [
     ".local/share/flatpak"
-    ".var/app"
+    ".var"
     "Applications"
     "Archive"
     "Desktop"
@@ -96,7 +95,7 @@
     _password_fallback=/persistent/secrets/user-password
     if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ]; then
       if ! ${pkgs.age}/bin/age -d -i /persistent/etc/ssh/ssh_host_ed25519_key \
-        ${agenixSecrets}/user-password.age > /run/agenix/user-password; then
+        ${config.aohg.secretsPath}/user-password.age > /run/agenix/user-password; then
         cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
       fi
     else

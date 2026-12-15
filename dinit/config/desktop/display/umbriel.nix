@@ -1,5 +1,5 @@
 # 系统配置：umbriel 会话（系统级 XDG portal 与 umbriel 用户配置片段）。
-{ pkgs, luciolePkg, ... }:
+{ pkgs, ... }:
 {
   imports = [ ./umbriel ];
 
@@ -10,7 +10,7 @@
   xdg.portal = {
     portals = [
       pkgs.xdg-desktop-portal-gtk
-      luciolePkg
+      pkgs.luciole
     ];
   };
 

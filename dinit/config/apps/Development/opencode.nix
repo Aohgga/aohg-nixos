@@ -1,5 +1,4 @@
 {
-  aohgPkgs,
   pkgs,
   ...
 }:
@@ -14,6 +13,6 @@
 
   aohg.home.files = {
     ".config/opencode/plugins/opencode-i18n-v2".source =
-      "${aohgPkgs.opencode-i18n-v2}/lib/node_modules/opencode-i18n-v2";
+      "${pkgs.opencode-i18n-v2}/lib/node_modules/opencode-i18n-v2";
   };
 }

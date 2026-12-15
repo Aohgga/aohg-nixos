@@ -11,7 +11,6 @@
     ./system/boot/plymouth.nix
     ./system/boot/confirm.nix
     ./system/core
-    ./system/core/packages.nix
     ./system/health
     ./system/locale
     ./system/logging

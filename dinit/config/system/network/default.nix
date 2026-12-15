@@ -3,7 +3,6 @@
   config,
   lib,
   pkgs,
-  mihomoPkg,
   ...
 }:
 {
@@ -19,7 +18,7 @@
   environment.etc."resolv.conf".source = "/run/resolvconf/resolv.conf";
 
   services.mihomo = {
-    package = mihomoPkg;
+    package = pkgs.mihomo;
     dataDir = "/var/lib/private/mihomo";
     configFile = "/run/agenix/mihomo-config";
   };

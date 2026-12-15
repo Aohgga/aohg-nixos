@@ -1,5 +1,5 @@
 # mouselook 守护进程（鼠标视角工具的用户服务）。
-{ config, lib, pkgs, aohgPkgs, ... }:
+{ config, lib, pkgs, ... }:
 let
   cfg = config.aohg.services.mouselook;
 in
@@ -9,7 +9,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = aohgPkgs.mouselook;
+      default = pkgs.mouselook;
       description = "mouselook 包。";
     };
   };

@@ -1,7 +1,7 @@
-{ aohgPkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = [
-    aohgPkgs.neovim
+    pkgs.neovim
   ];
 
   # 原 editor.nix 的持久化条目（编辑器/开发工具）。

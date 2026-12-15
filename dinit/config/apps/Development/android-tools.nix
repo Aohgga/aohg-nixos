@@ -3,7 +3,7 @@
   environment.systemPackages = [
     pkgs.android-tools
   ];
-    aohg.persistence.home.directories = [
-      ".android"
-    ];
+  aohg.persistence.home.directories = [
+    ".android"
+  ];
 }
