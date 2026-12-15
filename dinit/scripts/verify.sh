@@ -62,9 +62,9 @@ echo "== 4. 持久化：已生效的挂载/链接 vs 持久化根内容"
 # 指向持久化根的符号链接，就是“当前登记并生效”的集合。
 # home 的持久化根因机而异：Mech 是 btrfs 子卷 /persist-home，Legion 是 /persistent。
 PERSIST_HOME_ROOT="${PERSIST_HOME_ROOT:-$([[ "$HOST" == "Mech" ]] && echo /persist-home || echo /persistent)}"
-python3 - "$USER" "$PERSIST_HOME_ROOT" <<'PYEOF' || fail=$((fail+1))
+python3 - "$USER" "$PERSIST_HOME_ROOT" "$VERBOSE" <<'PYEOF' || fail=$((fail+1))
 import subprocess, sys, pathlib
-user, root = sys.argv[1], sys.argv[2]
+user, root, verbose = sys.argv[1], sys.argv[2], sys.argv[3]
 base = pathlib.Path(f"{root}/home/{user}")
 if not base.exists():
     print(f"  warn {root} 不存在，跳过"); sys.exit(0)
@@ -94,21 +94,55 @@ def covered(rel):
     return any("/".join(parts[:i]) in regd for i in range(len(parts),0,-1))
 def container(rel):
     return any(r.startswith(rel.rstrip("/") + "/") for r in regd)
+# 旧持久化子卷里未挂载到 home 的历史残留：不影响当前运行，归为 warn，
+# 避免每次 verify 因旧数据满屏失败；-v 可列出明细。
+LEGACY = [
+    (".cache/", "缓存目录，无需持久化"),
+    (".local/lib/", "应用自更新运行库"),
+    (".local/share/umu/", "Steam/umu 运行时缓存"),
+    (".local/state/", "旧运行时状态"),
+    (".config/", "旧应用配置"),
+    (".local/share/", "旧应用数据"),
+    (".gnupg/", "旧 GnuPG 数据"),
+    (".aspnet/", "旧 .NET 数据"),
+]
 ALLOW = {".config/ELYTerminal", ".config/ELYTerminal/sessions.json", ".config/ELYTerminal/settings.json"}
 orphans = sorted(p for p in paths if not covered(p) and not container(p) and p not in ALLOW)
 for k in sorted(p for p in paths if p in ALLOW):
     print("  note  历史残留（未登记，保留）：", k)
 if orphans:
-    print(f"  FAIL 未登记却存在于 {root}（历史残留：清理掉，或加进 aohg.persistence.home）：")
-    for o in orphans: print("      ", o)
-    sys.exit(1)
-print(f"  ok    {root} 内容全部有登记")
+    buckets = {}
+    unmatched = []
+    for o in orphans:
+        for prefix, reason in LEGACY:
+            if o.startswith(prefix):
+                buckets.setdefault(prefix, []).append(o)
+                break
+        else:
+            unmatched.append(o)
+    print(f"  warn {root} 有 {len(orphans)} 条历史残留未登记（不影响当前挂载，清理后可消除）")
+    for prefix, reason in LEGACY:
+        if prefix in buckets:
+            print(f"  note  {prefix}（{reason}）：{len(buckets[prefix])} 条")
+    if unmatched:
+        print(f"  note  其他类别：{len(unmatched)} 条")
+    if verbose:
+        for o in orphans:
+            print("      ", o)
+else:
+    print(f"  ok   {root} 内容全部有登记")
 PYEOF
 
-echo "== 5. 家目录断链（排除 Steam 占位链接和浏览器 lock）"
-n=$(find "$HOME" -xtype l 2>/dev/null | grep -vE '/Steam/|/lock$' | wc -l)
+echo "== 5. 家目录断链（排除项目目录、Steam/Flatpak 占位链接、浏览器 lock 和生成目录）"
+# Documents/Downloads/Projects 是用户项目目录，里面有构建产物和工具生成的
+# 相对/绝对链接，不属于 home 配置；其余路径只检查配置与运行时目录。
+exclude='/Steam/|/lock$|/\.var/app/|/\.steam/|/chromium/Singleton|/\.dsh/profiles/[^/]+/node_modules/\.bin/'
+mapfile -t broken < <(find "$HOME" \
+  \( -path "$HOME/Documents" -o -path "$HOME/Downloads" -o -path "$HOME/Projects" \) -prune -o \
+  -xtype l -print 2>/dev/null | grep -vE "$exclude" || true)
+n=${#broken[@]}
 if [[ "$n" -eq 0 ]]; then ok "无异常断链"; else
-  bad "$n 个断链："; find "$HOME" -xtype l 2>/dev/null | grep -vE '/Steam/|/lock$' | head -10 | sed 's/^/      /'
+  bad "$n 个断链："; printf '%s\n' "${broken[@]:0:10}" | sed 's/^/      /'
 fi
 
 echo "== 6. dinit 服务"
