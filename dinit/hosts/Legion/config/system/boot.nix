@@ -75,4 +75,9 @@
     "vm.max_map_count" = 2147483642;
     "vm.swappiness" = 100;
   };
+
+  # systemd-boot 的 console-mode 默认是 keep（沿用固件模式）；共享 loader.nix
+  # 的 max 保留给 Mech，Legion 用默认值。timeout 0 表示不等待直接启动。
+  boot.loader.consoleMode = lib.mkForce "keep";
+  boot.loader.timeout = lib.mkForce 0;
 }
