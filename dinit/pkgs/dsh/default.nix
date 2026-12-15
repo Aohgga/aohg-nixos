@@ -31,13 +31,25 @@ let
       "${shell.version}" "$pkg" > "$out/nix-support/dsh-bundles.json"
   '';
 
+  # agent-teams 的 package.json 声明了 bin → scripts/doctor.mjs，但打包出来的
+  # bundle 不包含 scripts/，pnpm 安装 profile 时会报 WARN 并建不出这个 bin。
+  # 去掉这个已失效的 bin 声明，避免 profile 安装告警；插件本身照常加载。
+  agentTeams = dshPkgs.runCommand "dsh-agent-teams-patched" { } ''
+    mkdir -p $out
+    cp -r ${dshPkgs.dsh.bundles.agent-teams}/. $out/
+    chmod -R u+w $out
+    pkg="$out/lib/node_modules/@nanmicoder/dsh-agent-teams/package.json"
+    ${dshPkgs.jq}/bin/jq 'del(.bin)' "$pkg" > "$pkg.tmp"
+    mv "$pkg.tmp" "$pkg"
+  '';
+
   bundles = [
     dshPkgs.dsh.bundles.web-app
     dshPkgs.dsh.bundles.better-sidebar
     dshPkgs.dsh.bundles.context
     dshPkgs.dsh.bundles.usage-stats
     dshPkgs.dsh.bundles.turn-rewind
-    dshPkgs.dsh.bundles.agent-teams
+    agentTeams
     dshPkgs.dsh.bundles.vision-toolkit
     dshPkgs.dsh.bundles.experimental-auto-review
     dshPkgs.dsh.bundles.experimental-plugin-market-bundle
