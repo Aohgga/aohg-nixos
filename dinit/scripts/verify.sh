@@ -2,6 +2,7 @@
 # 持久化覆盖、fish 启动错误、dinit 服务、noctalia 渲染产物、nrs 启动项、
 # plymouth 关机钩子等。
 # 用法：bash scripts/verify.sh [-v]
+# 故意不用 set -e：检查项失败后继续收集结果并在末尾汇总。
 set -uo pipefail
 : "${USER:=$(id -un)}"
 HOST="$(cat /proc/sys/kernel/hostname)"

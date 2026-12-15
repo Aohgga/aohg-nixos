@@ -65,10 +65,17 @@ jobs:
 
       - name: Check shell scripts
         run: |
-          for f in dinit/scripts/*.sh systemd/scripts/*.sh; do
+          for f in dinit/scripts/*.sh dinit/scripts/*.in systemd/scripts/*.sh; do
             [ -e "$f" ] || continue
             bash -n "$f"
           done
+
+      - name: Shellcheck dinit scripts
+        run: |
+          nix shell nixpkgs#shellcheck -c bash -c '
+            shellcheck -S warning dinit/scripts/*.sh dinit/local/desktop/theme/*/*.sh
+            shellcheck -s bash -S warning dinit/scripts/nrs.sh.in
+          '
 
   framework-tests:
     # The dinit framework's QEMU tests are not run here (they need KVM and are
