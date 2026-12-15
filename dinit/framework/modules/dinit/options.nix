@@ -163,64 +163,6 @@ in
       '';
     };
 
-    ttys = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.submodule {
-        freeformType = lib.types.attrsOf lib.types.anything;
-      });
-      default = { };
-      description = ''
-        Declarative virtual-terminal descriptions.  Kept so modules that
-        describe VTs keep evaluating; dinit's getty service uses
-        {option}`services.getty`.
-      '';
-    };
-
-    legacy = {
-      services = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.submodule {
-          freeformType = lib.types.attrsOf lib.types.anything;
-        });
-        default = { };
-        description = ''
-          Unported service-manager definitions carried over from the framework.  They
-          are deliberately inert: the services the system actually runs are
-          declared in {option}`dinit.services`.
-        '';
-      };
-      run = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.submodule {
-          freeformType = lib.types.attrsOf lib.types.anything;
-        });
-        default = { };
-        description = "Inert, see {option}`dinit.legacy.services`.";
-      };
-      settings = lib.mkOption {
-        type = lib.types.attrsOf lib.types.anything;
-        default = { };
-        description = "Inert, see {option}`dinit.legacy.services`.";
-      };
-      readiness = lib.mkOption {
-        type = lib.types.anything;
-        default = null;
-        description = "Inert, see {option}`dinit.legacy.services`.";
-      };
-      runlevel = lib.mkOption {
-        type = lib.types.anything;
-        default = null;
-        description = "Inert, see {option}`dinit.legacy.services`.";
-      };
-    };
-
-    failOnLegacyServices = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Fail the build when a module still contributes an inert
-        `dinit.legacy.services` entry.  Host configurations set this so a
-        forgotten systemd-style definition cannot silently do nothing.
-      '';
-    };
-
     cgroups = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {

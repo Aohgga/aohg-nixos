@@ -64,19 +64,5 @@ in
       '';
     };
 
-    dinit.ttys = lib.genAttrs cfg.ttys (
-      tty:
-      {
-        nowait = true;
-      }
-      // (
-        if cfg.package != null then
-          # external getty; it is handed the tty as its last argument
-          { command = "${lib.getExe cfg.package} ${lib.escapeShellArgs cfg.extraArgs} ${tty}"; }
-        else
-          # a plain getty on the VT
-          { device = "/dev/${tty}"; }
-      )
-    );
   };
 }

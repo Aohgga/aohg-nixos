@@ -318,10 +318,8 @@ in
       '';
     };
 
-    # sshd 的 dinit 服务。早期这里还是 dinit.legacy（inert，
-    # 不会生成任何服务），所以 services.openssh.enable = true 时 SSH 其实
-    # 没有监听。ssh-keygen 任务生成 /var/lib/sshd 下的主机密钥（该目录由
-    # 各主机的 aohg.persistence 持久化，保证跨重启稳定）。
+    # sshd 的 dinit 服务。ssh-keygen 任务生成 /var/lib/sshd 下的主机密钥
+    #（该目录由各主机的 aohg.persistence 持久化，保证跨重启稳定）。
     dinit.services.sshd = {
       type = "process";
       command = "${cfg.package}/bin/sshd -D -e -f /etc/ssh/sshd_config";

@@ -31,12 +31,6 @@ let
         }
       );
 
-      dinit.ttys.${cfg.serialDevice} = {
-        device = "/dev/${cfg.serialDevice}";
-        baud = 115200;
-        nowait = true;
-      };
-
       system.build.vm =
         pkgs.runCommand "nixos-vm-${hostName}"
           {

@@ -704,18 +704,6 @@ in
           message = "dinit services without an explicit type (command would be ignored): "
             + lib.concatStringsSep " " missingServiceTypes;
         }
-        {
-          assertion = !(cfg.failOnLegacyServices && (
-            cfg.legacy.services != { } || cfg.legacy.run != { } || cfg.legacy.settings != { }
-          ));
-          message = "dinit.legacy still contains inert definitions: services=["
-            + lib.concatStringsSep " " (lib.attrNames cfg.legacy.services)
-            + "] run=["
-            + lib.concatStringsSep " " (lib.attrNames cfg.legacy.run)
-            + "] settings=["
-            + lib.concatStringsSep " " (lib.attrNames cfg.legacy.settings)
-            + "]";
-        }
       ];
 
     environment.etc."dinit.d".source = dir;

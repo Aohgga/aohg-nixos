@@ -31,14 +31,18 @@
 
       dinit.tasks.nftables.runlevel = "2";
 
-      dinit.legacy.services.allowed-port = {
-        description = "listener on allowed port";
+      dinit.services.allowed-port = {
+        type = "process";
         command = "${pkgs.nmap}/bin/ncat -k -l 8080";
+        restart = true;
+        "log-type" = "buffer";
       };
 
-      dinit.legacy.services.blocked-port = {
-        description = "listener on blocked port";
+      dinit.services.blocked-port = {
+        type = "process";
         command = "${pkgs.nmap}/bin/ncat -k -l 8081";
+        restart = true;
+        "log-type" = "buffer";
       };
     };
 

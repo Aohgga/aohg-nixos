@@ -87,7 +87,7 @@ in
       remain-after-exit = true;
     };
 
-    # TODO: can this be converted to a `dinit.legacy.run` stanza to run in runlevel S? is that early enough?
+    # TODO: can this be folded into the early boot tasks?
     system.activation.scripts.modprobe = ''
       # Allow the kernel to find our wrapped modprobe (which searches
       # in the right location in the Nix store for kernel modules).
