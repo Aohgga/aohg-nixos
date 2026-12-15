@@ -224,9 +224,10 @@ prune() {
     sudo rm -f "$entry_dir/dinit-gen-$old_gen.conf"
     sudo rm -rf "$base/gen-$old_gen"
   done
-  # 旧 systemd 版本遗留的条目也会留在启动菜单里，一并清掉。
-  sudo rm -f "$entry_dir"/nixos-generation-*.conf
-  sudo rm -f /boot/EFI/Linux/nixos-generation-*.efi
+  # 旧 systemd 版本的条目实际是 nixos-<hash>.conf（UKI 文件同名 .efi），
+  # 不是 nixos-generation-*；按 nixos-* 匹配才能真正清掉。
+  sudo rm -f "$entry_dir"/nixos-*.conf
+  sudo rm -f /boot/EFI/Linux/nixos-*.efi
 }
 
 install_boot() {
