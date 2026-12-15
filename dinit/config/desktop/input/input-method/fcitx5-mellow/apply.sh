@@ -28,7 +28,7 @@ read_toml() {
 
 # Squared corners only when Umbriel's window corner radius is 0 or 1;
 # otherwise keep mellow's default rounded corners.
-corner=$(read_toml "$umbriel_config" "appearance" "corner_radius")
+corner="${1:-$(read_toml "$umbriel_config" "appearance" "corner_radius")}"
 case "$corner" in
     0|1) radius=0 ;;
     *) radius=9.5 ;;

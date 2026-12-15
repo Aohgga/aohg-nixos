@@ -1,5 +1,15 @@
 # 用户模块：fcitx5 / rime 与 fcitx5-mellow 主题。
-{ lib, ... }:
+{ config, lib, ... }:
+let
+  umbrielCorner = config.programs.umbriel.settings.appearance.corner_radius;
+  # 与 apply.sh 的规则一致：圆角 0/1 时用直角，否则沿用 mellow 的 9.5。
+  fcitxCorner = if umbrielCorner == 0 || umbrielCorner == 1 then 0 else 9.5;
+  fcitxSvg = name:
+    builtins.replaceStrings
+      [ "rx=\"9.5\"" "ry=\"9.5\"" ]
+      [ "rx=\"${toString fcitxCorner}\"" "ry=\"${toString fcitxCorner}\"" ]
+      (builtins.readFile ./input-method/fcitx5-mellow/${name});
+in
 {
   aohg.home.xdg = {
     # rime 的文件配置；fcitx5 自己的选项留给 fcitx5-configtool，这里只补默认方案。
@@ -19,7 +29,10 @@
         # 不设就是 0。hook_async 默认 true，这里改同步，确保 templates-apply 返回时已生效。
         index       = 3
         hook_async  = false
-        post_hook   = "bash \"$HOME/.config/noctalia/templates/fcitx5-mellow/apply.sh\""
+        # 圆角值直接取 Nix 配置（Legion=1，Mech=13）。apply.sh 运行在
+        # 主题模板的 post_hook 里，重启时不能保证 ~/.config/umbriel/config.toml
+        # 的 hjem 链接已经就位；传值比运行时读 TOML 可靠。
+        post_hook   = "bash \"${./input-method/fcitx5-mellow/apply.sh}\" ${toString config.programs.umbriel.settings.appearance.corner_radius}"
 
         [theme.templates.user.fcitx5_mellow_panel]
         input_path  = "~/.config/noctalia/templates/fcitx5-mellow/panel.svg"
@@ -31,10 +44,12 @@
       '';
 
       # theme.conf 是 KConfig 格式，段名前的空格会让 fcitx5 解析失败，所以这几个文件
-      # 用 .source 部署，不内联到 Nix 多行字符串里。
+      # 用 .source 部署，不内联到 Nix 多行字符串里。panel/highlight 的圆角
+      # 直接写进输入模板：Noctalia 在模板输出没变化时会跳过 post_hook，不能
+      # 靠 apply.sh 改 SVG。
       "noctalia/templates/fcitx5-mellow/theme.conf".source = ./input-method/fcitx5-mellow/theme.conf;
-      "noctalia/templates/fcitx5-mellow/panel.svg".source = ./input-method/fcitx5-mellow/panel.svg;
-      "noctalia/templates/fcitx5-mellow/highlight.svg".source = ./input-method/fcitx5-mellow/highlight.svg;
+      "noctalia/templates/fcitx5-mellow/panel.svg".text = fcitxSvg "panel.svg";
+      "noctalia/templates/fcitx5-mellow/highlight.svg".text = fcitxSvg "highlight.svg";
       "noctalia/templates/fcitx5-mellow/apply.sh".source = ./input-method/fcitx5-mellow/apply.sh;
     };
   };

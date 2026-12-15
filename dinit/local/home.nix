@@ -71,7 +71,13 @@ let
 
   fileSource = path: file:
     if file.source != null then
-      file.source
+      if builtins.isPath file.source then
+        builtins.path {
+          path = file.source;
+          name = "home-${lib.replaceStrings [ "/" ] [ "-" ] path}";
+        }
+      else
+        file.source
     else
       pkgs.writeText "home-${lib.replaceStrings [ "/" ] [ "-" ] path}" file.text;
 
@@ -186,5 +192,6 @@ in
       depends-on = [ "local-fs" ];
       "log-type" = "buffer";
     }) users;
+
   };
 }

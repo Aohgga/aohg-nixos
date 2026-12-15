@@ -44,6 +44,18 @@ in
       description = "qtengine fixed-width font family.";
     };
 
+    qtFontSize = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 10;
+      description = "qtengine UI font size.";
+    };
+
+    qtFontFixedSize = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 10;
+      description = "qtengine fixed-width font size.";
+    };
+
     fontPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = with pkgs; [
@@ -99,12 +111,14 @@ in
   # /run/current-system/sw/lib/qt-6/plugins/platformthemes（旧 systemd
   # 配置里 NixOS 的 qt 模块生成的就是这类路径），再加上 flatpak 导出的
   # 插件目录。qt-5.15.19 目录不存在也无害（Qt 会跳过）。
-  security.pam.environment = {
-    QT_QPA_PLATFORMTHEME.default = "qtengine";
-    QT_STYLE_OVERRIDE.default = cfg.qtStyle;
-    GTK3_MODULES.default = "${pkgs.kdePackages.kde-gtk-config}/lib/gtk-3.0/modules/libcolorreload-gtk-module.so";
-    QT_PLUGIN_PATH.default =
-      "/run/current-system/sw/lib/qt-6/plugins"
+    security.pam.environment = {
+      QT_QPA_PLATFORMTHEME.default = "qtengine";
+      QT_STYLE_OVERRIDE.default = cfg.qtStyle;
+      XMODIFIERS.default = "@im=fcitx";
+      GTK3_MODULES.default = "${pkgs.kdePackages.kde-gtk-config}/lib/gtk-3.0/modules/libcolorreload-gtk-module.so";
+      QT_PLUGIN_PATH.default =
+        "${pkgs.qt6Packages.fcitx5-with-addons}/lib/qt6/plugins"
+      + ":/run/current-system/sw/lib/qt-6/plugins"
       + ":/run/current-system/sw/lib/qt-5.15.19/plugins"
       + ":/var/lib/flatpak/exports/lib/qt-6/plugins"
       + ":/var/lib/flatpak/exports/lib/qt-5.15.19/plugins"
@@ -132,12 +146,12 @@ in
         "colorScheme": "${userHome}/.local/share/color-schemes/noctalia.colors",
         "font": {
           "family": "${cfg.qtFont}",
-          "size": 10,
+          "size": ${toString cfg.qtFontSize},
           "weight": -1
         },
         "fontFixed": {
           "family": "${cfg.qtFontFixed}",
-          "size": 10,
+          "size": ${toString cfg.qtFontFixedSize},
           "weight": -1
         },
         "iconTheme": "breeze-dark",
@@ -180,6 +194,8 @@ in
         [theme.templates.user.papirus_nixos]
         input_path  = "~/.config/noctalia/templates/papirus-nixos/colors"
         output_path = "~/.config/noctalia/templates/papirus-nixos/colors-final"
+        # papirus 的 apply.sh 用 dirname "$0" 找同目录的 colors-final；
+        # 单独复制到 store 会找不到它，所以继续走 ~/.config 下的链接。
         post_hook   = "bash \"$HOME/.config/noctalia/templates/papirus-nixos/apply.sh\""
 
         # 自定义 umbriel 调色板模板。Noctalia 先渲染内置模板、再渲染用户模板，
@@ -193,27 +209,27 @@ in
         [theme.templates.user.umbriel_gtk4]
         input_path  = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk4-input.css"
         output_path = "$XDG_CONFIG_HOME/gtk-4.0/umbriel.css"
-        pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-input.sh\" > /dev/null"
-        post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-apply.sh\""
+        pre_hook    = "bash \"${./umbriel-gtk/gtk4-input.sh}\" > /dev/null"
+        post_hook   = "bash \"${./umbriel-gtk/gtk4-apply.sh}\""
 
         [theme.templates.user.umbriel_gtk4_extras]
         input_path  = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk4-extras-input.css"
         output_path = "$XDG_CONFIG_HOME/gtk-4.0/umbriel-extras.css"
-        pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-input.sh\" > /dev/null"
-        post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-apply.sh\""
+        pre_hook    = "bash \"${./umbriel-gtk/gtk4-input.sh}\" > /dev/null"
+        post_hook   = "bash \"${./umbriel-gtk/gtk4-apply.sh}\""
 
         # GTK3 窗口按钮。colors.css 触发 libcolorreload 重载。
         [theme.templates.user.umbriel_gtk3]
         input_path  = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk3-buttons-input.css"
         output_path = "$XDG_CONFIG_HOME/gtk-3.0/colors.css"
-        pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk3-input.sh\" > /dev/null"
-        post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/gtk3-apply.sh\""
+        pre_hook    = "bash \"${./umbriel-gtk/gtk3-input.sh}\" > /dev/null"
+        post_hook   = "bash \"${./umbriel-gtk/gtk3-apply.sh}\""
 
         [theme.templates.user.umbriel_firefox_buttons]
         input_path  = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/firefox-buttons-input.css"
         output_path = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/firefox-buttons.css"
-        pre_hook    = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/firefox-input.sh\" > /dev/null"
-        post_hook   = "bash \"$HOME/.config/noctalia/templates/umbriel-gtk/firefox-apply.sh\""
+        pre_hook    = "bash \"${./umbriel-gtk/firefox-input.sh}\" > /dev/null"
+        post_hook   = "bash \"${./umbriel-gtk/firefox-apply.sh}\""
 
       '';
     in

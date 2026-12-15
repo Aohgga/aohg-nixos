@@ -210,7 +210,10 @@ ${lib.concatMapStrings (fs:
   loginTargetDeps =
     [ "local-target" "drm-ready" ] ++ dbusUnit ++ elogindDeps ++ polkitDeps
     ++ lib.optional accounts.enable "accounts-daemon"
-    ++ lib.optional cfg.turnstile.enable "turnstiled";
+    ++ lib.optional cfg.turnstile.enable "turnstiled"
+    # 主题模板与 post_hook 依赖 ~/.config 下的 home 文件；home-activate
+    # 必须在用户会话/登录目标之前完成。
+    ++ lib.filter (n: lib.hasPrefix "home-activate-" n) (lib.attrNames tasks);
 
   gettyServices = lib.listToAttrs (
     map (tty: {
