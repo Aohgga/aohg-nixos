@@ -16,6 +16,7 @@
           workspaces = "dynamic";
           min_workspaces = 1;
           workspace_axis = "vertical";
+          layout.mode = "scrolling";
         };
         "DP-1" = {
           enabled = true;
@@ -30,6 +31,7 @@
           workspaces = "dynamic";
           min_workspaces = 1;
           workspace_axis = "vertical";
+          layout.mode = "stacking";
         };
       };
     };
