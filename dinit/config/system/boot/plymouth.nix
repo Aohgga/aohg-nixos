@@ -12,9 +12,9 @@
 }:
 let
   # 与 UKI `.splash` 配套的启动画面素材（profiles/system.nix）：
-  # sd-stub 把屏幕填黑，并将 1280x720 的 BMP 居中放置而不缩放，
-  # 因此可见帧就是“黑色背景 + 中间的 220px NixOS 雪花”。
-  # 下面的主题精确复现这一点（没有 BGRT 固件 logo，
+  # sd-stub 把屏幕填黑，并将主机原生分辨率的 BMP 居中放置而不缩放
+  # （Legion 1920x1080，Mech 2560x1440），因此可见帧就是“黑色背景 +
+  # 中间的 220px NixOS 雪花”。下面的主题精确复现这一点（没有 BGRT 固件 logo，
   # 没有底部水印），使 stub -> plymouth 的交接无缝；
   # 上游 spinner 旋转图标保留在雪花下方，作为唯一的
   # “系统仍在运行”提示，并在 plymouth 退出、
@@ -44,6 +44,12 @@ let
     done
     for n in 1 2 3; do
       cp $spinner/animation-0036.png "$theme/startup-animation-$(printf '%04d' $((100 + n))).png"
+    done
+    # 上游 spinner PNG 带重复 eXIf 块，Plymouth/libpng 会刷大量警告；
+    # 所有 PNG 都生成完之后统一去掉元数据。
+    for f in "$theme"/*.png; do
+      convert "$f" -strip "$f.tmp"
+      mv "$f.tmp" "$f"
     done
     cat > $theme/legion.plymouth <<EOF
 [Plymouth Theme]

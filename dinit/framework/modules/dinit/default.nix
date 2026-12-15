@@ -716,7 +716,18 @@ in
       # 建临时目录；btrfs-wipe 之后的 root 子卷里没有它，必须由 tmpfiles 建。
       # 各模块可能重复登记同一路径（例如 /var/log），这里统一去重，避免
       # systemd-tmpfiles 每次启动报 "Duplicate line"。
-      map (line: line + "\n") (lib.unique (cfg.tmpfiles.rules ++ [ "d /var/tmp 1777 root root -" ]))
+      map (line: line + "\n") (
+        (lib.foldl'
+          (acc: line:
+            let
+              path = lib.elemAt (lib.splitString " " line) 1;
+            in
+            if builtins.elem path acc.seen then acc
+            else { seen = acc.seen ++ [ path ]; lines = acc.lines ++ [ line ]; })
+          { seen = [ ]; lines = [ ]; }
+          (cfg.tmpfiles.rules ++ [ "d /var/tmp 1777 root root -" ])
+        ).lines
+      )
     );
     # dinit's shutdown(8) runs this hook after all services have stopped and
     # just before it performs the poweroff/reboot syscall.  Its own

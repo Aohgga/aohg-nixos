@@ -48,7 +48,8 @@ in
       command = pkgs.writeShellScript "scx-loader-start" ''
         _i=0
         while [ "$_i" -lt 100 ]; do
-          [ -S /run/dbus/system_bus_socket ] && break
+          [ -S /run/dbus/system_bus_socket ] &&
+            ${pkgs.dbus}/bin/busctl --system list >/dev/null 2>&1 && break
           ${pkgs.coreutils}/bin/sleep 0.1
           _i=$((_i + 1))
         done
