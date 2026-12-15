@@ -173,12 +173,19 @@ let
       _bind_opts=${opts}
       # A file bind must stay a file even when its persistent source has not
       # been created yet.  Treating a missing source as a directory would turn
-      # ~/.gitconfig etc. into empty directories.
+      # ~/.gitconfig etc. into empty directories.  Older configs did create
+      # those paths as empty directories; only an empty directory is safe to
+      # replace with the file the config now declares, a non-empty one must
+      # not be hidden.
       mkdir -p "$(dirname "$_bind_src")" "$(dirname "$_bind_dst")"
-      if [ -d "$_bind_src" ] || [ -d "$_bind_dst" ]; then
-        echo "dinit-initrd: expected files for ${fs.mountPoint} (${fs.device})" > /dev/console
-        exec sh
-      fi
+      for _bind_path in "$_bind_src" "$_bind_dst"; do
+        if [ -d "$_bind_path" ]; then
+          if ! rmdir "$_bind_path" 2>/dev/null; then
+            echo "dinit-initrd: expected files for ${fs.mountPoint} (${fs.device})" > /dev/console
+            exec sh
+          fi
+        fi
+      done
       [ -e "$_bind_src" ] || : > "$_bind_src"
       [ -e "$_bind_dst" ] || : > "$_bind_dst"
       if ! mount -o "$_bind_opts" "$_bind_src" "$_bind_dst"; then
