@@ -322,6 +322,13 @@ in
 
     environment.etc."nix/daemon.env".text = ''
       CURL_CA_BUNDLE=${config.security.pki.caBundle}
+      ${lib.optionalString (config.networking.proxy.default != null) ''
+        http_proxy=${config.networking.proxy.default}
+        https_proxy=${config.networking.proxy.default}
+        no_proxy=${config.networking.proxy.noProxy}
+      ''}${lib.optionalString (config.networking.proxy.allProxy != null) ''
+        all_proxy=${config.networking.proxy.allProxy}
+      ''}
     '';
 
     environment.systemPackages = [
