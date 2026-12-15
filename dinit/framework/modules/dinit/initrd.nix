@@ -165,10 +165,12 @@ let
     let
       src = lib.escapeShellArg ("/newroot" + fs.device);
       dst = lib.escapeShellArg (targetOf fs);
+      opts = lib.escapeShellArg (optsOf fs);
     in
     if isBindFile fs then ''
       _bind_src=${src}
       _bind_dst=${dst}
+      _bind_opts=${opts}
       # A file bind must stay a file even when its persistent source has not
       # been created yet.  Treating a missing source as a directory would turn
       # ~/.gitconfig etc. into empty directories.
@@ -179,13 +181,14 @@ let
       fi
       [ -e "$_bind_src" ] || : > "$_bind_src"
       [ -e "$_bind_dst" ] || : > "$_bind_dst"
-      if ! mount --bind "$_bind_src" "$_bind_dst"; then
+      if ! mount -o "$_bind_opts" "$_bind_src" "$_bind_dst"; then
         echo "dinit-initrd: failed to bind ${fs.device} to ${fs.mountPoint}" > /dev/console
         exec sh
       fi
     '' else ''
       _bind_src=${src}
       _bind_dst=${dst}
+      _bind_opts=${opts}
       # The source may not exist yet on a fresh filesystem (tmpfiles runs in
       # stage 2, too late).  For directories create both ends; file binds are
       # declared through dinit.initrd.bindFiles above.
@@ -196,7 +199,7 @@ let
         mkdir -p "$(dirname "$_bind_src")" "$(dirname "$_bind_dst")"
         touch "$_bind_dst"
       fi
-      if ! mount --bind "$_bind_src" "$_bind_dst"; then
+      if ! mount -o "$_bind_opts" "$_bind_src" "$_bind_dst"; then
         echo "dinit-initrd: failed to bind ${fs.device} to ${fs.mountPoint}" > /dev/console
         exec sh
       fi
@@ -255,6 +258,7 @@ let
     mkdir -p /dev/pts /run /newroot
     mount -t devpts devpts /dev/pts 2>/dev/null || true
     mount -t tmpfs tmpfs /run 2>/dev/null || true
+    mkdir -p /run/mount
 
     # stage-1 的消息同时写 /run/initrd.log：/run 会移动到新 root，
     # stage 2 和用户会话可以事后检查（/dev/console 的输出不落盘）。
@@ -352,6 +356,20 @@ let
         mount --move /run /newroot/run 2>/dev/null || true
       fi
     ''}
+
+    # mount(8) records x-gvfs-* options in /run/mount/utab (GIO uses them to
+    # decide whether trashing is allowed).  Target paths were /newroot/... in
+    # the initrd; rewrite them for stage 2 and carry utab into the new /run.
+    if [ -e /run/mount/utab ]; then
+      sed -i -e 's|=/newroot/|=/|g' /run/mount/utab
+      if [ ! -e /newroot/run/mount/utab ]; then
+        mkdir -p /newroot/run/mount
+        cp /run/mount/utab /newroot/run/mount/utab
+      fi
+    fi
+    if [ -e /newroot/run/mount/utab ]; then
+      sed -i -e 's|=/newroot/|=/|g' /newroot/run/mount/utab
+    fi
 
     if [ ! -x "/newroot$stage2Init" ]; then
       echo "dinit-initrd: $stage2Init is not executable" > /dev/console

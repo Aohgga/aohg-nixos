@@ -2,23 +2,29 @@
 #
 # 主机把要逃过 btrfs-wipe 的目录/文件列在 `aohg.persistence.{system,home}`
 # 下。它们从 /persistent（系统）或 /persist-home（home）bind mount 过来，
-# 源目录由 tmpfiles 创建。路径相对于 /，例如 "/var/lib/bluetooth" 或
-# ".config/lact"（home）。
+# 源目录和目标父目录由 stage 2 初始化脚本按官方 impermanence 的方式创建并
+# 同步属主/权限（在 dinit 和 tmpfiles 启动之前）。路径相对于 /，例如
+# "/var/lib/bluetooth" 或 ".config/lact"（home）。
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
   cfg = config.aohg.persistence;
 
-  user = config.users.users.aohg;
+  userName = config.aohg.user.name;
+  user = config.users.users.${userName};
   home = user.home;
+  uid = toString user.uid;
+  gid = toString (config.users.groups.${user.group}.gid);
+  userOwner = "${uid}:${gid}";
 
-  mkBind = source: target: {
+  mkBind = { source, target, allowTrash ? true }: {
     device = source;
     fsType = "none";
-    options = [ "bind" ];
+    options = [ "bind" "x-gvfs-hide" ] ++ lib.optional allowTrash "x-gvfs-trash";
     neededForBoot = true;
   };
 
@@ -35,22 +41,100 @@ let
   ) (lib.unique cfg.home.directories);
   homeFiles = map (p: { path = p; }) (lib.unique cfg.home.files);
 
-  systemBinds = map (e: mkBind (systemRoot + e.path) e.path) systemDirs;
-  homeBinds = map (e: mkBind (homeRoot + "/" + e.path) (home + "/" + e.path)) homeDirs;
+  systemBinds = map (e: {
+    name = e.path;
+    value = mkBind { source = systemRoot + e.path; target = e.path; };
+  }) systemDirs;
+  homeBinds = map (e: {
+    name = home + "/" + e.path;
+    value = mkBind {
+      source = homeRoot + "/" + e.path;
+      target = home + "/" + e.path;
+      allowTrash = true;
+    };
+  }) homeDirs;
+  homeFileBinds = map (e: {
+    name = home + "/" + e.path;
+    value = mkBind { source = homeRoot + "/" + e.path; target = home + "/" + e.path; };
+  }) homeFiles;
 
-  srcDirRules = map (e: "d ${systemRoot}${e.path} 0755 root root -") systemDirs
-    ++ map (e: "d ${homeRoot}/${e.path} ${e.mode} ${user.name} users -") homeDirs
-    ++ map (e: "f ${homeRoot}/${e.path} 0644 ${user.name} users -") homeFiles;
-  # 目标目录由 initrd 的 bind 挂载预先创建（见 dinit/initrd.nix），这里只
-  # 调整属主/权限：用 `z` 而不是 `d`，否则会和各模块自己的 `d` 规则重复，
-  # tmpfiles 每次启动都报 "Duplicate line"。
-  targetRules = map (e: "z ${e.path} 0755 root root -") systemDirs
-    ++ map (e: "z ${home}/${e.path} ${e.mode} ${user.name} users -") homeDirs;
+  parentPrefixes =
+    root: rel:
+    let
+      parts = lib.splitString "/" (lib.removePrefix "/" rel);
+      count = lib.length parts - 1;
+    in
+    lib.genList (i: root + "/" + lib.concatStringsSep "/" (lib.take (i + 1) parts)) count;
 
-  # home.files 走 fileSystems 的 bind 挂载（initrd 阶段处理），不再生成
-  # tmpfiles 的 L+ 规则——目标已是挂载点，L+ 会报 EBUSY。
+  parentDir =
+    p:
+    let
+      parts = lib.splitString "/" p;
+    in
+    lib.concatStringsSep "/" (lib.init parts);
 
-  rule = e: "d ${homeRoot}/${e.path} 0755 ${user.name} users -";
+  installDirs =
+    uidSpec: gidSpec: mode: paths:
+    "${pkgs.coreutils}/bin/install -d -m ${mode} -o ${uidSpec} -g ${gidSpec} ${
+      lib.concatStringsSep " " (map lib.escapeShellArg paths)
+    }\n";
+
+  systemSourcePaths = lib.unique (
+    lib.concatMap (e: parentPrefixes systemRoot e.path ++ [ (systemRoot + e.path) ]) systemDirs
+  );
+  systemTargetPaths = map (e: e.path) systemDirs;
+  systemTargetParents = lib.unique (map (e: parentDir e.path) systemDirs);
+
+  homeDirParents = lib.concatMap (
+    e: parentPrefixes homeRoot e.path ++ parentPrefixes home e.path
+  ) homeDirs;
+  homeFileParents = lib.concatMap (
+    e: parentPrefixes homeRoot e.path ++ parentPrefixes home e.path
+  ) homeFiles;
+  homePathModes = lib.foldl' (
+    acc: e:
+    acc
+    // {
+      ${homeRoot + "/" + e.path} = e.mode;
+      ${home + "/" + e.path} = e.mode;
+    }
+  ) (
+    lib.foldl' (acc: p: acc // { ${p} = "0755"; }) { } (homeDirParents ++ homeFileParents)
+  ) homeDirs;
+  homeModes = [ "0755" ] ++ lib.filter (m: m != "0755") (lib.unique (lib.attrValues homePathModes));
+  homeDirsByMode = lib.concatMapStrings (
+    mode:
+    let
+      paths = lib.attrNames (lib.filterAttrs (_: m: m == mode) homePathModes);
+    in
+    installDirs uid gid mode paths
+  ) homeModes;
+
+  homeFileSetup = lib.concatMapStrings (e: ''
+    source_file=${lib.escapeShellArg (homeRoot + "/" + e.path)}
+    if [ ! -e "$source_file" ]; then
+      ${pkgs.coreutils}/bin/touch "$source_file"
+      ${pkgs.coreutils}/bin/chown ${userOwner} "$source_file"
+      ${pkgs.coreutils}/bin/chmod 0644 "$source_file"
+    else
+      ${pkgs.coreutils}/bin/chown -h ${userOwner} "$source_file" 2>/dev/null || true
+    fi
+  '') homeFiles;
+
+  persistenceSetup = pkgs.writeShellScript "dinit-persistence-setup" ''
+    set -eu
+    export PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+
+    ${installDirs "0" "0" "0755" ([ systemRoot ] ++ systemSourcePaths)}
+    ${pkgs.coreutils}/bin/mkdir -p -- ${lib.concatStringsSep " " (map lib.escapeShellArg systemTargetParents)}
+    ${installDirs "0" "0" "0755" systemTargetPaths}
+
+    ${pkgs.coreutils}/bin/mkdir -p -- ${lib.escapeShellArg (parentDir homeRoot)}
+    ${installDirs uid gid "0700" [ homeRoot (homeRoot + "/.Trash-${uid}") ]}
+    ${installDirs uid gid "0755" [ home ]}
+    ${homeDirsByMode}
+    ${homeFileSetup}
+  '';
 in
 {
   options.aohg.persistence = {
@@ -58,11 +142,6 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = "持久化到 /persistent 的绝对系统路径。";
-    };
-    system.files = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      description = "持久化到 /persistent 的绝对系统文件。";
     };
     system.root = lib.mkOption {
       type = lib.types.str;
@@ -98,14 +177,21 @@ in
 
   config = {
     fileSystems = lib.mkMerge [
-      (lib.listToAttrs (map (e: lib.nameValuePair e.path (mkBind (systemRoot + e.path) e.path)) systemDirs))
-      (lib.listToAttrs (map (e: lib.nameValuePair (home + "/" + e.path) (mkBind (homeRoot + "/" + e.path) (home + "/" + e.path))) (homeDirs ++ homeFiles)))
+      (lib.listToAttrs systemBinds)
+      (lib.listToAttrs (homeBinds ++ homeFileBinds))
     ];
 
     # File binds need their type known before the source exists; otherwise the
     # initrd's generic bind handler creates a directory for e.g. .gitconfig.
     dinit.initrd.bindFiles = map (e: home + "/" + e.path) homeFiles;
 
-    dinit.tmpfiles.rules = srcDirRules ++ targetRules;
+    # Create persistent sources and target parents before dinit/tmpfiles run,
+    # matching nix-community/impermanence's activation-time directory setup.
+    dinit.stage2PreActivation = ''
+      if ! ${persistenceSetup} >/run/persistence-setup.log 2>&1; then
+        ${pkgs.coreutils}/bin/touch /run/boot/persistence-setup.failed
+        echo "dinit-stage2: persistence setup failed (see /run/persistence-setup.log)" > /dev/console
+      fi
+    '';
   };
 }

@@ -114,20 +114,20 @@ let
     # 的日志/依赖目录（~/.local/state/dinit、~/.config/dinit.d）在登录时
     # 必须属于用户，否则 dinit 打不开服务日志、dbus-setenv 等一列服务失败。
     install -d -m 0755 -o "$user" -g "$group" \
-      "$home" "$home/.config" "$home/.local" "$home/.cache" \
+      "$home" "$home/.config" "$home/.local" "$home/.cache" "$home/.var" \
       "$home/.local/share" "$home/.local/state" "$home/.local/bin" \
       "$home/.local/lib" "$home/.local/state/dinit" "$home/.config/dinit.d"
     ${lib.concatStrings (lib.mapAttrsToList (path: file: ''
-      target="$home/${path}"
+      target="$home"/${lib.escapeShellArg path}
       ${pkgs.coreutils}/bin/mkdir -p "$(dirname "$target")"
-      ${pkgs.coreutils}/bin/chown ${config.users.users.${user}.name}:${config.users.users.${user}.group} "$(dirname "$target")" || true
+      ${pkgs.coreutils}/bin/chown "$user:$group" "$(dirname "$target")" || true
       if [ -d "$target" ] && [ ! -L "$target" ]; then
         ${pkgs.coreutils}/bin/rm -rf -- "$target"
       else
         ${pkgs.coreutils}/bin/rm -f -- "$target"
       fi
       ${pkgs.coreutils}/bin/ln -s ${lib.escapeShellArg (toString (fileSource path file))} "$target"
-      ${pkgs.coreutils}/bin/chown -h ${config.users.users.${user}.name}:${config.users.users.${user}.group} "$target" || true
+      ${pkgs.coreutils}/bin/chown -h "$user:$group" "$target" || true
     '') files)}
   '';
 in
@@ -181,8 +181,8 @@ in
       command = activate user files;
       # 不要加 before = [ "tmpfiles" ]：local-fs 依赖链上已经包含 tmpfiles
       # （udev-trigger），before 会构成环，dinit 报 "cyclic dependency" 后
-      # boot 卡住。tmpfiles 的 "unsafe path transition" 警告是无害噪音
-      # （home.files 的 bind 在 initrd 完成，属主由本任务修正）。
+      # boot 卡住。home.files 的 bind 在 initrd 完成，属主由 stage2 的
+      # 持久化初始化和本任务共同修正。
       depends-on = [ "local-fs" ];
       "log-type" = "buffer";
     }) users;

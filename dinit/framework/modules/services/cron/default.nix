@@ -196,7 +196,6 @@ in
 
     dinit.tmpfiles.rules = [
       "d /var/cron 0710"
-      "d /var/spool 0755 - - -"
       "d /var/spool/cron 0755 - - -"
 
       # ensure this directory exists - cronie complains if it doesn't
