@@ -57,6 +57,20 @@ BUMP_SHOW_HEADER=0
 installed_gen=""
 installed_entry=""
 
+# 非 build 命令临时 out-link 的清理。只有 nrs build 会在仓库里留下
+# result / result-sys；boot、switch、plan 退出时把这些临时链接删掉。
+bootfiles_path=""
+built_toplevel=""
+temp_dirs=()
+cleanup_temp_dirs() {
+  local d
+  [ "${#temp_dirs[@]}" -gt 0 ] || return 0
+  for d in "${temp_dirs[@]}"; do
+    [ -n "$d" ] && rm -rf -- "$d"
+  done
+}
+trap cleanup_temp_dirs EXIT
+
 die() { echo "nrs: $*" >&2; exit 1; }
 need_root() { sudo -v || die "需要 sudo 权限"; }
 
@@ -103,8 +117,12 @@ EOF
 # ---- 构建 ------------------------------------------------------------
 
 toplevel_of() {
-  # toplevel 是构建产物（result-sys），entry 里没有它。
-  readlink -f "$dir/result-sys"
+  # 非 build 命令使用临时 out-link，构建路径保存在 built_toplevel。
+  if [ -n "${built_toplevel:-}" ]; then
+    printf '%s\n' "$built_toplevel"
+  else
+    readlink -f "$dir/result-sys"
+  fi
 }
 
 # 启动时 source 的 /etc/nrs/bootloader.conf 属于当前已激活系统；新构建的
@@ -141,15 +159,44 @@ load_new_bootloader_conf() {
 
 do_build() {
   cd "$dir"
+  local boot_link top_link out_args=() args=() a tmpdir
+  if [ "${op:-}" = "build" ]; then
+    boot_link="$dir/result"
+    top_link="$dir/result-sys"
+  else
+    # 只有 nrs build 留下 result/result-sys；boot/switch/plan 使用临时
+    # out-link，退出时统一删除，避免仓库里堆积构建链接。
+    tmpdir=$(mktemp -d)
+    temp_dirs+=("$tmpdir")
+    boot_link="$tmpdir/bootFiles"
+    top_link="$tmpdir/toplevel"
+  fi
+  for a in "$@"; do
+    if [ "${op:-}" != "build" ] && [ "$a" = "--no-out-link" ]; then
+      continue
+    fi
+    args+=("$a")
+  done
+  if [ "${op:-}" != "build" ]; then
+    out_args=(-o "$boot_link")
+  fi
   # 通过 nom 渲染 nix 日志，除非 NRS_NOM=0（或没装 nom）。
   if [ "$nom_on" = "0" ] || ! command -v nom >/dev/null 2>&1; then
-    nix-build profiles/system.nix -A bootFiles --arg profile "$profile" "$@"
+    nix-build profiles/system.nix -A bootFiles --arg profile "$profile" \
+      "${out_args[@]}" "${args[@]}"
   else
     nix-build profiles/system.nix -A bootFiles --arg profile "$profile" \
-      --log-format internal-json "$@" 2>&1 | nom --json
+      --log-format internal-json "${out_args[@]}" "${args[@]}" 2>&1 | nom --json
   fi
-  # toplevel 单独构建/链接为 result-sys（activate 与 nix-env 需要它）。
-  nix-build profiles/system.nix -A toplevel --arg profile "$profile" -o result-sys >/dev/null
+  if [ "${op:-}" = "build" ]; then
+    nix-build profiles/system.nix -A toplevel --arg profile "$profile" -o result-sys >/dev/null
+    built_toplevel=$(readlink -f "$dir/result-sys")
+  else
+    nix-build profiles/system.nix -A toplevel --arg profile "$profile" \
+      -o "$top_link" >/dev/null
+    built_toplevel=$(readlink -f "$top_link")
+    bootfiles_path=$(readlink -f "$boot_link")
+  fi
   load_new_bootloader_conf
 }
 
@@ -234,7 +281,7 @@ install_boot() {
   local tl gen last last_gen last_tl last_bf reused=0
   local commit_default="${1:-1}"
   local prev_default=""
-  bootfiles=$(readlink -f "$dir/result")
+  bootfiles="${bootfiles_path:-$(readlink -f "$dir/result")}"
   [ -d "$bootfiles/dinit" ] || die "result 不是启动文件构建产物（先 nrs build）"
   [ -f "$bootfiles/loader/entries/dinit.conf" ] || die "result 里没有 loader/entries/dinit.conf"
   tl=$(toplevel_of)
@@ -424,9 +471,13 @@ do_plan() {
   tl=$(toplevel_of)
   echo "nrs: 新系统 $tl"
   old_etc=$(readlink -f /etc/dinit.d 2>/dev/null || true)
+  local services_tmp services_link
+  services_tmp=$(mktemp -d)
+  temp_dirs+=("$services_tmp")
+  services_link="$services_tmp/dinitServices"
   ( cd "$dir" && nix-build profiles/system.nix --arg profile "$profile" \
-      -A sys.config.system.build.dinitServices -o result-services >/dev/null )
-  new_etc=$(readlink -f "$dir/result-services")
+      -A sys.config.system.build.dinitServices -o "$services_link" >/dev/null )
+  new_etc=$(readlink -f "$services_link")
   if [ -n "$old_etc" ] && [ -n "$new_etc" ]; then
     restart_changed "$old_etc" "$new_etc" 1
   else
