@@ -40,6 +40,7 @@
     ./Terminal/kitty.nix
     ./Terminal/yazi.nix
     ./Utility/dsh-skills.nix
+    ./Utility/dsh-tui.nix
     ./Utility/fastfetch.nix
     ./Utility/fetch.nix
     ./Utility/tree.nix

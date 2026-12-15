@@ -10,4 +10,8 @@ in
     ".dsh/skills/recover-nixos-config/SKILL.md".source =
       "${nixkits.outPath}/skills/recover-nixos-config/SKILL.md";
   };
+
+  aohg.persistence.home.directories = [
+    ".dsh"
+  ];
 }

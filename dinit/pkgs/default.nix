@@ -2,6 +2,7 @@
 final: prev: {
   bilibili-mpv = final.callPackage ./bilibili-mpv { };
   bookokrat = final.callPackage ./bookokrat { };
+  dsh-tui = final.callPackage ./dsh-tui { pkgs = final; };
   elyterminal = final.callPackage ./elyterminal { };
   elyoffice = final.callPackage ./elyoffice { };
   glide-browser = final.wrapFirefox (final.callPackage ./glide { }) {
