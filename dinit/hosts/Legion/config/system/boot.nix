@@ -26,6 +26,8 @@
     "kvm-intel"
     "uinput"
     "bluetooth"
+    # CUDA/Proton 早期加载；nvidia 模块也有 softdep，这里显式保证时序。
+    "nvidia_uvm"
     # Proton/Wine 同步（原配置也会加载它）
     "ntsync"
     # mihomo TUN 模式需要 tun 驱动和 /dev/net/tun
@@ -80,4 +82,16 @@
   # 的 max 保留给 Mech，Legion 用默认值。timeout 0 表示不等待直接启动。
   boot.loader.consoleMode = lib.mkForce "keep";
   boot.loader.timeout = lib.mkForce 0;
+
+  # UKI 的 .splash 用 Legion 原生 1920x1080；共享默认是 1280x720，
+  # 在这块屏上会被拉宽发糊。
+  boot.loader.uki.splash = lib.mkForce (
+    pkgs.runCommand "legion-uki-splash.bmp" {
+      nativeBuildInputs = [ pkgs.imagemagick ];
+    } ''
+      convert -size 1920x1080 xc:black \
+        \( ${pkgs.nixos-icons}/share/icons/hicolor/1024x1024/apps/nix-snowflake-white.png \
+        -resize 220x220 \) -gravity center -composite "$out"
+    ''
+  );
 }

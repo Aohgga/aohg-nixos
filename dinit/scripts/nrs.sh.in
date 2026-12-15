@@ -107,6 +107,38 @@ toplevel_of() {
   readlink -f "$dir/result-sys"
 }
 
+# 启动时 source 的 /etc/nrs/bootloader.conf 属于当前已激活系统；新构建的
+# bootloader.conf 要等 activation 后才替换 /etc，所以 build/switch/boot
+# 必须再从新 toplevel 的 etc 里读一次，否则 loader.conf 永远晚一代。
+load_new_bootloader_conf() {
+  local tl conf p
+  tl=$(toplevel_of 2>/dev/null || true)
+  [ -n "$tl" ] || return 0
+  conf=""
+  if [ -r "$tl/etc/nrs/bootloader.conf" ]; then
+    conf="$tl/etc/nrs/bootloader.conf"
+  else
+    while IFS= read -r p; do
+      if [ -r "$p/etc/nrs/bootloader.conf" ]; then
+        conf="$p/etc/nrs/bootloader.conf"
+        break
+      fi
+    done < <(nix-store -q --references "$tl" 2>/dev/null)
+  fi
+  [ -n "$conf" ] || return 0
+  # shellcheck disable=SC1090
+  . "$conf"
+  keep="${NRS_KEEP:-$max_generations}"
+  base="${NRS_BOOT_BASE:-$install_base}"
+  entry_dir="${NRS_ENTRY_DIR:-$entries_dir}"
+  loader_conf="${NRS_LOADER_CONF:-$loader_conf_path}"
+  history="${NRS_HISTORY:-$history_path}"
+  pending="${NRS_PENDING:-$pending_path}"
+  system_profile="${NRS_SYSTEM_PROFILE:-$system_profile_path}"
+  timeout="${NRS_TIMEOUT:-$timeout}"
+  console_mode="${NRS_CONSOLE_MODE:-$console_mode}"
+}
+
 do_build() {
   cd "$dir"
   # 通过 nom 渲染 nix 日志，除非 NRS_NOM=0（或没装 nom）。
@@ -118,6 +150,7 @@ do_build() {
   fi
   # toplevel 单独构建/链接为 result-sys（activate 与 nix-env 需要它）。
   nix-build profiles/system.nix -A toplevel --arg profile "$profile" -o result-sys >/dev/null
+  load_new_bootloader_conf
 }
 
 do_check() {
@@ -163,7 +196,7 @@ set_loader_default() {
   {
     echo "default $entry"
     echo "timeout ${timeout:-3}"
-    echo "console-mode ${console_mode:-keep}"
+    echo "console-mode ${console_mode:-max}"
   } | sudo tee -a "$loader_conf" >/dev/null
 }
 
@@ -191,6 +224,9 @@ prune() {
     sudo rm -f "$entry_dir/dinit-gen-$old_gen.conf"
     sudo rm -rf "$base/gen-$old_gen"
   done
+  # 旧 systemd 版本遗留的条目也会留在启动菜单里，一并清掉。
+  sudo rm -f "$entry_dir"/nixos-generation-*.conf
+  sudo rm -f /boot/EFI/Linux/nixos-generation-*.efi
 }
 
 install_boot() {
@@ -218,6 +254,8 @@ install_boot() {
         set_loader_default "$last_gen"
         write_boot_pending "$tl" "$prev_default"
       fi
+      # 复用已有 generation 时也清理旧条目，否则旧 systemd 启动项仍在菜单里。
+      prune "$last_gen"
       installed_gen="$last_gen"
       installed_entry="dinit-gen-$last_gen.conf"
       reused=1
