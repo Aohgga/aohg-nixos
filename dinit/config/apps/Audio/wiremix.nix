@@ -3,7 +3,7 @@
   environment.systemPackages = [
     pkgs.wiremix
   ];
-    aohg.persistence.home.directories = [
-      ".local/state/wireplumber"
-    ];
+  aohg.persistence.home.directories = [
+    ".local/state/wireplumber"
+  ];
 }

@@ -2,7 +2,49 @@
 { config, lib, pkgs, ... }:
 let
   h = import ./services-lib.nix { inherit config lib pkgs; };
-  inherit (h) cfg mdevd udev dbus getty polkit seatd elogind greetd accounts nm rtkit plymouth vtGuard tasks localFs greetdConfig bootStamp accountsCommand dbusUnit polkitDeps seatdDeps elogindDeps dbusCommand mdevdCommand coldplugCommand mdevdDeps mdevdWaits deviceWait deviceTriggerWait greetdPrelude dbusDeps dbusWaits gettyDeps gettyCommand gettyService taskOpt earlyTargetDeps localTargetDeps loginTargetDeps gettyServices;
+  inherit (h)
+    cfg
+    mdevd
+    udev
+    dbus
+    getty
+    polkit
+    seatd
+    elogind
+    greetd
+    accounts
+    nm
+    rtkit
+    plymouth
+    vtGuard
+    tasks
+    localFs
+    greetdConfig
+    bootStamp
+    accountsCommand
+    dbusUnit
+    polkitDeps
+    seatdDeps
+    elogindDeps
+    dbusCommand
+    mdevdCommand
+    coldplugCommand
+    mdevdDeps
+    mdevdWaits
+    deviceWait
+    deviceTriggerWait
+    greetdPrelude
+    dbusDeps
+    dbusWaits
+    gettyDeps
+    gettyCommand
+    gettyService
+    taskOpt
+    earlyTargetDeps
+    localTargetDeps
+    loginTargetDeps
+    gettyServices
+    ;
 in
 {
   config = lib.mkIf cfg.enable {

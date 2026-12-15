@@ -12,7 +12,49 @@
 }:
 let
   h = import ./services-lib.nix { inherit config lib pkgs; };
-  inherit (h) cfg mdevd udev dbus getty polkit seatd elogind greetd accounts nm rtkit plymouth vtGuard tasks localFs greetdConfig bootStamp accountsCommand dbusUnit polkitDeps seatdDeps elogindDeps dbusCommand mdevdCommand coldplugCommand mdevdDeps mdevdWaits deviceWait deviceTriggerWait greetdPrelude dbusDeps dbusWaits gettyDeps gettyCommand gettyService taskOpt earlyTargetDeps localTargetDeps loginTargetDeps gettyServices;
+  inherit (h)
+    cfg
+    mdevd
+    udev
+    dbus
+    getty
+    polkit
+    seatd
+    elogind
+    greetd
+    accounts
+    nm
+    rtkit
+    plymouth
+    vtGuard
+    tasks
+    localFs
+    greetdConfig
+    bootStamp
+    accountsCommand
+    dbusUnit
+    polkitDeps
+    seatdDeps
+    elogindDeps
+    dbusCommand
+    mdevdCommand
+    coldplugCommand
+    mdevdDeps
+    mdevdWaits
+    deviceWait
+    deviceTriggerWait
+    greetdPrelude
+    dbusDeps
+    dbusWaits
+    gettyDeps
+    gettyCommand
+    gettyService
+    taskOpt
+    earlyTargetDeps
+    localTargetDeps
+    loginTargetDeps
+    gettyServices
+    ;
 in
 {
   config = lib.mkIf cfg.enable {
@@ -146,8 +188,6 @@ in
           enable = false;
         };
 
-
-
         # sysklogd 2.8 reads /proc/kmsg itself (-k keeps the kernel facility),
         # so no separate klogd is needed.  -F keeps it in the foreground for
         # dinit to supervise.  Everything syslog(3)-using programs write lands
@@ -164,7 +204,6 @@ in
           "restart-delay" = 1;
           "log-type" = "buffer";
         };
-
 
         # mount everything in /etc/fstab that stage 1 did not mount; this has
         # to run after the device manager so by-uuid/by-label paths exist.
