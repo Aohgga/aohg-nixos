@@ -4,5 +4,6 @@
   aohg.services.jellyfin = {
     user = config.aohg.user.name;
     dataDir = "/data/jellyfin";
+    openFirewall = true;
   };
 }

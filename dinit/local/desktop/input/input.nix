@@ -93,7 +93,12 @@ in
     ];
 
     # uinput 规则属于 ydotool（只在 Legion 启用），放在主机层。
-    services.udev.packages = [ pkgs.steam-devices-udev-rules ];
+    # systemd 的 services.libinput.enable 会装 libinput 的 udev 规则；dinit
+    # 框架没有这个模块，这里至少把规则包补上。
+    services.udev.packages = [
+      pkgs.steam-devices-udev-rules
+      pkgs.libinput
+    ];
 
     environment.systemPackages = with pkgs; [
       fcitx5

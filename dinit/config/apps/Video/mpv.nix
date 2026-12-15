@@ -56,7 +56,7 @@
 
         "mpv-handler/config.toml".source = (pkgs.formats.toml { }).generate "mpv-handler.toml" (
           {
-            mpv = "/etc/profiles/per-user/${user}/bin/mpv";
+            mpv = "/run/current-system/sw/bin/mpv";
             ytdl = "${pkgs.yt-dlp}/bin/yt-dlp";
           }
           // lib.optionalAttrs (config.networking.proxy.default != null) {

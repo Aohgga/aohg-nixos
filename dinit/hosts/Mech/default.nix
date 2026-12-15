@@ -60,6 +60,7 @@
     # Mech 专属
     "/etc/lact"
     "/var/lib/flatpak"
+    "/var/lib/udisks2"
     # 日志持久化：/var/log 在 root 子卷里每次 wipe 会丢，bind 到 /persistent。
     "/var/log"
   ];
@@ -67,6 +68,7 @@
   # 应用配置按原配置逐个登记在各应用文件里）。
   aohg.persistence.home.directories = [
     ".local/share/flatpak"
+    ".local/share/backgrounds"
     ".var"
     "Applications"
     "Archive"
@@ -95,7 +97,7 @@
     _password_fallback=/persistent/secrets/user-password
     if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ]; then
       if ! ${pkgs.age}/bin/age -d -i /persistent/etc/ssh/ssh_host_ed25519_key \
-        ${config.aohg.secretsPath}/user-password.age > /run/agenix/user-password; then
+        ${config.aohg.secretsPath}/user-password.age > /run/agenix/user-password 2>/run/agenix/user-password.err; then
         cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
       fi
     else

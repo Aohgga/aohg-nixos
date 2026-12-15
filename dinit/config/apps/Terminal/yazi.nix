@@ -1,7 +1,11 @@
 # 用户模块：yazi 文件管理器。
 { pkgs, ... }:
 {
-  environment.systemPackages = [ pkgs.yazi ];
+  environment.systemPackages = [
+    (pkgs.yazi.override {
+      _7zz = pkgs._7zz-rar;
+    })
+  ];
   aohg.home =
     let
       toml = pkgs.formats.toml { };

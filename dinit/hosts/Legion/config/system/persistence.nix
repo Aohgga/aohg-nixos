@@ -27,6 +27,7 @@
     "/var/lib/logrotate"
     # sshd 主机密钥：/var 是 tmpfs，不持久化的话每次启动都会换密钥
     "/var/lib/sshd"
+    "/var/lib/dbus"
   ];
 
   aohg.persistence.home.root = "/persistent/home/${config.aohg.user.name}";
@@ -36,7 +37,7 @@
     _password_fallback=/persistent/secrets/user-password
     if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ]; then
       if ! ${pkgs.age}/bin/age -d -i /persistent/etc/ssh/ssh_host_ed25519_key \
-        ${config.aohg.secretsPath}/user-password.age > /run/agenix/user-password; then
+        ${config.aohg.secretsPath}/user-password.age > /run/agenix/user-password 2>/run/agenix/user-password.err; then
         cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
       fi
     else
@@ -64,6 +65,14 @@
     if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ] && [ ! -e /etc/ssh/ssh_host_ed25519_key ]; then
       cp /persistent/etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key
       chmod 0600 /etc/ssh/ssh_host_ed25519_key
+    fi
+    # dinit 的 openssh 实际读 HostKey=/var/lib/sshd/...，/etc/ssh 那份不够；
+    # Mech 的 stage2 已经这样迁移，Legion 也要复制到 /var/lib/sshd。
+    mkdir -p /var/lib/sshd
+    if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ] && [ ! -s /var/lib/sshd/ssh_host_ed25519_key ]; then
+      cp /persistent/etc/ssh/ssh_host_ed25519_key /var/lib/sshd/ssh_host_ed25519_key
+      cp /persistent/etc/ssh/ssh_host_ed25519_key.pub /var/lib/sshd/ssh_host_ed25519_key.pub 2>/dev/null || true
+      chmod 0600 /var/lib/sshd/ssh_host_ed25519_key
     fi
   '';
 }

@@ -3,6 +3,7 @@
 {
 
   services.openssh.settings.PasswordAuthentication = false;
+  services.openssh.settings.PermitRootLogin = "no";
 
   # 用 openresolv 代替 systemd-resolved。NetworkManager 里写死了
   # resolvconf 路径，NM 模块一旦启用本项就把 rc-manager 切到
