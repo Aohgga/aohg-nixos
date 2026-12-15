@@ -11,6 +11,7 @@ final: prev: {
   helium = final.callPackage ./helium { };
   miku-cursors = final.callPackage ./miku-cursors { };
   mouselook = final.callPackage ./mouselook { };
+  opencode-i18n-v2 = final.callPackage ./opencode-i18n-v2 { };
   unifontexmono = final.callPackage ./unifontexmono { };
   wqy-bitmap-song = final.callPackage ./wqy-bitmap-song { };
   zen-browser = final.callPackage ./zen { };

@@ -14,6 +14,7 @@
     ./Development/neovim.nix
     ./Development/nil.nix
     ./Development/nixd.nix
+    ./Development/opencode.nix
     ./Development/zed-editor.nix
     ./Education/ttyper.nix
     ./Game/prismlauncher.nix
