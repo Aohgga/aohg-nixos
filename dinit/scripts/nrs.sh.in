@@ -264,6 +264,10 @@ clear_boot_pending() {
 prune() {
   local max=$1 keep_from old
   keep_from=$((max - keep + 1))
+  # systemd 旧条目和 dinit 的 generation 历史无关；即使 history 暂时
+  # 不存在也要清理，否则 switch/boot 可能先在这里提前返回。
+  sudo rm -f "$entry_dir"/nixos-*.conf
+  sudo rm -f /boot/EFI/Linux/nixos-*.efi
   [ -f "$history" ] || return 0
   old=$(awk -F'|' -v k="$keep_from" 'NF >= 4 && ($2 + 0) < k { print $2 }' "$history" | sort -n -u)
   for old_gen in $old; do
@@ -271,10 +275,6 @@ prune() {
     sudo rm -f "$entry_dir/dinit-gen-$old_gen.conf"
     sudo rm -rf "$base/gen-$old_gen"
   done
-  # 旧 systemd 版本的条目实际是 nixos-<hash>.conf（UKI 文件同名 .efi），
-  # 不是 nixos-generation-*；按 nixos-* 匹配才能真正清掉。
-  sudo rm -f "$entry_dir"/nixos-*.conf
-  sudo rm -f /boot/EFI/Linux/nixos-*.efi
 }
 
 install_boot() {
