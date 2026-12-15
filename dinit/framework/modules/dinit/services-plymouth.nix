@@ -2,7 +2,49 @@
 { config, lib, pkgs, ... }:
 let
   h = import ./services-lib.nix { inherit config lib pkgs; };
-  inherit (h) cfg mdevd udev dbus getty polkit seatd elogind greetd accounts nm rtkit plymouth vtGuard tasks localFs greetdConfig bootStamp accountsCommand dbusUnit polkitDeps seatdDeps elogindDeps dbusCommand mdevdCommand coldplugCommand mdevdDeps mdevdWaits deviceWait deviceTriggerWait greetdPrelude dbusDeps dbusWaits gettyDeps gettyCommand gettyService taskOpt earlyTargetDeps localTargetDeps loginTargetDeps gettyServices;
+  inherit (h)
+    cfg
+    mdevd
+    udev
+    dbus
+    getty
+    polkit
+    seatd
+    elogind
+    greetd
+    accounts
+    nm
+    rtkit
+    plymouth
+    vtGuard
+    tasks
+    localFs
+    greetdConfig
+    bootStamp
+    accountsCommand
+    dbusUnit
+    polkitDeps
+    seatdDeps
+    elogindDeps
+    dbusCommand
+    mdevdCommand
+    coldplugCommand
+    mdevdDeps
+    mdevdWaits
+    deviceWait
+    deviceTriggerWait
+    greetdPrelude
+    dbusDeps
+    dbusWaits
+    gettyDeps
+    gettyCommand
+    gettyService
+    taskOpt
+    earlyTargetDeps
+    localTargetDeps
+    loginTargetDeps
+    gettyServices
+    ;
 in
 {
   config = lib.mkIf cfg.enable {
@@ -169,16 +211,15 @@ in
           enable = !greetd.enable;
           type = "scripted";
           command = pkgs.writeShellScript "plymouth-quit" ''
-            # never hang the boot if the daemon stops answering: greetd
-            # waits-for this service
-            ${pkgs.coreutils}/bin/timeout 5 ${plymouth.package}/bin/plymouth quit${lib.optionalString greetd.enable " --retain-splash"} 2>/dev/null || true
-            # last resort if the daemon is wedged: the greeter needs DRM
+            # ask plymouthd to exit gracefully, but don't block boot for
+            # seconds waiting on splash teardown; greetd needs the DRM device.
+            ${pkgs.coreutils}/bin/timeout 1 ${plymouth.package}/bin/plymouth quit${lib.optionalString greetd.enable " --retain-splash"} 2>/dev/null || true
             i=0
-            while [ "$i" -lt 20 ] && ${pkgs.procps}/bin/pgrep -x plymouthd >/dev/null 2>&1; do
+            while [ "$i" -lt 10 ] && ${pkgs.procps}/bin/pgrep -x plymouthd >/dev/null 2>&1; do
               i=$((i + 1))
-              ${pkgs.coreutils}/bin/sleep 0.1
+              ${pkgs.coreutils}/bin/sleep 0.05
             done
-            ${pkgs.procps}/bin/pkill -x plymouthd 2>/dev/null || true
+            ${pkgs.procps}/bin/pkill -9 -x plymouthd 2>/dev/null || true
             # temporary: expose plymouthd's stream trace for debugging
             if [ -r /run/plymouth/trace.log ]; then
               ${pkgs.coreutils}/bin/cp /run/plymouth/trace.log /run/plymouth/trace-public.log 2>/dev/null || true

@@ -36,9 +36,10 @@ let
     { name = "help"; desc = "显示本帮助"; }
   ];
 
-  # 名字列宽 14，与原来的 usage 对齐一致。
+  maxNameWidth =
+    lib.foldl' (m: o: lib.max m (builtins.stringLength o.name)) 0 ops;
   usageLine =
-    o: "    ${o.name}${lib.strings.replicate (14 - builtins.stringLength o.name) " "}${o.desc}";
+    o: "    ${o.name}${lib.strings.replicate (maxNameWidth - builtins.stringLength o.name + 2) " "}${o.desc}";
   usageBlock = builtins.concatStringsSep "\n" (map usageLine ops);
 
   subcommands = builtins.concatStringsSep " " (map (o: o.name) ops);
@@ -46,7 +47,7 @@ let
   fishCompletions = builtins.concatStringsSep "\n" (
     map (o: "complete -c nrs -f -n '__fish_use_subcommand' -a ${o.name} -d '${o.desc}'") ops
     ++ [
-      "complete -c nrs -f -n '__fish_seen_subcommand_from bump' -a '(cat \"$NRS_DIR/pkgs/updatable.txt\" 2>/dev/null; cat \"$HOME/.config/aohg-nixos/dinit/pkgs/updatable.txt\" 2>/dev/null)'"
+      "complete -c nrs -f -n '__fish_seen_subcommand_from bump' -a '(cat \"$NRS_DIR/pkgs/updatable.txt\" \"$REPO/pkgs/updatable.txt\" \"$HOME/.config/aohg-nixos/dinit/pkgs/updatable.txt\" 2>/dev/null)'"
       "complete -c nrs -f -n '__fish_seen_subcommand_from rollback' -a '(cat /nix/var/nix/nrs/history 2>/dev/null | cut -d\"|\" -f2)'"
     ]
   );
@@ -88,7 +89,7 @@ in
 
   # 否则 writeTextDir 里的 share/bash-completion 不会被链接进 system profile。
   environment.pathsToLink = [ "/share/bash-completion" ];
-    aohg.persistence.home.directories = [
-      ".config/aohg-nixos"
-    ];
+  aohg.persistence.home.directories = [
+    ".config/aohg-nixos"
+  ];
 }

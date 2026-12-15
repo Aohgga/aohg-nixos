@@ -46,7 +46,8 @@ if [ -z "$profile" ]; then
   if [ -f "$dir/hosts/$host/profiles/$kind.nix" ]; then
     profile="./hosts/$host/profiles/$kind.nix"
   else
-    profile="./hosts/Legion/profiles/dsh.nix"
+    echo "nrs: 找不到 hosts/$host/profiles/$kind.nix（可用 PROFILE 或 NRS_PROFILE 指定）" >&2
+    exit 1
   fi
 fi
 
@@ -187,7 +188,6 @@ prune() {
   old=$(awk -F'|' -v k="$keep_from" 'NF >= 4 && ($2 + 0) < k { print $2 }' "$history" | sort -n -u)
   for old_gen in $old; do
     # 删除该 generation 的 entry 与内核/initrd 目录
-    # kernel/initrd 目录
     sudo rm -f "$entry_dir/dinit-gen-$old_gen.conf"
     sudo rm -rf "$base/gen-$old_gen"
   done
@@ -400,13 +400,12 @@ do_plan() {
 # ---- list / rollback / generations -----------------------------------
 
 do_list() {
-  local entries="" default="" current="" ts gen tl bf flavor mark
-  entries=$(sudo ls "$entry_dir" 2>/dev/null || true)
+  local default="" current="" ts gen tl _bf mark
   default=$(sudo sed -n 's/^default[[:space:]]*//p' "$loader_conf" 2>/dev/null || true)
   current=$(readlink -f /run/current-system 2>/dev/null || true)
   if [ -f "$history" ] && [ -s "$history" ]; then
     printf '%s%3s  %-16s  %s\n' " " "gen" "installed" "toplevel"
-    while IFS='|' read -r ts gen tl bf; do
+    while IFS='|' read -r ts gen tl _bf; do
       [ -n "$gen" ] || continue
       mark=" "
       [ "$tl" = "$current" ] && mark="*"
@@ -426,7 +425,7 @@ do_list() {
 
 do_rollback() {
   need_root
-  local cur target line ts gen tl bf
+  local cur target line ts gen tl _bf
   cur=$(sudo sed -n 's/^default[[:space:]]*//p' "$loader_conf" 2>/dev/null \
     | sed -n 's/.*gen-\([0-9][0-9]*\)\.conf/\1/p' || true)
   [ -n "$cur" ] || cur=$(max_gen)
@@ -438,7 +437,7 @@ do_rollback() {
       | sort -t'|' -k2,2n | tail -n 1)
   fi
   [ -n "$line" ] || die "没有可回滚的上一代（当前 $cur）"
-  IFS='|' read -r ts gen tl bf <<<"$line"
+  IFS='|' read -r ts gen tl _bf <<<"$line"
   if sudo test -f "$entry_dir/dinit-gen-$gen.conf"; then
     set_loader_default "$gen"
   else

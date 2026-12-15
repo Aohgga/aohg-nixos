@@ -74,7 +74,7 @@ let
       _missing=
 ${lib.concatMapStrings (fs:
   lib.optionalString (lib.hasPrefix "/dev/" fs.device)
-    "      [ -e ${lib.escapeShellArg fs.device} ] || _missing=1\n") (lib.attrValues config.fileSystems)}
+    "      if [ ! -e ${lib.escapeShellArg fs.device} ] && ! mountpoint -q ${lib.escapeShellArg fs.mountPoint}; then _missing=1; fi\n") (lib.attrValues config.fileSystems)}
       [ -z "$_missing" ] && break
       ${pkgs.coreutils}/bin/sleep 0.1
       _i=$((_i + 1))
@@ -220,5 +220,47 @@ ${lib.concatMapStrings (fs:
   );
 in
 {
-  inherit cfg mdevd udev dbus getty polkit seatd elogind greetd accounts nm rtkit plymouth vtGuard tasks localFs greetdConfig bootStamp accountsCommand dbusUnit polkitDeps seatdDeps elogindDeps dbusCommand mdevdCommand coldplugCommand mdevdDeps mdevdWaits deviceWait deviceTriggerWait greetdPrelude dbusDeps dbusWaits gettyDeps gettyCommand gettyService taskOpt earlyTargetDeps localTargetDeps loginTargetDeps gettyServices;
+  inherit
+    cfg
+    mdevd
+    udev
+    dbus
+    getty
+    polkit
+    seatd
+    elogind
+    greetd
+    accounts
+    nm
+    rtkit
+    plymouth
+    vtGuard
+    tasks
+    localFs
+    greetdConfig
+    bootStamp
+    accountsCommand
+    dbusUnit
+    polkitDeps
+    seatdDeps
+    elogindDeps
+    dbusCommand
+    mdevdCommand
+    coldplugCommand
+    mdevdDeps
+    mdevdWaits
+    deviceWait
+    deviceTriggerWait
+    greetdPrelude
+    dbusDeps
+    dbusWaits
+    gettyDeps
+    gettyCommand
+    gettyService
+    taskOpt
+    earlyTargetDeps
+    localTargetDeps
+    loginTargetDeps
+    gettyServices
+    ;
 }

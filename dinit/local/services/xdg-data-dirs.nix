@@ -1,8 +1,7 @@
 # 把 XDG 用户目录链接到持久化数据盘（tmpfs home 的机器）。
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   cfg = config.aohg.services.xdg-data-dirs;
-  links = lib.concatMapStrings (d: "\"$home/${d}\" ") cfg.directories;
 in
 {
   options.aohg.services.xdg-data-dirs = {
@@ -53,18 +52,33 @@ in
 
   config = lib.mkIf cfg.enable {
     dinit.tasks.xdg-data-dirs = {
-      command = ''
-        home=${cfg.home}
-        for d in ${lib.concatStringsSep " " cfg.directories}; do
-          rm -rf "$home/$d"
-          ln -sfn ${cfg.dataDir}/"$d" "$home/$d"
+      command = pkgs.writeShellScript "xdg-data-dirs" ''
+        set -eu
+        home=${lib.escapeShellArg cfg.home}
+        data_dir=${lib.escapeShellArg cfg.dataDir}
+        owner=${lib.escapeShellArg "${cfg.user}:${cfg.group}"}
+        link_dir() {
+          target=$1
+          source=$2
+          if [ -L "$target" ]; then
+            ${pkgs.coreutils}/bin/rm -f -- "$target"
+          elif [ -e "$target" ]; then
+            if [ -d "$target" ] && [ -z "$(${pkgs.coreutils}/bin/ls -A -- "$target")" ]; then
+              ${pkgs.coreutils}/bin/rmdir -- "$target"
+            else
+              echo "xdg-data-dirs: 跳过已存在路径 $target" >&2
+              return 0
+            fi
+          fi
+          ${pkgs.coreutils}/bin/ln -sfn -- "$source" "$target"
+          ${pkgs.coreutils}/bin/chown -h "$owner" "$target" || true
+        }
+        for d in ${lib.escapeShellArgs cfg.directories}; do
+          link_dir "$home/$d" "$data_dir/$d"
         done
-        rm -rf "$home/data"
-        ln -sfn ${cfg.dataDir} "$home/data"
-        mkdir -p "$home/.local/share"
-        rm -rf "$home/.local/share/backgrounds"
-        ln -sfn ${cfg.dataDir}/${cfg.wallpapers} "$home/.local/share/backgrounds"
-        chown -h ${cfg.user}:${cfg.group} ${links}"$home/data" "$home/.local/share/backgrounds" || true
+        link_dir "$home/data" "$data_dir"
+        ${pkgs.coreutils}/bin/mkdir -p -- "$home/.local/share"
+        link_dir "$home/.local/share/backgrounds" "$data_dir"/${lib.escapeShellArg cfg.wallpapers}
       '';
       depends-on = [ "local-fs" ];
     };

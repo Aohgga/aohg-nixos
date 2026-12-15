@@ -14,6 +14,7 @@ let
     cp -r ${shell}/lib/node_modules/@kihara777/dsh-nixos-shell "$out/lib/node_modules/@kihara777/"
     chmod -R u+w "$out"
     pkg="$out/lib/node_modules/@kihara777/dsh-nixos-shell"
+    chmod 0755 "$pkg/bin/nixkits-sudo-exec.js"
     ${dshPkgs.jq}/bin/jq '
       . + {dsh: {bundle: {patch: "./nixos-shell.patch.yml"}}}
       | .engines = ((.engines // {}) + {dsh: "${runtime.version}"})

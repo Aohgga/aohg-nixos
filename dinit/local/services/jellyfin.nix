@@ -31,27 +31,27 @@ in
     };
 
     dataDir = mkOption {
-      type = types.path;
+      type = types.str;
       default = "/var/lib/jellyfin";
       description = "数据目录，传给 `--datadir`。";
     };
 
     configDir = mkOption {
-      type = types.path;
+      type = types.str;
       default = "${cfg.dataDir}/config";
       defaultText = literalExpression ''"''${cfg.dataDir}/config"'';
       description = "配置目录，传给 `--configdir`。";
     };
 
     cacheDir = mkOption {
-      type = types.path;
+      type = types.str;
       default = "${cfg.dataDir}/cache";
       defaultText = literalExpression ''"''${cfg.dataDir}/cache"'';
       description = "缓存目录，传给 `--cachedir`。";
     };
 
     logDir = mkOption {
-      type = types.path;
+      type = types.str;
       default = "${cfg.dataDir}/log";
       defaultText = literalExpression ''"''${cfg.dataDir}/log"'';
       description = "日志目录，传给 `--logdir`。";

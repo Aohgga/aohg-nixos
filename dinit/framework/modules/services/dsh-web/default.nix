@@ -117,7 +117,10 @@ in
       "working-dir" = workspace;
       "env-file" = "/etc/dsh/env";
       depends-on = [ "tmpfiles" ];
-      waits-for = [ "local-fs" ];
+      waits-for =
+        [ "local-fs" ]
+        ++ lib.optionals (config.dinit.services ? NetworkManager) [ "NetworkManager" ]
+        ++ lib.optionals (config.dinit.services ? mihomo) [ "mihomo" ];
       restart = true;
       "restart-delay" = 1;
       "log-type" = "buffer";
