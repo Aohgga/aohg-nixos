@@ -32,6 +32,13 @@ jobs:
           nix-instantiate default.nix \
             -A "nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel"
 
+      - name: Evaluate dinit/${{ matrix.host }} console
+        run: |
+          cd dinit
+          nix-instantiate profiles/system.nix \
+            --arg profile "./hosts/${{ matrix.host }}/profiles/console.nix" \
+            -A bootFiles
+
       - name: Evaluate systemd/${{ matrix.host }}
         run: |
           cd systemd
@@ -105,22 +112,26 @@ jobs:
         run: |
           cd dinit
           for host in Mech Legion; do
-            nix-build --no-out-link profiles/system.nix \
-              --arg profile "./hosts/$host/profiles/dsh.nix" \
-              -A bootFiles \
-              -A sys.config.system.build.dinitCheck \
-              -A sys.config.system.build.dinitCgroupSetup \
-              -A sys.config.boot.init
+            for profile in dsh console; do
+              nix-build --no-out-link profiles/system.nix \
+                --arg profile "./hosts/$host/profiles/$profile.nix" \
+                -A bootFiles \
+                -A sys.config.system.build.dinitCheck \
+                -A sys.config.system.build.dinitCgroupSetup \
+                -A sys.config.boot.init
+            done
           done
 
       - name: Check generated shell scripts
         run: |
           cd dinit
           for host in Mech Legion; do
-            for attr in sys.config.boot.init sys.config.system.build.dinitCgroupSetup; do
-              out=$(nix-build --no-out-link profiles/system.nix \
-                --arg profile "./hosts/$host/profiles/dsh.nix" -A "$attr")
-              bash -n "$out"
+            for profile in dsh console; do
+              for attr in sys.config.boot.init sys.config.system.build.dinitCgroupSetup; do
+                out=$(nix-build --no-out-link profiles/system.nix \
+                  --arg profile "./hosts/$host/profiles/$profile.nix" -A "$attr")
+                bash -n "$out"
+              done
             done
           done
 
