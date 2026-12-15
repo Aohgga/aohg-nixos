@@ -43,13 +43,11 @@
 - 移除 `dinit.legacy`、`dinit.ttys`、`dinit.failOnLegacyServices` 兼容选项及相关断言、
   生成逻辑；框架测试改用真实的 `dinit.services`。
 
-## CI、样式与主机
+## CI 与样式
 
 - CI 对 `dinit/scripts/*.in` 执行 `bash -n`，并新增 shellcheck 检查 dinit 脚本、主题脚本
   和 `nrs.sh.in`。
 - 清理若干文件的缩进、空行和过时注释，无逻辑变化。
-- Mech 混合模式下 umbriel 通过 `[drm] ignored_pci_addresses = ["0000:00:02.0"]`
-  忽略 Intel 核显，只使用 NVIDIA；接在 Intel 上的 `eDP-1` 此时不会由 umbriel 驱动。
 
 ## 验证
 

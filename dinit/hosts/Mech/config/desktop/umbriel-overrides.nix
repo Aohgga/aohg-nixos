@@ -3,10 +3,6 @@
 {
   programs.umbriel.settings = {
 
-      # 混合模式下 i915 是自动发现的主 GPU；按官方 [drm] 配置忽略 Intel，
-      # 让 umbriel 只使用 NVIDIA 显卡。
-      drm.ignored_pci_addresses = [ "0000:00:02.0" ];
-
       output = {
         "eDP-1" = {
           enabled = true;
