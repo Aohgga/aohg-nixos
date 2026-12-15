@@ -121,7 +121,11 @@ let
       target="$home/${path}"
       ${pkgs.coreutils}/bin/mkdir -p "$(dirname "$target")"
       ${pkgs.coreutils}/bin/chown ${config.users.users.${user}.name}:${config.users.users.${user}.group} "$(dirname "$target")" || true
-      ${pkgs.coreutils}/bin/rm -f "$target"
+      if [ -d "$target" ] && [ ! -L "$target" ]; then
+        ${pkgs.coreutils}/bin/rm -rf -- "$target"
+      else
+        ${pkgs.coreutils}/bin/rm -f -- "$target"
+      fi
       ${pkgs.coreutils}/bin/ln -s ${lib.escapeShellArg (toString (fileSource path file))} "$target"
       ${pkgs.coreutils}/bin/chown -h ${config.users.users.${user}.name}:${config.users.users.${user}.group} "$target" || true
     '') files)}
@@ -159,10 +163,18 @@ in
     # bind 目标或直接 EBUSY；在构建期就报出来，别等到开机后。
     assertions = lib.mapAttrsToList (user: u: {
       assertion =
-        builtins.intersectAttrs (userFiles u)
-          (builtins.listToAttrs (map (p: lib.nameValuePair p true) config.aohg.persistence.home.files))
-        == { };
-      message = "用户 ${user} 的 home 部署路径同时登记在 aohg.persistence.home.files 里：bind mount 会挡住 home 文件链接";
+        let
+          deployed = builtins.attrNames (userFiles u);
+          persistedFiles = config.aohg.persistence.home.files;
+          persistedDirs = map (p: if builtins.isString p then p else p.directory)
+            config.aohg.persistence.home.directories;
+          persisted = persistedFiles ++ persistedDirs;
+          conflicts = path:
+            builtins.elem path persistedFiles
+            || builtins.any (p: p == path || lib.hasPrefix "${path}/" p) persisted;
+        in
+        !(builtins.any conflicts deployed);
+      message = "用户 ${user} 的 home 部署路径与 aohg.persistence.home.* 冲突：home 文件会挡住 bind mount 或直接 EBUSY";
     }) allUsers;
 
     dinit.tasks = lib.mapAttrs' (user: files: lib.nameValuePair "home-activate-${user}" {
