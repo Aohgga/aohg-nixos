@@ -26,8 +26,6 @@
     "kvm-intel"
     "uinput"
     "bluetooth"
-    # CUDA/Proton 早期加载；nvidia 模块也有 softdep，这里显式保证时序。
-    "nvidia_uvm"
     # Proton/Wine 同步（原配置也会加载它）
     "ntsync"
     # mihomo TUN 模式需要 tun 驱动和 /dev/net/tun
@@ -50,12 +48,31 @@
     "ideapad_laptop"
     "kvm_amd"
     "nouveau"
+    # nvidia 驱动改由 nvidia-load 在 greetd 之后加载，避免它进入 login
+    # 之前的关键路径（udev-settle / rcboot 都会被它拖到 ~4.5s）。
+    "nvidia"
+    "nvidia_modeset"
+    "nvidia_drm"
+    "nvidia_uvm"
   ];
 
   programs.modprobe.extraConfig = ''
     install ideapad_laptop ${pkgs.coreutils}/bin/true
     install kvm_amd ${pkgs.coreutils}/bin/true
   '';
+
+  # 把 NVIDIA 模块加载从 boot 关键路径挪到 greeter 启动之后。
+  # 显式 modprobe 不受 blacklist 影响。
+  dinit.services.nvidia-load = {
+    type = "scripted";
+    command = pkgs.writeShellScript "nvidia-load" ''
+      ${lib.getExe' pkgs.kmod "modprobe"} -a \
+        nvidia nvidia_modeset nvidia_drm nvidia_uvm || true
+    '';
+    depends-on = [ "greetd" ];
+    restart = false;
+    "log-type" = "buffer";
+  };
 
   # 登录横幅（getty 读取 /etc/issue）
 

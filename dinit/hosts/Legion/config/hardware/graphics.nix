@@ -23,5 +23,8 @@
     package = config.boot.kernelPackages.nvidiaPackages.legacy_580;
     kernelModule = "closed";
     modesetting.enable = true;
+    # NVIDIA 驱动探测约 4.4s，是当前 boot 的最长关键路径。Legion 的内屏
+    # 用 i915，greeter 不需要 nvidia；延后到 greetd 之后再加载，缩短启动。
+    bootKernelModules = false;
   };
 }

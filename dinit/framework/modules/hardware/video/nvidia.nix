@@ -140,6 +140,16 @@ in
       '';
     };
 
+    bootKernelModules = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Whether to add the NVIDIA kernel modules to `boot.kernelModules`.
+        Set to false to load them lazily (for example after greetd) when
+        the boot critical path is dominated by the NVIDIA driver probe.
+      '';
+    };
+
     gsp.enable = lib.mkOption {
       type = lib.types.bool;
       default = cfg.kernelModule == "open" || lib.versionAtLeast cfg.package.version "555";
@@ -236,12 +246,13 @@ in
       # Previously nvidia-uvm was explicitly loaded only when xorg was enabled:
       # https://github.com/NixOS/nixpkgs/pull/334340/commits/4548c392862115359e50860bcf658cfa8715bde9
       # We are now loading the module eagerly for all users of the open driver (including headless).
-      kernelModules = [
-        "nvidia"
-        "nvidia_modeset"
-        "nvidia_drm"
-      ]
-      ++ lib.optionals (cfg.kernelModule == "open") [ "nvidia_uvm" ];
+      kernelModules =
+        lib.optionals cfg.bootKernelModules [
+          "nvidia"
+          "nvidia_modeset"
+          "nvidia_drm"
+        ]
+        ++ lib.optionals (cfg.bootKernelModules && cfg.kernelModule == "open") [ "nvidia_uvm" ];
 
       kernelParams =
         lib.optionals (cfg.kernelModule == "open") [ "nvidia.NVreg_OpenRmEnableUnsupportedGpus=1" ]
