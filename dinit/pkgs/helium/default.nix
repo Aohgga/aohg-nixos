@@ -71,13 +71,13 @@
 
 let
   pname = "helium";
-  version = "0.23.1.1";
+  version = "0.23.4.1";
 
   suffix = "amd64";
 
   src = fetchurl {
     url = "https://github.com/imputnet/helium-linux/releases/download/${version}/helium-bin_${version}-1_${suffix}.deb";
-    sha256 = "sha256-YsWMtKYhbXzdgNcbKT/F3ssJHFknFvwJ8oQ/s+39ZG8=";
+    sha256 = "sha256-75EjIMbbC4bN+JEQUSlYcgk/ndOHXtzOXIuTeZyV2k0=";
   };
 
   inherit (lib) optional optionals makeLibraryPath makeSearchPathOutput makeBinPath;
