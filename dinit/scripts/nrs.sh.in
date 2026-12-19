@@ -641,7 +641,9 @@ do_update() {
   local rc=0
   # 用系统里的 tack（运行时依赖），TACK_NIX_CONF_TOKENS=1 复用
   # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
-  ( cd "$dir" && TACK_NIX_CONF_TOKENS=1 tack update ) || rc=1
+  # tack 的 HTTP 库没启用 socks，all_proxy=socks5 会让它回退直连 codeload；
+  # 去掉 all_proxy 才会走 https_proxy（mihomo 的 HTTP 代理）。
+  ( cd "$dir" && unset all_proxy ALL_PROXY && TACK_NIX_CONF_TOKENS=1 tack update ) || rc=1
   if load_updatable_pkgs; then
     BUMP_SHOW_HEADER=1
     bump_pkgs "${local_pkgs[@]}" || rc=1
