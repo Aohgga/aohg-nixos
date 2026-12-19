@@ -156,6 +156,8 @@ in
     boot.initrd.package = pkgs.makeInitrdNG {
       name = "initrd-" + config.boot.kernelPackages.kernel.name or "kernel";
       inherit (cfg) compressor compressorArgs prepend;
+      # 同上：显式给空 attrset，避免 symlinks 被 callPackage 填入 pkgs.symlinks。
+      symlinks = { };
       contents = map (
         { source, target }@pair: if target != null then pair else { inherit source; }
       ) cfg.contents;

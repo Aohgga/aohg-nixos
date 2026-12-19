@@ -405,6 +405,9 @@ let
     compressor = config.boot.initrd.compressor;
     compressorArgs = config.boot.initrd.compressorArgs;
     prepend = config.boot.initrd.prepend;
+    # nixpkgs 的 makeInitrdNG 新增 symlinks 参数后，callPackage 会把同名包
+    # pkgs.symlinks 自动填进去；显式给空 attrset 恢复原本的默认行为。
+    symlinks = { };
     contents = [
       {
         target = "/init";
