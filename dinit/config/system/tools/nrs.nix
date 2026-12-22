@@ -11,8 +11,17 @@
 let
   nrs = pkgs.writeShellScriptBin "nrs" (
     lib.replaceStrings
-      [ "#!/usr/bin/env bash\n" "@USAGE@" "@FLOCK@" ]
-      [ "" usageBlock "${pkgs.util-linux}/bin/flock" ]
+      [ "#!/usr/bin/env bash\n" "@USAGE@" "@FLOCK@" "@CURL@" "@JQ@" "@TAR@" "@XARGS@" "@FETCH_TOOLS@" ]
+      [
+        ""
+        usageBlock
+        "${pkgs.util-linux}/bin/flock"
+        "${pkgs.curl}/bin/curl"
+        "${pkgs.jq}/bin/jq"
+        "${pkgs.gnutar}/bin/tar"
+        "${pkgs.findutils}/bin/xargs"
+        "${pkgs.gzip}/bin:${pkgs.xz}/bin:${pkgs.bzip2}/bin:${pkgs.zstd}/bin"
+      ]
       (builtins.readFile ../../../scripts/nrs.sh.in)
   );
 
@@ -27,6 +36,7 @@ let
     { name = "generations"; desc = "列出 nrs 历史和 system profile 代际"; }
     { name = "diff"; desc = "构建新系统并对比当前系统的包变化"; }
     { name = "check"; desc = "只求值配置（不构建）"; }
+    { name = "fetch"; desc = "断点续传预下载构建所需的固定输出"; }
     { name = "verify"; desc = "装机后自检（aohg.home、持久化、服务等）"; }
     { name = "update"; desc = "tack update + 更新本地包"; }
     { name = "bump"; desc = "只更新 pkgs/updatable.txt 里的本地包"; }

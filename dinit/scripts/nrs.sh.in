@@ -94,6 +94,9 @@ usage() {
   NRS_DIFF=1       nrs bump/update 后打印完整 diff（默认只打 --stat）
   NRS_SKIP_HEALTH=1  nrs switch 不在提交 loader 默认项前运行 dinit-health
   NRS_LOCK_FILE    nrs 的并发锁文件（默认 $XDG_RUNTIME_DIR/nrs.lock）
+  NRS_PREFETCH=0   构建前跳过固定输出的断点续传预下载
+  NRS_FETCH_JOBS   预下载并行分块数（默认 6）
+  NRS_FETCH_CACHE  预下载缓存目录（默认 $XDG_CACHE_HOME/nrs/fetch）
 
 附加参数原样传给 nix-build（例如 --no-out-link、-L）。
 
@@ -157,9 +160,337 @@ load_new_bootloader_conf() {
   console_mode="${NRS_CONSOLE_MODE:-$console_mode}"
 }
 
+# ---- 断点续传预下载 --------------------------------------------------
+
+fetch_cache_root() {
+  printf '%s\n' "${NRS_FETCH_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/nrs/fetch}"
+}
+
+store_path_valid() {
+  [ -e "$1" ] && nix-store --verify-path "$1" >/dev/null 2>&1
+}
+
+sri_file_hash() {
+  nix hash file --type sha256 --sri "$1" 2>/dev/null
+}
+
+# 删除中断后留下的无效 store 输出（连同 Nix 的 .lock 文件）。
+drop_invalid_store_path() {
+  local p="$1"
+  if { [ -e "$p" ] || [ -L "$p" ]; } && ! nix-store --verify-path "$p" >/dev/null 2>&1; then
+    nix-store --delete "$p" "$p.lock" >/dev/null 2>&1 || true
+  fi
+}
+
+# 探测 URL 是否支持 Range，返回总字节数；不支持时返回非零。
+url_total_size() {
+  local url="$1" hdr total
+  hdr=$("@CURL@" -sS -L -r 0-0 -D - -o /dev/null --max-time 40 \
+    --retry 3 --retry-all-errors --retry-delay 1 "$url" 2>/dev/null) || return 1
+  total=$(printf '%s\n' "$hdr" | tr -d '\r' \
+    | sed -n 's/^[Cc]ontent-[Rr]ange: bytes 0-0\/\([0-9][0-9]*\).*/\1/p' \
+    | tail -n 1)
+  [ -n "$total" ] || return 1
+  printf '%s\n' "$total"
+}
+
+# 由 xargs 并行调用的单个分块；分块文件按 Range 起点续传。
+fetch_range_worker() {
+  local idx="$1" start="$2" end="$3"
+  local url="$NRS_FETCH_URL" parts="$NRS_FETCH_PARTS"
+  local file="$parts/$idx" expected=$((end - start + 1))
+  local have=0 stall=0 tries="${NRS_FETCH_TRIES:-10}" before cur
+  have=$(stat -c %s "$file" 2>/dev/null || echo 0)
+  while [ "$have" -lt "$expected" ]; do
+    before="$have"
+    cur=$((start + have))
+    "@CURL@" -sS -L --fail --connect-timeout 30 \
+      --speed-limit 1000 --speed-time 60 \
+      -r "$cur-$end" "$url" >> "$file" 2>>"$parts/$idx.log" || true
+    have=$(stat -c %s "$file" 2>/dev/null || echo 0)
+    if [ "$have" -gt "$expected" ]; then
+      : > "$file"
+      have=0
+    fi
+    [ "$have" -ge "$expected" ] && break
+    if [ "$have" -gt "$before" ]; then stall=0; else stall=$((stall + 1)); fi
+    if [ "$stall" -ge "$tries" ]; then
+      echo "nrs: 下载分块 $idx 连续失败 $stall 次，稍后让 Nix 继续" >&2
+      return 1
+    fi
+    sleep 1
+  done
+  return 0
+}
+
+download_ranges() {
+  local url="$1" out="$2" total="$3"
+  local chunk="${NRS_FETCH_CHUNK:-$((16 * 1024 * 1024))}"
+  local jobs="${NRS_FETCH_JOBS:-6}"
+  local parts="$out.parts"
+  local n=$(( (total + chunk - 1) / chunk ))
+  local i start end want file have tmp="$out.new"
+  if ! mkdir -p "$parts"; then return 1; fi
+  : > "$parts/todo"
+  for ((i = 0; i < n; i++)); do
+    start=$((i * chunk))
+    end=$((start + chunk - 1))
+    [ "$end" -ge "$total" ] && end=$((total - 1))
+    want=$((end - start + 1))
+    file="$parts/$i"
+    have=$(stat -c %s "$file" 2>/dev/null || echo 0)
+    if [ "$have" -gt "$want" ]; then
+      : > "$file"
+      have=0
+    fi
+    if [ "$have" -lt "$want" ]; then
+      printf '%s\t%s\t%s\n' "$i" "$start" "$end" >> "$parts/todo"
+    fi
+  done
+  if [ -s "$parts/todo" ]; then
+    echo "nrs: 下载 $(basename "$out")（$((total / 1048576))MB，$jobs 路断点续传）"
+    export NRS_FETCH_URL="$url" NRS_FETCH_PARTS="$parts"
+    export -f fetch_range_worker
+    if ! "@XARGS@" -P "$jobs" -n 3 bash -c 'fetch_range_worker "$0" "$1" "$2"' < "$parts/todo"; then
+      return 1
+    fi
+  fi
+  : > "$tmp"
+  for ((i = 0; i < n; i++)); do
+    file="$parts/$i"
+    if [ ! -f "$file" ]; then return 1; fi
+    cat "$file" >> "$tmp"
+  done
+  if [ "$(stat -c %s "$tmp")" != "$total" ]; then
+    echo "nrs: 分块拼接大小不符（$tmp）" >&2
+    return 1
+  fi
+  mv -f "$tmp" "$out"
+  rm -rf "$parts"
+  return 0
+}
+
+# 不支持 Range 的站点（例如 codeload 的源码归档）：整文件下载，失败重来。
+download_sequential() {
+  local url="$1" out="$2"
+  local tries="${NRS_FETCH_SEQ_TRIES:-5}" i=0
+  while [ "$i" -lt "$tries" ]; do
+    i=$((i + 1))
+    if "@CURL@" -sS -L --fail --connect-timeout 30 \
+      --speed-limit 1000 --speed-time 60 \
+      --retry 3 --retry-all-errors --retry-delay 2 \
+      -o "$out" "$url"; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+ensure_download() {
+  local url="$1" out="$2" total
+  mkdir -p "$(dirname "$out")" || return 1
+  if total=$(url_total_size "$url"); then
+    if [ -f "$out" ] && [ ! -d "$out.parts" ] \
+      && [ "$(stat -c %s "$out" 2>/dev/null || echo 0)" = "$total" ]; then
+      return 0
+    fi
+    if [ -d "$out.parts" ]; then
+      :
+    elif [ -f "$out" ]; then
+      rm -f "$out"
+    fi
+    download_ranges "$url" "$out" "$total"
+    return $?
+  fi
+  download_sequential "$url" "$out"
+}
+
+prefetch_flat() {
+  local outpath="$1" hash="$2" name="$3" urls="$4"
+  local cache fdir final url added ok=0
+  cache="$(fetch_cache_root)"
+  fdir="$cache/$(printf '%s' "$hash" | tr '/+=' '___')"
+  final="$fdir/$name"
+  mkdir -p "$fdir" || return 0
+  if [ -f "$final" ] && [ "$(sri_file_hash "$final")" = "$hash" ]; then
+    ok=1
+  else
+    rm -f "$final"
+    for url in $urls; do
+      if ensure_download "$url" "$final"; then
+        if [ "$(sri_file_hash "$final")" = "$hash" ]; then
+          ok=1
+          break
+        fi
+        echo "nrs: ${name} 校验失败，重试" >&2
+        rm -f "$final"
+        rm -rf "$final.parts"
+      fi
+    done
+  fi
+  if [ "$ok" = 0 ]; then
+    echo "nrs: 跳过 ${name}（断点续传失败，交给 Nix）" >&2
+    return 0
+  fi
+  drop_invalid_store_path "$outpath"
+  added=""
+  if ! added=$(nix-store --add-fixed sha256 "$final" 2>/dev/null); then
+    echo "nrs: 无法把 ${name} 加入 store，交给 Nix" >&2
+    return 0
+  fi
+  if [ "$added" = "$outpath" ]; then
+    echo "nrs: 已缓存 ${name}"
+  else
+    echo "nrs: 警告：${name} 加入 store 的路径与预期不同：$added" >&2
+  fi
+  return 0
+}
+
+prefetch_recursive() {
+  local outpath="$1" hash="$2" name="$3" urls="$4" strip="$5"
+  local cache fdir archive url tmp unpack outdir outbase count fn added ok=0
+  cache="$(fetch_cache_root)"
+  fdir="$cache/$(printf '%s' "$hash" | tr '/+=' '___')"
+  archive="$fdir/archive"
+  outbase="$name"
+  mkdir -p "$fdir" || return 0
+  for url in $urls; do
+    case "$url" in
+      *.zip|*.zip\?*) continue ;;
+    esac
+    if ! ensure_download "$url" "$archive"; then continue; fi
+    tmp=$(mktemp -d) || { continue; }
+    unpack="$tmp/unpack"
+    if ! mkdir -p "$unpack"; then rm -rf "$tmp"; continue; fi
+    if ! PATH="@FETCH_TOOLS@:$PATH" "@TAR@" -xf "$archive" -C "$unpack" \
+        --mode=+w --warning=no-timestamp 2>/dev/null; then
+      rm -rf "$tmp"
+      rm -f "$archive"
+      rm -rf "$archive.parts"
+      continue
+    fi
+    if ! count=$(ls -A "$unpack" | wc -l); then rm -rf "$tmp"; continue; fi
+    outdir="$tmp/$outbase"
+    if [ "$strip" = true ]; then
+      if [ "$count" -ne 1 ]; then rm -rf "$tmp"; continue; fi
+      if ! fn=$(ls -A "$unpack"); then rm -rf "$tmp"; continue; fi
+      if [ -f "$unpack/$fn" ]; then
+        if ! { mkdir "$outdir" && mv "$unpack/$fn" "$outdir/"; }; then
+          rm -rf "$tmp"
+          continue
+        fi
+      elif ! mv "$unpack/$fn" "$outdir"; then
+        rm -rf "$tmp"
+        continue
+      fi
+    elif ! mv "$unpack" "$outdir"; then
+      rm -rf "$tmp"
+      continue
+    fi
+    if ! chmod -R +w "$outdir" || ! chmod 755 "$outdir"; then
+      rm -rf "$tmp"
+      continue
+    fi
+    if [ "$(nix hash path --type sha256 --sri "$outdir" 2>/dev/null)" != "$hash" ]; then
+      echo "nrs: ${name} 源码校验失败（自定义 postFetch 或格式不支持），交给 Nix" >&2
+      rm -rf "$tmp"
+      rm -f "$archive"
+      rm -rf "$archive.parts"
+      continue
+    fi
+    drop_invalid_store_path "$outpath"
+    added=""
+    if ! added=$(nix-store --add-fixed --recursive sha256 "$outdir" 2>/dev/null); then
+      rm -rf "$tmp"
+      continue
+    fi
+    rm -rf "$tmp"
+    if [ "$added" = "$outpath" ]; then
+      echo "nrs: 已缓存 ${name}（源码）"
+    else
+      echo "nrs: 警告：${name} 源码加入 store 的路径与预期不同：$added" >&2
+    fi
+    ok=1
+    break
+  done
+  if [ "$ok" = 0 ]; then
+    echo "nrs: 跳过 ${name}（源码断点续传失败，交给 Nix）" >&2
+  fi
+  return 0
+}
+
+prefetch_one() {
+  local outpath="$1" hash="$2" name="$3" mode="$4" dl="$5" strip="$6" urls="$7"
+  case "$hash" in
+    sha256-*) ;;
+    *) return 0 ;;
+  esac
+  [ -n "$name" ] || return 0
+  if store_path_valid "$outpath"; then return 0; fi
+  if [ "$mode" = flat ] && [ "$dl" != true ]; then
+    prefetch_flat "$outpath" "$hash" "$name" "$urls"
+  elif [ "$mode" = recursive ] && [ "$dl" = true ]; then
+    prefetch_recursive "$outpath" "$hash" "$name" "$urls" "$strip"
+  fi
+  return 0
+}
+
+do_prefetch() {
+  [ "${NRS_PREFETCH:-1}" = 0 ] && return 0
+  local targets="" d build_drvs meta
+  targets=$( cd "$dir" && nix-instantiate profiles/system.nix \
+    -A bootFiles -A toplevel --arg profile "$profile" 2>/dev/null ) || targets=""
+  [ -n "$targets" ] || return 0
+  build_drvs=$(
+    for d in $targets; do
+      [ -n "$d" ] || continue
+      nix-store -r --dry-run "$d" 2>&1 || true
+    done | sed -n 's/^[[:space:]]*\(\/nix\/store\/[^[:space:]]*\.drv\)$/\1/p' | sort -u
+  ) || build_drvs=""
+  local -a drvs=()
+  while IFS= read -r d; do
+    [ -n "$d" ] && [ -f "$d" ] || continue
+    local hdr
+    if ! hdr=$(head -c 512 "$d" 2>/dev/null); then continue; fi
+    if grep -Eq '^Derive\(\[\("[^"]*","[^"]*","(r:)?[a-z0-9]+"' <<< "$hdr"; then
+      drvs+=("$d")
+    fi
+  done <<< "$build_drvs"
+  [ "${#drvs[@]}" -gt 0 ] || return 0
+  meta=$(nix derivation show "${drvs[@]}" 2>/dev/null | "@JQ@" -r '
+    .derivations | to_entries[] |
+    .key as $drv |
+    .value as $d |
+    (($d.outputs.out.hash // "") | select(startswith("sha256-"))) as $hash |
+    ([($d.structuredAttrs.urls // $d.env.urls // []) |
+      (if type == "array" then . else split(" ") end) |
+      .[]? |
+      select(type == "string" and test("^https?://"))] | join(" ")) as $urls |
+    select($urls != "") |
+    [
+      ($d.env.out // $d.structuredAttrs.out // ""),
+      $hash,
+      ($d.name // ""),
+      ($d.structuredAttrs.outputHashMode // ""),
+      (($d.structuredAttrs.downloadToTemp // $d.env.downloadToTemp // false) | tostring),
+      (($d.structuredAttrs.stripRoot // $d.env.stripRoot // false) | tostring),
+      $urls
+    ] | @tsv
+  ') || meta=""
+  [ -n "$meta" ] || return 0
+  local outpath hash name mode dl strip urls
+  while IFS=$'\t' read -r outpath hash name mode dl strip urls; do
+    [ -n "$outpath" ] || continue
+    prefetch_one "$outpath" "$hash" "$name" "$mode" "$dl" "$strip" "$urls" || true
+  done <<< "$meta"
+  return 0
+}
+
 do_build() {
   cd "$dir"
   local boot_link top_link out_args=() args=() a tmpdir
+  do_prefetch
   if [ "${op:-}" = "build" ]; then
     boot_link="$dir/result"
     top_link="$dir/result-sys"
@@ -216,6 +547,7 @@ check_config() {
 
 do_diff() {
   local new
+  do_prefetch
   new=$( cd "$dir" && nix build -f default.nix --no-link --print-out-paths \
     "nixosConfigurations.$host.config.system.build.toplevel" )
   nix store diff-closures "$(readlink -f /run/current-system)" "$new"
@@ -781,7 +1113,7 @@ fi
 # runtime directory (or /tmp when no session exists); NRS_LOCK_FILE can
 # point at a fixed path shared by root and unprivileged invocations.
 case "$op" in
-  build | boot | switch | rollback | gc | update | bump | diff | plan)
+  build | boot | switch | rollback | gc | update | bump | diff | plan | fetch)
     lock_file="${NRS_LOCK_FILE:-${XDG_RUNTIME_DIR:-/tmp}/nrs.lock}"
     exec 200>"$lock_file"
     if ! @FLOCK@ -n 200; then
@@ -819,6 +1151,9 @@ case "$op" in
     ;;
   check)
     do_check
+    ;;
+  fetch)
+    do_prefetch
     ;;
   verify)
     do_verify "$@"
