@@ -20,4 +20,15 @@
       gtk-font-name=苹方-简 10
     '';
   };
+
+  # 光标大小在 settings portal 下也需单独覆盖。
+  programs.dconf.profiles.user.databases = lib.mkBefore [
+    {
+      settings = {
+        "org/gnome/desktop/interface" = {
+          cursor-size = lib.gvariant.mkInt32 24;
+        };
+      };
+    }
+  ];
 }

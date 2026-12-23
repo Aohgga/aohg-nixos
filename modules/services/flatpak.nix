@@ -59,6 +59,10 @@ in
           "dbusd"
           "polkitd"
         ];
+        waits-for = [
+          "NetworkManager"
+          "mihomo"
+        ];
         "log-type" = "buffer";
       };
     })

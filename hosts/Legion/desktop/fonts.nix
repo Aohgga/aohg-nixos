@@ -215,4 +215,15 @@
     '';
   };
 
+  # GTK_USE_PORTAL=1 下 font-name/cursor-size 也走 dconf。
+  programs.dconf.profiles.user.databases = lib.mkBefore [
+    {
+      settings = {
+        "org/gnome/desktop/interface" = {
+          font-name = "WenQuanYi WenQuanYi Bitmap Song 12";
+          cursor-size = lib.gvariant.mkInt32 24;
+        };
+      };
+    }
+  ];
 }

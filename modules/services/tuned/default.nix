@@ -112,7 +112,19 @@ in
 
     dinit.services.tuned-ppd = lib.mkIf cfg.ppdSupport {
       type = "process";
-      command = "${cfg.package}/bin/tuned-ppd -l";
+      command = pkgs.writeShellScript "tuned-ppd-start" ''
+        # depends-on 只保证 tuned 进程启动，不保证它已持有 D-Bus 名称。
+        for _ in $(${pkgs.coreutils}/bin/seq 1 100); do
+          if ${pkgs.dbus}/bin/dbus-send --system --print-reply \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner string:com.redhat.tuned 2>/dev/null \
+            | ${pkgs.gnugrep}/bin/grep -q 'boolean true'; then
+            break
+          fi
+          ${pkgs.coreutils}/bin/sleep 0.2
+        done
+        exec ${cfg.package}/bin/tuned-ppd -l
+      '';
       depends-on = [ "tuned" ];
       waits-for = [ "upowerd" ];
       restart = true;

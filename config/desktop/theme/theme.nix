@@ -25,6 +25,14 @@ in
   programs.dconf.profiles.user.databases = [
     {
       settings = {
+        # GTK_USE_PORTAL=1 时 GTK 通过 settings portal 从 dconf 取值，
+        # 不会读取 /etc/xdg/gtk-*/settings.ini；这里保持两边一致。
+        "org/gnome/desktop/interface" = {
+          icon-theme = "Papirus";
+          cursor-theme = "Bibata-Modern-Ice";
+          cursor-size = lib.gvariant.mkInt32 20;
+          font-name = "苹方-简 10";
+        };
         "org/gnome/desktop/wm/preferences" = {
           button-layout = ":appmenu,minimize,maximize,close";
         };

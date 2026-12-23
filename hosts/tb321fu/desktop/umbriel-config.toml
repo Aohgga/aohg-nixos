@@ -165,7 +165,7 @@ tap_and_drag = true
 "Mod+7" = "workspace-switch --index 7"
 "Mod+8" = "workspace-switch --index 8"
 "Mod+9" = "workspace-switch --index 9"
-"Mod+A" = "window-toggle-maximize"
+"Mod+Alt+F" = "window-toggle-maximize"
 "Mod+Alt+Equal" = "window-modify-secondary-extent 0.1"
 "Mod+Alt+Minus" = "window-modify-secondary-extent -0.1"
 "Mod+Alt+R" = "window-cycle-secondary-extent"
@@ -339,6 +339,14 @@ cooldown_ms = 150
 
 [keybinds."Mod+WheelUp"]
 action = "workspace-previous"
+cooldown_ms = 150
+
+[keybinds."Mod+Shift+WheelDown"]
+action = "window-move-to-workspace-next"
+cooldown_ms = 150
+
+[keybinds."Mod+Shift+WheelUp"]
+action = "window-move-to-workspace-previous"
 cooldown_ms = 150
 
 [keybinds."Mod+X"]
