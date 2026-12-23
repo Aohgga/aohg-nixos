@@ -727,6 +727,9 @@ restart_changed() {
     esac
   done
   for n in $added; do
+    case "$n" in
+      home-activate-*) continue ;;
+    esac
     if [ "$dry_run" = 1 ]; then
       echo "nrs: 计划启动新服务 $n"
     else
@@ -735,6 +738,9 @@ restart_changed() {
     fi
   done
   for n in $changed; do
+    case "$n" in
+      home-activate-*) continue ;;
+    esac
     case "$protected" in
       *" $n "*)
         if [ "$dry_run" = 1 ]; then
@@ -758,6 +764,21 @@ restart_changed() {
   done
 }
 
+activate_home_tasks() {
+  local etc=$1 f n cmd
+  for f in "$etc"/boot.d/home-activate-*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    n=$(basename "$f")
+    cmd=$(sed -n 's/^command = //p' "$f")
+    [ -n "$cmd" ] || continue
+    # 这些是 boot.d 里的一次性 scripted 任务，且是 login-target 的依赖；
+    # 直接 stop/restart 会牵扯依赖链，状态也可能仍是 STARTED。
+    # 这里直接执行当前 generation 的激活脚本，与 hjem 的 oneshot 激活等价。
+    echo "nrs: 执行 home activation $n"
+    sudo "$cmd" >/dev/null 2>&1 || die "无法执行 home activation $n"
+  done
+}
+
 do_switch() {
   need_root
   do_build "$@"
@@ -776,6 +797,9 @@ do_switch() {
       die "cgroup setup 失败；loader 默认项保持不变"
     fi
     sudo rm -f /run/boot/cgroup-setup.failed
+  fi
+  if [ -n "$new_etc" ]; then
+    activate_home_tasks "$new_etc"
   fi
   if [ -n "$old_etc" ] && [ -n "$new_etc" ] && [ "$old_etc" != "$new_etc" ]; then
     restart_changed "$old_etc" "$new_etc"
