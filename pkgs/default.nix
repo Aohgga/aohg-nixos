@@ -71,6 +71,7 @@ in
         runShellcheck = false;
       };
   bookokrat = final.callPackage ./bookokrat { };
+  dsh = final.callPackage ./dsh { };
   dsh-tui = final.callPackage ./dsh-tui { pkgs = final; };
   elyterminal = final.callPackage ./elyterminal { rustPlatform = elyRustPlatform; };
   elyoffice = final.callPackage ./elyoffice { };

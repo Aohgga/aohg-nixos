@@ -37,6 +37,8 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
+      default = pkgs.dsh;
+      defaultText = lib.literalExpression "pkgs.dsh";
       example = lib.literalExpression "pkgs.dsh.dsh";
       description = "Package providing `bin/dsh`.";
     };
@@ -107,6 +109,9 @@ in
       )
       + "\n";
 
+    # DSH 长会话会撞上 Node 默认约 1.5 GiB 的堆上限；cgroup 上限是 4 GiB。
+    services.dsh-web.environment.NODE_OPTIONS = lib.mkDefault "--max-old-space-size=2560";
+
     dinit.tmpfiles.rules = [
       "d ${dshHome} 0700 ${cfg.user} ${cfg.group} -"
       "d ${workspace} 0700 ${cfg.user} ${cfg.group} -"
@@ -128,6 +133,7 @@ in
       ++ lib.optionals (config.dinit.services ? mihomo) [ "mihomo" ];
       restart = true;
       "restart-delay" = 1;
+      options = "no-new-privs";
       "log-type" = "buffer";
     };
   };

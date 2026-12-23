@@ -3,7 +3,6 @@
 {
   config,
   lib,
-  dshPkg,
   modules,
   ...
 }:
@@ -15,7 +14,6 @@
   services.dsh-web = {
     enable = true;
     dinit-health.enable = true;
-    package = dshPkg;
     profile = "nix-aohg";
     environment = lib.optionalAttrs (config.networking.proxy.default != null) {
       HTTP_PROXY = config.networking.proxy.default;
@@ -23,5 +21,4 @@
     };
   };
 
-  dinit.services.dsh-web.options = "no-new-privs";
 }
