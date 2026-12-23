@@ -1,0 +1,44 @@
+{
+  "$declared": {
+    "deepseek-harness": "github:moraxyc/deepseek-harness.nix",
+    "nixkits": "github:Kihara777/NixKits",
+    "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
+    "tb321fu": "github:Aohgga/tb321fu-nixos"
+  },
+  "deepseek-harness": {
+    "type": "github",
+    "owner": "moraxyc",
+    "repo": "deepseek-harness.nix",
+    "rev": "ca428ba0689fa1fc491308ac9d0986fbe4d65f99",
+    "narHash": "sha256-h8VQ7H7u3U5Xj2JxFLPaH43Xb/Q9iwM/IVBnaaMs7oI=",
+    "lastModified": 1797934161,
+    "public": true
+  },
+  "nixkits": {
+    "type": "github",
+    "owner": "Kihara777",
+    "repo": "NixKits",
+    "rev": "6be3a8c6b76110ba3f99f70d3bcf625cbc0fb6d8",
+    "narHash": "sha256-UvzCbvab/ZFl/zoskZqxOwmiyxz8DNExXUer1yapzKg=",
+    "lastModified": 1798014090,
+    "public": true
+  },
+  "nixpkgs": {
+    "type": "github",
+    "owner": "nixos",
+    "repo": "nixpkgs",
+    "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
+    "lastModified": 1797460341,
+    "public": true
+  },
+  "tb321fu": {
+    "type": "github",
+    "owner": "Aohgga",
+    "repo": "tb321fu-nixos",
+    "rev": "1915b1eb423e67cdfcc5c5c2d02646f488451cf1",
+    "narHash": "sha256-rAZxVXtEMJxF7KW0OUutlgICsi4Ta5IK4y1fKQRssRU=",
+    "lastModified": 1797958822,
+    "public": true
+  }
+}
