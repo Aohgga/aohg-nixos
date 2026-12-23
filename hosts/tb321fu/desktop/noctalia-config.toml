@@ -1,0 +1,60 @@
+[theme]
+source = "wallpaper"
+
+[theme.templates]
+builtin_ids = ["btop", "gtk3", "gtk4", "kcolorscheme", "kitty", "luciole"]
+enable_builtin_templates = true
+
+[theme.templates.user.fcitx5_mellow_conf]
+hook_async = false
+index = 3
+input_path = "~/.config/noctalia/templates/fcitx5-mellow/theme.conf"
+output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia-mellow/theme.conf"
+post_hook = 'bash "$HOME/.config/noctalia/templates/fcitx5-mellow/apply.sh" 13'
+
+[theme.templates.user.fcitx5_mellow_highlight]
+input_path = "~/.config/noctalia/templates/fcitx5-mellow/highlight.svg"
+output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia-mellow/highlight.svg"
+
+[theme.templates.user.fcitx5_mellow_panel]
+input_path = "~/.config/noctalia/templates/fcitx5-mellow/panel.svg"
+output_path = "$XDG_DATA_HOME/fcitx5/themes/noctalia-mellow/panel.svg"
+
+[theme.templates.user.papirus_nixos]
+input_path = "~/.config/noctalia/templates/papirus-nixos/colors"
+output_path = "~/.config/noctalia/templates/papirus-nixos/colors-final"
+post_hook = 'bash "$HOME/.config/noctalia/templates/papirus-nixos/apply.sh"'
+
+[theme.templates.user.umbriel_firefox_buttons]
+input_path = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/firefox-buttons-input.css"
+output_path = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/firefox-buttons.css"
+post_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/firefox-apply.sh"'
+pre_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/firefox-input.sh" > /dev/null'
+
+[theme.templates.user.umbriel_gtk3]
+input_path = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk3-buttons-input.css"
+output_path = "$XDG_CONFIG_HOME/gtk-3.0/colors.css"
+post_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/gtk3-apply.sh"'
+pre_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/gtk3-input.sh" > /dev/null'
+
+[theme.templates.user.umbriel_gtk4]
+input_path = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk4-input.css"
+output_path = "$XDG_CONFIG_HOME/gtk-4.0/umbriel.css"
+post_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-apply.sh"'
+pre_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-input.sh" > /dev/null'
+
+[theme.templates.user.umbriel_gtk4_extras]
+input_path = "$XDG_CACHE_HOME/noctalia/umbriel-gtk/gtk4-extras-input.css"
+output_path = "$XDG_CONFIG_HOME/gtk-4.0/umbriel-extras.css"
+post_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-apply.sh"'
+pre_hook = 'bash "$HOME/.config/noctalia/templates/umbriel-gtk/gtk4-input.sh" > /dev/null'
+
+[theme.templates.user.umbriel_palette]
+input_path = "$XDG_CONFIG_HOME/noctalia/templates/umbriel-palette/umbriel.toml"
+output_path = "$XDG_CONFIG_HOME/umbriel/noctalia.toml"
+
+# ktz8866 cannot be auto-associated with the DSI-1 connector on this
+# platform; without an explicit mapping Noctalia reports "brightness control
+# unavailable".
+[brightness.monitor.DSI-1]
+backlight_device = "ktz8866-backlight"

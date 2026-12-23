@@ -1,0 +1,56 @@
+# Mech 的主文件系统与 btrfs wipe 声明（共享）。
+{ config, lib, ... }:
+{
+  fileSystems = {
+    "/" = {
+      device = "/dev/disk/by-uuid/cbada62e-5ebd-4b9d-8a3f-a71a6a75ed98";
+      fsType = "btrfs";
+      options = [ "subvol=root" "compress=zstd:3" ];
+    };
+    "/nix" = {
+      device = "/dev/disk/by-uuid/cbada62e-5ebd-4b9d-8a3f-a71a6a75ed98";
+      fsType = "btrfs";
+      options = [ "subvol=nix" "compress=zstd:3" "noatime" ];
+    };
+    "/home" = {
+      device = "/dev/disk/by-uuid/a7d1b984-7af8-49f4-aefb-aa5f53a6c59b";
+      fsType = "btrfs";
+      neededForBoot = true;
+      options = [ "subvol=home-root" "compress=zstd:3" ];
+    };
+    "/boot" = {
+      device = "/dev/disk/by-uuid/12CE-A600";
+      fsType = "vfat";
+      options = [ "fmask=0077" "dmask=0077" ];
+    };
+    "/persistent" = {
+      device = "/dev/disk/by-uuid/cbada62e-5ebd-4b9d-8a3f-a71a6a75ed98";
+      fsType = "btrfs";
+      neededForBoot = true;
+      options = [ "subvol=persistent" "compress=zstd:3" "noatime" ];
+    };
+    "/persist-home" = {
+      device = "/dev/disk/by-uuid/a7d1b984-7af8-49f4-aefb-aa5f53a6c59b";
+      fsType = "btrfs";
+      neededForBoot = true;
+      options = [ "subvol=home-persist" "compress=zstd:3" "noatime" ];
+    };
+  };
+
+  aohg.persistence.btrfs.wipe = [
+    {
+      device = config.fileSystems."/".device;
+      mountDir = "/btrfs_tmp";
+      subvolume = "root";
+      oldDir = "old_roots";
+    }
+    {
+      device = config.fileSystems."/home".device;
+      mountDir = "/home_btrfs_tmp";
+      subvolume = "home-root";
+      oldDir = "old_home_roots";
+    }
+  ];
+
+  swapDevices = lib.mkForce [ ];
+}
