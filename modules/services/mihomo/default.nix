@@ -39,6 +39,19 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # mihomo TUN 需要 /dev/net/tun；内核模块必须随服务加载。
+    boot.kernelModules = [ "tun" ];
+
+    dinit.tmpfiles.rules = [
+      "d ${cfg.dataDir} 0700 root root -"
+      "d /dev/net 0755 root root -"
+      "c /dev/net/tun 0666 root root - 10:200"
+    ];
+
+    aohg.persistence.system.directories = [
+      cfg.dataDir
+    ];
+
     dinit.services.mihomo = {
       type = "process";
       command =

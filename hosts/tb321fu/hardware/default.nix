@@ -8,9 +8,7 @@
   ];
 
   aohg.services.hwclock.enable = true;
-  hardware.uinput.enable = true;
   aohg.user.extraGroups = [
-    config.programs.ydotool.group
     "dialout"
   ];
 

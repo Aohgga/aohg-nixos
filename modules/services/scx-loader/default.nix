@@ -39,6 +39,12 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    environment.systemPackages = [
+      cfg.package
+      cfg.scxctl
+      pkgs.scx.rustscheds
+    ];
+
     environment.etc."scx_loader.toml".text = ''
       default_sched = "${cfg.defaultSched}"
     '';

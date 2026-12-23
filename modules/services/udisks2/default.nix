@@ -62,6 +62,8 @@ in
 
     environment.systemPackages = [ cfg.package ];
     environment.etc."udisks2/udisks2.conf".source = format.generate "udisks2.conf" cfg.settings;
+    dinit.tmpfiles.rules = [ "d /var/lib/udisks2 0755 root root -" ];
+    aohg.persistence.system.directories = [ "/var/lib/udisks2" ];
 
     services.dbus.packages = [ cfg.package ];
     services.udev.packages = [ cfg.package ];

@@ -13,7 +13,6 @@ in
   aohg.hardware.virtualbox.enable = true;
   aohg.hardware.virtualbox.dinit-health.enable = true;
 
-  aohg.user.extraGroups = [ "vboxusers" ];
   aohg.persistence.home.directories = [ ".config/VirtualBox" ];
 
   # VBox 的 host-only 接口叫 vboxnet0（MAC 0a:00:27:00:00:00），但

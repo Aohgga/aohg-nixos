@@ -63,5 +63,4 @@ in
       mode = "0700";
     }
   ];
-  aohg.persistence.system.directories = [ "/etc/ssh" ];
 }

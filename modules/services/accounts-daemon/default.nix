@@ -40,5 +40,6 @@ in
 
     services.dbus.packages = [ cfg.package ];
 
+    aohg.persistence.system.directories = [ "/var/lib/AccountsService" ];
   };
 }

@@ -24,23 +24,30 @@
     nftables
     age
     smartmontools
-    # Noctalia 的歌词组件会调用 playerctl 和 python3 解释器；
-    # 这些是运行时依赖，不会被某个模块自动拉进来。
-    playerctl
-    python3
     qemu_kvm
-    scx-loader
-    scx.rustscheds
     tack
     xrdb
   ];
 
 
   environment.pathsToLink = [
+    # GIO/GTK 通过 XDG MIME 数据库识别文件类型；shared-mime-info 已在
+    # systemPackages 中，不链接 /share/mime 时所有文件都会被识别为 octet-stream，
+    # 缩略图等依赖 MIME 的功能会静默失效。
+    "/share/mime"
     "/share/umbriel/effects"
     "/share/fcitx5"
     "/share/rime-data"
     "/share/icons"
     "/share/pixmaps"
   ];
+
+  # 合并后的 share/mime 只有各包的 XML 定义；必须重编译出 mime.cache，
+  # 否则 GIO 仍会把 PNG/JPEG 当成 application/octet-stream。
+  environment.extraSetup = ''
+    if [ -x "$out/bin/update-mime-database" ] && [ -d "$out/share/mime" ]; then
+      "$out/bin/update-mime-database" "$out/share/mime"
+    fi
+  '';
+
 }

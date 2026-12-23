@@ -42,6 +42,7 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package ];
+    dinit.tmpfiles.rules = [ "d /var/lib/upower 0755 root root -" ];
 
     services.dbus.packages = [ cfg.package ];
     services.udev.packages = [ cfg.package ];

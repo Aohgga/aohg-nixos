@@ -15,6 +15,7 @@
       services.bluetooth.enable = true;
     })
     (lib.mkIf config.aohg.hardware.bluetooth.enable {
+      dinit.tmpfiles.rules = [ "d /var/lib/bluetooth 0755 root root -" ];
       aohg.persistence.system.directories = [ "/var/lib/bluetooth" ];
     })
   ];

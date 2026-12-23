@@ -84,6 +84,7 @@ in
       };
       services.getty.ttys = cfg.gettyTtys;
       environment.systemPackages = [ noctaliaGreeterPkg ];
+      dinit.tmpfiles.rules = [ "d /var/lib/noctalia-greeter 0755 greeter greeter" ];
       aohg.persistence.system.directories = [ "/var/lib/noctalia-greeter" ];
       services.dinit-health = lib.mkIf cfg.dinit-health.enable {
         services = [ "greetd" ];

@@ -113,6 +113,11 @@ in
     environment.etc."NetworkManager/conf.d/00-nixos.conf".source =
       format.generate "00-nixos.conf" cfg.settings;
 
+    aohg.persistence.system.directories = [
+      "/etc/NetworkManager/system-connections"
+      "/var/lib/NetworkManager"
+    ];
+
     # NM 自带的 cloud-setup dispatcher 在非 systemd 环境里调用 systemctl，
     # 每次联网都会往 dbusd 日志里刷 "systemctl: command not found"；
     # 用同名的空脚本覆盖掉。

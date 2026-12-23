@@ -318,8 +318,7 @@ in
       '';
     };
 
-    # sshd 的 dinit 服务。ssh-keygen 任务生成 /var/lib/sshd 下的主机密钥
-    #（该目录由主机持久化配置保证跨重启稳定）。
+    # sshd 的 dinit 服务。ssh-keygen 任务生成 /var/lib/sshd 下的主机密钥。
     dinit.services.sshd = {
       type = "process";
       command = "${cfg.package}/bin/sshd -D -e -f /etc/ssh/sshd_config";
@@ -369,6 +368,11 @@ in
       "d /var/lib/sshd 0755 root root -"
       # sshd 的 privilege separation 目录
       "d /run/sshd 0755 root root -"
+    ];
+
+    aohg.persistence.system.directories = [
+      "/etc/ssh"
+      "/var/lib/sshd"
     ];
 
     users.users.sshd = {

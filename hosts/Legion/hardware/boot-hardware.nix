@@ -14,12 +14,9 @@
 
   boot.kernelModules = [
     "kvm-intel"
-    "uinput"
     "bluetooth"
     # Proton/Wine 同步（原配置也会加载它）
     "ntsync"
-    # mihomo TUN 模式需要 tun 驱动和 /dev/net/tun
-    "tun"
   ];
 
   # dinit 延后加载 NVIDIA；该主机专属黑名单仍由 dinit 启动配置声明。

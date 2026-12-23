@@ -200,6 +200,8 @@ in
 
       # ensure this directory exists - cronie complains if it doesn't
       "d /etc/cron.d"
+      # cronie 的 spool 是 /var/spool/cron，不是 Debian 的 /crontabs。
+      "r /var/spool/cron/crontabs"
     ];
 
     security.wrappers.crontab = {

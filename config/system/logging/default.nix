@@ -1,5 +1,9 @@
 # 共享：system/logging.nix（syslogd 日志轮转 + cron 任务）
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
+let
+  user = config.aohg.user.name;
+  group = config.users.users.${user}.group;
+in
 {
   aohg.cron.jobs = [
     "0 3 * * 0 root ${pkgs.nix}/bin/nix-collect-garbage --delete-older-than 14d"
@@ -43,5 +47,11 @@
   aohg.persistence.system.directories = [
     "/var/lib/logrotate"
     "/var/log"
+  ];
+
+  aohg.tmpfiles.rules = [
+    "d /var/log/dinit 0755 root root -"
+    "d /var/log/dinit/user 0755 ${user} ${group} -"
+    "d /var/lib/logrotate 0755 root root -"
   ];
 }
