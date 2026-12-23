@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * The ABL "Display Reserved" region is left scanning by the stock firmware.
+ * Its EFI SimpleFbDxe uses 1600x2560 at 0xd5100000 and 32 bpp
+ * (BGRX); expose the same linear buffer to U-Boot's simple-framebuffer
+ * video driver so its console and EFI GOP work without a panel driver.
+ */
+/ {
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		framebuffer@d5100000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0xd5100000 0 0xfa0000>;
+			width = <1600>;
+			height = <2560>;
+			stride = <6400>;
+			format = "a8r8g8b8";
+			status = "okay";
+		};
+	};
+};

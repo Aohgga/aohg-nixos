@@ -1,0 +1,12 @@
+{
+  "settings": {
+    "font_size": {
+      "label": "按键字号",
+      "description": "桌面键盘和锁屏键盘按键文字的字号。"
+    },
+    "reserve_space": {
+      "label": "预留空间",
+      "description": "打开时在底部预留键盘高度；这个开关会被记住。"
+    }
+  }
+}

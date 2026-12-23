@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * The mainline pmk8550 ADC driver does not expose the stock Lenovo ADC
+ * thermal zones, and cpuss-0 duplicates the existing cpuss0-thermal
+ * sensor/id.  Point the Lenovo sys-temp model at the mainline zones that
+ * are actually available.  This keeps the front/back/user temperature
+ * model and the thermal-control interface working, but the model inputs
+ * are not the vendor ADC channels.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "lenovo,tb321fu";
+};
+
+&soc {
+	sys_temp_support {
+		lenovo,sensor-listener-names = "camera0-thermal",
+					       "camera1-thermal",
+					       "cpuss0-thermal",
+					       "cpuss1-thermal",
+					       "cpuss2-thermal",
+					       "cpuss3-thermal",
+					       "cpu0-thermal";
+	};
+};

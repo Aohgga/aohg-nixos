@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * The PMK8550 RTC is read-only; the driver keeps the Unix-time offset in an
+ * nvmem cell.  The previous UEFI loader used a UEFI variable for this, which U-Boot does
+ * not provide.  Use an unused 4-byte SDAM cell instead so hwclock and the
+ * kernel RTC readback work across reboots.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "lenovo,tb321fu";
+};
+
+&pmk8550_rtc {
+	nvmem-cells = <&rtc_offset>;
+	nvmem-cell-names = "offset";
+};
+
+&pmk8550_sdam_2 {
+	rtc_offset: rtc-offset@7c {
+		reg = <0x7c 0x04>;
+	};
+};

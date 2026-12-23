@@ -1,0 +1,877 @@
+diff --git a/drivers/clk/qcom/dispcc-sm8550.c b/drivers/clk/qcom/dispcc-sm8550.c
+index 418dcea20..418ac84c6 100644
+--- a/drivers/clk/qcom/dispcc-sm8550.c
++++ b/drivers/clk/qcom/dispcc-sm8550.c
+@@ -621,7 +621,7 @@ static struct clk_rcg2 disp_cc_mdss_mdp_clk_src = {
+ 		.name = "disp_cc_mdss_mdp_clk_src",
+ 		.parent_data = disp_cc_parent_data_8,
+ 		.num_parents = ARRAY_SIZE(disp_cc_parent_data_8),
+-		.flags = CLK_SET_RATE_PARENT,
++		.flags = CLK_SET_RATE_PARENT | CLK_OPS_PARENT_ENABLE,
+ 		.ops = &clk_rcg2_shared_ops,
+ 	},
+ };
+diff --git a/drivers/clk/qcom/gcc-sm8650.c b/drivers/clk/qcom/gcc-sm8650.c
+index f7e2d7ec6..089862f82 100644
+--- a/drivers/clk/qcom/gcc-sm8650.c
++++ b/drivers/clk/qcom/gcc-sm8650.c
+@@ -3436,7 +3436,7 @@ static struct gdsc pcie_0_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_0_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE,
+ };
+ 
+@@ -3447,7 +3447,7 @@ static struct gdsc pcie_0_phy_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_0_phy_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE,
+ };
+ 
+@@ -3458,7 +3458,7 @@ static struct gdsc pcie_1_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_1_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE,
+ };
+ 
+@@ -3469,7 +3469,7 @@ static struct gdsc pcie_1_phy_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_1_phy_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE,
+ };
+ 
+diff --git a/drivers/of/property.c b/drivers/of/property.c
+index 72cf12907..628c18220 100644
+--- a/drivers/of/property.c
++++ b/drivers/of/property.c
+@@ -1440,13 +1440,80 @@ static struct device_node *parse_gpios(struct device_node *np,
+ 				       "#gpio-cells");
+ }
+ 
++/*
++ * Old DTs pair 2-cell providers with 4-cell entries (no SID mask). The OF
++ * core tolerates them in of_check_bad_map(); use the same test here.
++ */
++static bool iommu_map_is_legacy(const __be32 *map, int nr_cells)
++{
++	__be32 phandle = map[1];
++	int i;
++
++	if (nr_cells % 4)
++		return false;
++
++	for (i = 0; i < nr_cells; i += 4) {
++		if (map[i + 1] != phandle || map[i + 3] != cpu_to_be32(1))
++			return false;
++	}
++
++	return true;
++}
++
++static int iommu_map_entry_cells(const __be32 *map, int pos, int nr_cells)
++{
++	struct device_node *iommu_np;
++	u32 iommu_cells;
++
++	/* rid-base and phandle must be present to look up the provider */
++	if (pos + 2 > nr_cells)
++		return -EINVAL;
++
++	iommu_np = of_find_node_by_phandle(be32_to_cpu(map[pos + 1]));
++	if (!iommu_np)
++		return -EINVAL;
++
++	if (of_property_read_u32(iommu_np, "#iommu-cells", &iommu_cells))
++		iommu_cells = 1;
++	of_node_put(iommu_np);
++
++	if (iommu_cells > MAX_PHANDLE_ARGS)
++		return -EINVAL;
++
++	return 3 + iommu_cells;
++}
++
+ static struct device_node *parse_iommu_maps(struct device_node *np,
+ 					    const char *prop_name, int index)
+ {
++	const __be32 *map;
++	int len, nr_cells, entry_cells, pos = 0, i;
++
+ 	if (strcmp(prop_name, "iommu-map"))
+ 		return NULL;
+ 
+-	return of_parse_phandle(np, prop_name, (index * 4) + 1);
++	map = of_get_property(np, prop_name, &len);
++	if (!map)
++		return NULL;
++	nr_cells = len / sizeof(*map);
++
++	/* No fixed stride: each entry may name a provider with its own width. */
++	for (i = 0; i <= index; i++) {
++		entry_cells = iommu_map_entry_cells(map, pos, nr_cells);
++		if (entry_cells < 0)
++			return NULL;
++
++		if (entry_cells == 5 && iommu_map_is_legacy(map, nr_cells))
++			entry_cells = 4;
++
++		if (pos + entry_cells > nr_cells)
++			return NULL;
++
++		if (i < index)
++			pos += entry_cells;
++	}
++
++	return of_parse_phandle(np, prop_name, pos + 1);
+ }
+ 
+ static struct device_node *parse_gpio_compat(struct device_node *np,
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index 13c172bf4..4edd50c5b 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2381,6 +2381,35 @@ static int qcom_pcie_probe(struct platform_device *pdev)
+ 	return ret;
+ }
+ 
++/*
++ * Use the DT suspend OPP to retain the PCIe DDR/LLCC sleep-set votes
++ * during s2idle. Suspend-to-RAM tears the link down and keeps dropping
++ * the OPP.
++ */
++static int qcom_pcie_set_suspend_opp(struct qcom_pcie *pcie)
++{
++	struct device *dev = pcie->pci->dev;
++	struct dev_pm_opp *opp;
++	unsigned long freq;
++	int ret;
++
++	if (pm_suspend_target_state == PM_SUSPEND_MEM)
++		return dev_pm_opp_set_opp(dev, NULL);
++
++	freq = dev_pm_opp_get_suspend_opp_freq(dev);
++	if (!freq)
++		return dev_pm_opp_set_opp(dev, NULL);
++
++	opp = dev_pm_opp_find_freq_exact(dev, freq, true);
++	if (IS_ERR(opp))
++		return PTR_ERR(opp);
++
++	ret = dev_pm_opp_set_opp(dev, opp);
++	dev_pm_opp_put(opp);
++
++	return ret;
++}
++
+ static int qcom_pcie_suspend_noirq(struct device *dev)
+ {
+ 	struct qcom_pcie *pcie;
+@@ -2403,8 +2432,11 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
+ 		if (ret)
+ 			dev_err(dev, "Failed to disable CPU-PCIe interconnect path: %d\n", ret);
+ 
+-		if (pcie->use_pm_opp)
+-			dev_pm_opp_set_opp(pcie->pci->dev, NULL);
++		if (pcie->use_pm_opp) {
++			ret = qcom_pcie_set_suspend_opp(pcie);
++			if (ret)
++				dev_err(dev, "Failed to set suspend OPP: %d\n", ret);
++		}
+ 	} else {
+ 		/*
+ 		 * Set minimum bandwidth required to keep data path
+@@ -2432,8 +2464,12 @@ static int qcom_pcie_suspend_noirq(struct device *dev)
+ 				dev_err(dev, "Failed to disable CPU-PCIe interconnect path: %d\n",
+ 					ret);
+ 
+-			if (pcie->use_pm_opp)
+-				dev_pm_opp_set_opp(pcie->pci->dev, NULL);
++			if (pcie->use_pm_opp) {
++				ret = qcom_pcie_set_suspend_opp(pcie);
++				if (ret)
++					dev_err(dev, "Failed to set suspend OPP: %d\n",
++						ret);
++			}
+ 		}
+ 	}
+ 	return ret;
+diff --git a/drivers/pci/controller/pci-host-common.c b/drivers/pci/controller/pci-host-common.c
+index a23907a87..3a1dd7aba 100644
+--- a/drivers/pci/controller/pci-host-common.c
++++ b/drivers/pci/controller/pci-host-common.c
+@@ -266,6 +266,11 @@ void pci_host_common_remove(struct platform_device *pdev)
+ }
+ EXPORT_SYMBOL_GPL(pci_host_common_remove);
+ 
++/* The root port is still in D0 at noirq suspend and would veto D3cold for its endpoints */
++static bool endpoint_d3cold = true;
++module_param(endpoint_d3cold, bool, 0644);
++MODULE_PARM_DESC(endpoint_d3cold, "Only PCIe endpoints may veto D3cold at system suspend");
++
+ static int __pci_host_common_d3cold_possible(struct pci_dev *pdev,
+ 					     void *userdata)
+ {
+@@ -274,6 +279,17 @@ static int __pci_host_common_d3cold_possible(struct pci_dev *pdev,
+ 	if (!pdev->dev.driver && !pci_is_enabled(pdev))
+ 		return 0;
+ 
++	if (endpoint_d3cold) {
++		switch (pci_pcie_type(pdev)) {
++		case PCI_EXP_TYPE_ENDPOINT:
++		case PCI_EXP_TYPE_LEG_END:
++		case PCI_EXP_TYPE_RC_END:
++			break;
++		default:
++			return 0;
++		}
++	}
++
+ 	if (pdev->current_state != PCI_D3hot)
+ 		goto exit;
+ 
+diff --git a/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c b/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c
+index bc7889c99..e33d4360c 100644
+--- a/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c
++++ b/drivers/pinctrl/qcom/pinctrl-sm8650-lpass-lpi.c
+@@ -220,6 +220,7 @@ static const struct of_device_id lpi_pinctrl_of_match[] = {
+ MODULE_DEVICE_TABLE(of, lpi_pinctrl_of_match);
+ 
+ static const struct dev_pm_ops lpi_pinctrl_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(pm_clk_suspend, pm_clk_resume, NULL)
+ };
+ 
+diff --git a/drivers/soc/qcom/ice.c b/drivers/soc/qcom/ice.c
+index e256595b9..d38dc4d91 100644
+--- a/drivers/soc/qcom/ice.c
++++ b/drivers/soc/qcom/ice.c
+@@ -324,10 +324,20 @@ int qcom_ice_resume(struct qcom_ice *ice)
+ 	err = clk_prepare_enable(ice->iface_clk);
+ 	if (err) {
+ 		dev_err(dev, "Failed to enable iface clock: %d\n", err);
+-		return err;
++		goto disable_core_clk;
+ 	}
+ 	qcom_ice_hwkm_init(ice);
+-	return qcom_ice_wait_bist_status(ice);
++	err = qcom_ice_wait_bist_status(ice);
++	if (err)
++		goto disable_iface_clk;
++
++	return 0;
++
++disable_iface_clk:
++	clk_disable_unprepare(ice->iface_clk);
++disable_core_clk:
++	clk_disable_unprepare(ice->core_clk);
++	return err;
+ }
+ EXPORT_SYMBOL_GPL(qcom_ice_resume);
+ 
+diff --git a/drivers/soc/qcom/pmic_glink_altmode.c b/drivers/soc/qcom/pmic_glink_altmode.c
+index 465e5d231..6824c4732 100644
+--- a/drivers/soc/qcom/pmic_glink_altmode.c
++++ b/drivers/soc/qcom/pmic_glink_altmode.c
+@@ -638,6 +638,17 @@ static int pmic_glink_altmode_probe(struct auxiliary_device *adev,
+ 					     "failed to acquire mode-switch for port: %d\n",
+ 					     port);
+ 		}
++		/*
++		 * On SM8750 a NULL mux means the mode-switch supplier has not
++		 * registered yet; retry rather than run permanently without
++		 * SBU/DP-AUX routing. Other SoCs may not declare one at all.
++		 */
++		if (!alt_port->typec_mux && of_machine_is_compatible("qcom,sm8750")) {
++			fwnode_handle_put(fwnode);
++			return dev_err_probe(dev, -EPROBE_DEFER,
++					     "mode-switch not registered yet for port: %d\n",
++					     port);
++		}
+ 
+ 		ret = devm_add_action_or_reset(dev, pmic_glink_altmode_put_mux,
+ 					       alt_port->typec_mux);
+@@ -668,6 +679,13 @@ static int pmic_glink_altmode_probe(struct auxiliary_device *adev,
+ 					     "failed to acquire orientation-switch for port: %d\n",
+ 					     port);
+ 		}
++		if (!alt_port->typec_switch &&
++		    of_machine_is_compatible("qcom,sm8750")) {
++			fwnode_handle_put(fwnode);
++			return dev_err_probe(dev, -EPROBE_DEFER,
++					     "orientation-switch not registered yet for port: %d\n",
++					     port);
++		}
+ 
+ 		ret = devm_add_action_or_reset(dev, pmic_glink_altmode_put_switch,
+ 					       alt_port->typec_switch);
+diff --git a/drivers/soc/qcom/smp2p.c b/drivers/soc/qcom/smp2p.c
+index af0ceeaf6..0d588688a 100644
+--- a/drivers/soc/qcom/smp2p.c
++++ b/drivers/soc/qcom/smp2p.c
+@@ -194,6 +194,9 @@ static bool qcom_smp2p_check_ssr(struct qcom_smp2p *smp2p)
+ 
+ 	restart_done = in->flags & BIT(SMP2P_FLAGS_RESTART_DONE_BIT);
+ 	restart = restart_done != smp2p->ssr_ack;
++	if (!restart)
++		return false;
++
+ 	list_for_each_entry(entry, &smp2p->inbound, node) {
+ 		if (!entry->value)
+ 			continue;
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index c5e48e8a8..46a8ef057 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -88,11 +88,13 @@
+ #define SWRM_V2_0_CMD_FIFO_RD_FIFO_ADDR				0x5040
+ #define SWRM_RD_FIFO_CMD_ID_MASK				GENMASK(11, 8)
+ #define SWRM_ENUMERATOR_CFG_ADDR				0x500
++#define SWRM_ENUMERATOR_STATUS					0x504
+ #define SWRM_ENUMERATOR_SLAVE_DEV_ID_1(m)		(0x530 + 0x8 * (m))
+ #define SWRM_ENUMERATOR_SLAVE_DEV_ID_2(m)		(0x534 + 0x8 * (m))
+ #define SWRM_MCP_FRAME_CTRL_BANK_ADDR(m)		(0x101C + 0x40 * (m))
+ #define SWRM_MCP_FRAME_CTRL_BANK_COL_CTRL_BMSK			GENMASK(2, 0)
+ #define SWRM_MCP_FRAME_CTRL_BANK_ROW_CTRL_BMSK			GENMASK(7, 3)
++#define SWRM_MCP_FRAME_CTRL_BANK_SSP_PERIOD_MASK		GENMASK(23, 16)
+ #define SWRM_MCP_BUS_CTRL					0x1044
+ #define SWRM_MCP_BUS_CLK_START					BIT(1)
+ #define SWRM_MCP_CFG_ADDR					0x1048
+@@ -111,6 +113,7 @@
+ #define SWRM_DPn_PORT_HCTRL_BANK(offset,  n, m)	(offset + 0x100 * (n - 1) + 0x40 * m)
+ #define SWRM_DPn_BLOCK_CTRL3_BANK(offset, n, m)	(offset + 0x100 * (n - 1) + 0x40 * m)
+ #define SWRM_DPn_SAMPLECTRL2_BANK(offset, n, m)	(offset + 0x100 * (n - 1) + 0x40 * m)
++#define SWRM_DOUT_DP_PCM_PORT_CTRL(n)		(0x1054 + 0x100 * n)
+ 
+ #define SWR_V1_3_MSTR_MAX_REG_ADDR				0x1740
+ #define SWR_V2_0_MSTR_MAX_REG_ADDR				0x50ac
+@@ -132,6 +135,8 @@
+ 
+ #define MAX_FREQ_NUM						1
+ #define TIMEOUT_MS						100
++#define SWRM_ENUMERATOR_IDLE_RETRIES				5
++#define SWRM_ENUMERATOR_MAX_RESTARTS				5
+ #define QCOM_SWRM_MAX_RD_LEN					0x1
+ #define DEFAULT_CLK_FREQ					9600000
+ #define SWR_INVALID_PARAM					0xFF
+@@ -208,6 +213,8 @@ struct qcom_swrm_ctrl {
+ 	int nports;
+ 	int cols_index;
+ 	int rows_index;
++	u32 pcm_ports_mask;
++	u32 ssp_period;
+ 	unsigned long port_mask;
+ 	u32 intr_mask;
+ 	u8 rcmd_id;
+@@ -219,8 +226,10 @@ struct qcom_swrm_ctrl {
+ 	int (*reg_read)(struct qcom_swrm_ctrl *ctrl, int reg, u32 *val);
+ 	int (*reg_write)(struct qcom_swrm_ctrl *ctrl, int reg, int val);
+ 	u32 slave_status;
++	unsigned int enum_restarts;
+ 	u32 wr_fifo_depth;
+ 	bool clock_stop_not_supported;
++	bool sleep_suspended;
+ };
+ 
+ struct qcom_swrm_data {
+@@ -712,6 +721,35 @@ static irqreturn_t qcom_swrm_wake_irq_handler(int irq, void *dev_id)
+ 	return IRQ_HANDLED;
+ }
+ 
++/* Restart a failed hardware enumeration, a few times per runtime resume at most. */
++static void qcom_swrm_restart_enumeration(struct qcom_swrm_ctrl *ctrl)
++{
++	int retries = SWRM_ENUMERATOR_IDLE_RETRIES;
++	u32 status = 0;
++
++	if (ctrl->enum_restarts++ >= SWRM_ENUMERATOR_MAX_RESTARTS) {
++		dev_err(ctrl->dev, "enumeration keeps failing, giving up\n");
++		ctrl->intr_mask &= ~SWRM_INTERRUPT_STATUS_AUTO_ENUM_FAILED;
++		ctrl->reg_write(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_CPU_EN],
++				ctrl->intr_mask);
++		return;
++	}
++
++	ctrl->reg_write(ctrl, SWRM_ENUMERATOR_CFG_ADDR, 0);
++
++	do {
++		ctrl->reg_read(ctrl, SWRM_ENUMERATOR_STATUS, &status);
++		if (!status)
++			break;
++		usleep_range(100, 200);
++	} while (--retries);
++
++	if (status)
++		dev_dbg(ctrl->dev, "enumeration still busy (%#x)\n", status);
++
++	ctrl->reg_write(ctrl, SWRM_ENUMERATOR_CFG_ADDR, 1);
++}
++
+ static irqreturn_t qcom_swrm_irq_handler(int irq, void *dev_id)
+ {
+ 	struct qcom_swrm_ctrl *ctrl = dev_id;
+@@ -837,6 +875,18 @@ static irqreturn_t qcom_swrm_irq_handler(int irq, void *dev_id)
+ 				/* Wait 3.5ms to clear */
+ 				usleep_range(3500, 3505);
+ 				break;
++			case SWRM_INTERRUPT_STATUS_AUTO_ENUM_FAILED:
++				/* this bit means something else before v2.0 */
++				if (ctrl->version >= SWRM_VERSION_2_0_0) {
++					/* clear first: the restart can raise it again */
++					ctrl->reg_write(ctrl,
++							ctrl->reg_layout[SWRM_REG_INTERRUPT_CLEAR],
++							SWRM_INTERRUPT_STATUS_AUTO_ENUM_FAILED);
++					intr_sts &= ~SWRM_INTERRUPT_STATUS_AUTO_ENUM_FAILED;
++					qcom_swrm_restart_enumeration(ctrl);
++					break;
++				}
++				fallthrough;
+ 			default:
+ 				dev_err_ratelimited(ctrl->dev,
+ 						"%s: SWR unknown interrupt value: %d\n",
+@@ -856,6 +906,33 @@ static irqreturn_t qcom_swrm_irq_handler(int irq, void *dev_id)
+ 	return ret;
+ }
+ 
++/*
++ * The link can keep running briefly after ClockStopNow; gating the clock
++ * then makes the devices lose sync on resume. v1.5.1 and older do not
++ * report the link state.
++ */
++static void swrm_wait_for_clock_stop(struct qcom_swrm_ctrl *ctrl)
++{
++	int retry = SWRM_LINK_STATUS_RETRY_CNT;
++	u32 comp_sts = 0;
++
++	if (ctrl->version <= SWRM_VERSION_1_5_1)
++		return;
++
++	usleep_range(100, 105);
++
++	do {
++		ctrl->reg_read(ctrl, ctrl->reg_layout[SWRM_REG_FRAME_GEN_ENABLED],
++			       &comp_sts);
++		if (!(comp_sts & SWRM_FRM_GEN_ENABLED))
++			return;
++
++		usleep_range(500, 510);
++	} while (retry--);
++
++	dev_warn_ratelimited(ctrl->dev, "link still up after the clock stop\n");
++}
++
+ static bool swrm_wait_for_frame_gen_enabled(struct qcom_swrm_ctrl *ctrl)
+ {
+ 	int retry = SWRM_LINK_STATUS_RETRY_CNT;
+@@ -883,6 +960,9 @@ static int qcom_swrm_init(struct qcom_swrm_ctrl *ctrl)
+ 	/* Clear Rows and Cols */
+ 	val = FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_ROW_CTRL_BMSK, ctrl->rows_index);
+ 	val |= FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_COL_CTRL_BMSK, ctrl->cols_index);
++	if (ctrl->ssp_period)
++		val |= FIELD_PREP(SWRM_MCP_FRAME_CTRL_BANK_SSP_PERIOD_MASK,
++				  ctrl->ssp_period - 1);
+ 
+ 	reset_control_reset(ctrl->audio_cgcr);
+ 
+@@ -1024,6 +1104,9 @@ static int qcom_swrm_pre_bank_switch(struct sdw_bus *bus)
+ 
+ 	u32p_replace_bits(&val, ctrl->cols_index, SWRM_MCP_FRAME_CTRL_BANK_COL_CTRL_BMSK);
+ 	u32p_replace_bits(&val, ctrl->rows_index, SWRM_MCP_FRAME_CTRL_BANK_ROW_CTRL_BMSK);
++	if (ctrl->ssp_period)
++		u32p_replace_bits(&val, ctrl->ssp_period - 1,
++				  SWRM_MCP_FRAME_CTRL_BANK_SSP_PERIOD_MASK);
+ 
+ 	return ctrl->reg_write(ctrl, reg, val);
+ }
+@@ -1039,6 +1122,18 @@ static int qcom_swrm_port_params(struct sdw_bus *bus,
+ 				p_params->bps - 1);
+ }
+ 
++/*
++ * Ports carrying PCM samples (e.g. the WCD939x HIFI_PCM headphone port)
++ * additionally need the controller's per-port PCM format enable
++ * (SWRM_DOUT_DP_PCM_PORT_CTRL) set; PDM ports don't care. Mainline has no
++ * binding for per-port stream type yet, so take the port set from an
++ * optional DT mask, overridable via module parameter for kernels whose DTB
++ * predates the property.
++ */
++static uint pcm_ports_mask;
++module_param(pcm_ports_mask, uint, 0644);
++MODULE_PARM_DESC(pcm_ports_mask, "Bitmask of data ports carrying PCM (overrides qcom,pcm-ports-mask)");
++
+ static int qcom_swrm_transport_params(struct sdw_bus *bus,
+ 				      struct sdw_transport_params *params,
+ 				      enum sdw_reg_bank bank)
+@@ -1134,6 +1229,18 @@ static int qcom_swrm_port_enable(struct sdw_bus *bus,
+ 	else
+ 		val &= ~(0xff << SWRM_DP_PORT_CTRL_EN_CHAN_SHFT);
+ 
++	/*
++	 * Only set, never clear: port_enable also fires for the inactive
++	 * bank's disable during bank switches and would strip the PCM format
++	 * mid-stream. The register only affects PCM-mode ports, so a sticky
++	 * 0x3 is harmless.
++	 */
++	if (((ctrl->pcm_ports_mask | pcm_ports_mask) & BIT(enable_ch->port_num)) &&
++	    enable_ch->enable)
++		ctrl->reg_write(ctrl,
++				SWRM_DOUT_DP_PCM_PORT_CTRL(enable_ch->port_num),
++				0x3);
++
+ 	return ctrl->reg_write(ctrl, reg, val);
+ }
+ 
+@@ -1451,6 +1558,16 @@ static int qcom_swrm_get_port_config(struct qcom_swrm_ctrl *ctrl)
+ 		ctrl->num_din_ports = val;
+ 	}
+ 
++	of_property_read_u32(np, "qcom,pcm-ports-mask", &ctrl->pcm_ports_mask);
++
++	if (of_property_present(np, "qcom,ssp-period")) {
++		ret = of_property_read_u32(np, "qcom,ssp-period", &ctrl->ssp_period);
++		if (ret)
++			return ret;
++		if (!ctrl->ssp_period || ctrl->ssp_period > 256)
++			return dev_err_probe(ctrl->dev, -EINVAL, "Invalid SSP period\n");
++	}
++
+ 	ret = of_property_read_u32(np, "qcom,dout-ports", &val);
+ 	if (!ret) { /* only if present */
+ 		if (val != ctrl->num_dout_ports) {
+@@ -1729,6 +1846,7 @@ static int __maybe_unused swrm_runtime_resume(struct device *dev)
+ 			disable_irq_nosync(ctrl->wake_irq);
+ 	}
+ 
++	ctrl->enum_restarts = 0;
+ 	clk_prepare_enable(ctrl->hclk);
+ 	enable_irq(ctrl->irq);
+ 
+@@ -1765,7 +1883,8 @@ static int __maybe_unused swrm_runtime_resume(struct device *dev)
+ 		ctrl->reg_write(ctrl, ctrl->reg_layout[SWRM_REG_INTERRUPT_CLEAR],
+ 			SWRM_INTERRUPT_STATUS_MASTER_CLASH_DET);
+ 
+-		ctrl->intr_mask |= SWRM_INTERRUPT_STATUS_MASTER_CLASH_DET;
++		ctrl->intr_mask |= SWRM_INTERRUPT_STATUS_MASTER_CLASH_DET |
++				   SWRM_INTERRUPT_STATUS_AUTO_ENUM_FAILED;
+ 		if (ctrl->version < SWRM_VERSION_2_0_0)
+ 			ctrl->reg_write(ctrl,
+ 					ctrl->reg_layout[SWRM_REG_INTERRUPT_MASK_ADDR],
+@@ -1812,6 +1931,9 @@ static int __maybe_unused swrm_runtime_suspend(struct device *dev)
+ 			dev_err(dev, "bus clock stop failed %d", ret);
+ 			return ret;
+ 		}
++
++		if (ret != -ENODATA)
++			swrm_wait_for_clock_stop(ctrl);
+ 	}
+ 
+ 	disable_irq(ctrl->irq);
+@@ -1827,7 +1949,29 @@ static int __maybe_unused swrm_runtime_suspend(struct device *dev)
+ 	return 0;
+ }
+ 
++static int __maybe_unused swrm_suspend(struct device *dev)
++{
++	struct qcom_swrm_ctrl *ctrl = dev_get_drvdata(dev);
++
++	ctrl->sleep_suspended = !ctrl->clock_stop_not_supported;
++	if (!ctrl->sleep_suspended)
++		return 0;
++
++	return pm_runtime_force_suspend(dev);
++}
++
++static int __maybe_unused swrm_resume(struct device *dev)
++{
++	struct qcom_swrm_ctrl *ctrl = dev_get_drvdata(dev);
++
++	if (!ctrl->sleep_suspended)
++		return 0;
++
++	return pm_runtime_force_resume(dev);
++}
++
+ static const struct dev_pm_ops swrm_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(swrm_suspend, swrm_resume)
+ 	SET_RUNTIME_PM_OPS(swrm_runtime_suspend, swrm_runtime_resume, NULL)
+ };
+ 
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index 4339b33c0..5bbf98d85 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -3286,6 +3286,11 @@ ufshcd_dev_cmd_completion(struct ufs_hba *hba, struct ufshcd_lrb *lrbp)
+ 
+ 		if (response == 0) {
+ 			err = ufshcd_copy_query_response(hba, lrbp);
++		} else if (response == QUERY_RESULT_INVALID_IDN) {
++			err = -EOPNOTSUPP;
++			dev_dbg(hba->dev, "%s: unsupported opcode 0x%x idn 0x%x\n",
++				__func__, lrbp->ucd_req_ptr->qr.opcode,
++				lrbp->ucd_req_ptr->qr.idn);
+ 		} else {
+ 			err = -EINVAL;
+ 			dev_err(hba->dev, "%s: unexpected response in Query RSP: %x\n",
+@@ -3448,6 +3453,8 @@ static int ufshcd_query_flag_retry(struct ufs_hba *hba,
+ 
+ 	for (retries = 0; retries < QUERY_REQ_RETRIES; retries++) {
+ 		ret = ufshcd_query_flag(hba, opcode, idn, index, flag_res);
++		if (ret == -EOPNOTSUPP)
++			return ret;
+ 		if (ret)
+ 			dev_dbg(hba->dev,
+ 				"%s: failed with error %d, retries %d\n",
+@@ -3514,7 +3521,8 @@ int ufshcd_query_flag(struct ufs_hba *hba, enum query_opcode opcode,
+ 	}
+ 
+ 	err = ufshcd_exec_dev_cmd(hba, DEV_CMD_TYPE_QUERY, timeout);
+-
++	if (err == -EOPNOTSUPP)
++		goto out_unlock;
+ 	if (err) {
+ 		dev_err(hba->dev,
+ 			"%s: Sending flag query for idn %d failed, err = %d\n",
+@@ -3579,7 +3587,8 @@ int ufshcd_query_attr(struct ufs_hba *hba, enum query_opcode opcode,
+ 	}
+ 
+ 	err = ufshcd_exec_dev_cmd(hba, DEV_CMD_TYPE_QUERY, dev_cmd_timeout);
+-
++	if (err == -EOPNOTSUPP)
++		goto out_unlock;
+ 	if (err) {
+ 		dev_err(hba->dev, "%s: opcode 0x%.2x for idn %d failed, index %d, err = %d\n",
+ 				__func__, opcode, idn, index, err);
+@@ -3617,6 +3626,8 @@ int ufshcd_query_attr_retry(struct ufs_hba *hba,
+ 	for (retries = QUERY_REQ_RETRIES; retries > 0; retries--) {
+ 		ret = ufshcd_query_attr(hba, opcode, idn, index,
+ 						selector, attr_val);
++		if (ret == -EOPNOTSUPP)
++			return ret;
+ 		if (ret)
+ 			dev_dbg(hba->dev, "%s: failed with error %d, retries %d\n",
+ 				__func__, ret, retries);
+@@ -3678,6 +3689,8 @@ int ufshcd_query_attr_qword(struct ufs_hba *hba, enum query_opcode opcode,
+ 	}
+ 
+ 	err = ufshcd_exec_dev_cmd(hba, DEV_CMD_TYPE_QUERY, dev_cmd_timeout);
++	if (err == -EOPNOTSUPP)
++		goto out_unlock;
+ 	if (err) {
+ 		dev_err(hba->dev, "%s: opcode 0x%.2x for idn %d failed, index %d, selector %d, err = %d\n",
+ 			__func__, opcode, idn, index, sel, err);
+@@ -3741,7 +3754,8 @@ static int __ufshcd_query_descriptor(struct ufs_hba *hba,
+ 	}
+ 
+ 	err = ufshcd_exec_dev_cmd(hba, DEV_CMD_TYPE_QUERY, dev_cmd_timeout);
+-
++	if (err == -EOPNOTSUPP)
++		goto out_unlock;
+ 	if (err) {
+ 		dev_err(hba->dev, "%s: opcode 0x%.2x for idn %d failed, index %d, err = %d\n",
+ 				__func__, opcode, idn, index, err);
+@@ -3784,7 +3798,7 @@ int ufshcd_query_descriptor_retry(struct ufs_hba *hba,
+ 	for (retries = QUERY_REQ_RETRIES; retries > 0; retries--) {
+ 		err = __ufshcd_query_descriptor(hba, opcode, idn, index,
+ 						selector, desc_buf, buf_len);
+-		if (!err || err == -EINVAL)
++		if (!err || err == -EINVAL || err == -EOPNOTSUPP)
+ 			break;
+ 	}
+ 
+@@ -3833,6 +3847,8 @@ int ufshcd_read_desc_param(struct ufs_hba *hba,
+ 	ret = ufshcd_query_descriptor_retry(hba, UPIU_QUERY_OPCODE_READ_DESC,
+ 					    desc_id, desc_index, 0,
+ 					    desc_buf, &buff_len);
++	if (ret == -EOPNOTSUPP)
++		goto out;
+ 	if (ret) {
+ 		dev_err(hba->dev, "%s: Failed reading descriptor. desc_id %d, desc_index %d, param_offset %d, ret %d\n",
+ 			__func__, desc_id, desc_index, param_offset, ret);
+@@ -3919,8 +3935,9 @@ int ufshcd_read_string_desc(struct ufs_hba *hba, u8 desc_index, u8 **buf, enum u
+ 	ret = ufshcd_read_desc_param(hba, QUERY_DESC_IDN_STRING, desc_index, 0,
+ 				     (u8 *)uc_str, QUERY_DESC_MAX_SIZE);
+ 	if (ret < 0) {
+-		dev_err(hba->dev, "Reading String Desc failed after %d retries. err = %d\n",
+-			QUERY_REQ_RETRIES, ret);
++		if (ret != -EOPNOTSUPP)
++			dev_err(hba->dev, "Reading String Desc failed after %d retries. err = %d\n",
++				QUERY_REQ_RETRIES, ret);
+ 		str = NULL;
+ 		goto out;
+ 	}
+@@ -8969,6 +8986,9 @@ static int ufs_get_device_desc(struct ufs_hba *hba)
+ 
+ 	ufs_fixup_device_setup(hba);
+ 
++	dev_info->timestamp_sup = dev_info->wspecversion >= 0x400 &&
++		!(hba->dev_quirks & UFS_DEVICE_QUIRK_NO_TIMESTAMP_SUPPORT);
++
+ 	ufshcd_wb_probe(hba, desc_buf);
+ 
+ 	ufshcd_temp_notif_probe(hba, desc_buf);
+@@ -9269,14 +9289,15 @@ static void ufshcd_set_timestamp_attr(struct ufs_hba *hba)
+ 	u64 ts_ns;
+ 	int err;
+ 
+-	if (dev_info->wspecversion < 0x400 ||
+-	    hba->dev_quirks & UFS_DEVICE_QUIRK_NO_TIMESTAMP_SUPPORT)
++	if (!dev_info->timestamp_sup)
+ 		return;
+ 
+ 	ts_ns = ktime_get_real_ns();
+ 	err = ufshcd_query_attr_qword(hba, UPIU_QUERY_OPCODE_WRITE_ATTR,
+ 				      QUERY_ATTR_IDN_TIMESTAMP, 0, 0, &ts_ns);
+-	if (err)
++	if (err == -EOPNOTSUPP)
++		dev_info->timestamp_sup = false;
++	else if (err)
+ 		dev_err(hba->dev, "%s: failed to set timestamp %d\n",
+ 			__func__, err);
+ }
+diff --git a/drivers/ufs/host/ufs-qcom.c b/drivers/ufs/host/ufs-qcom.c
+index 08f83d789..0488c980a 100644
+--- a/drivers/ufs/host/ufs-qcom.c
++++ b/drivers/ufs/host/ufs-qcom.c
+@@ -347,7 +347,9 @@ static void ufs_qcom_disable_lane_clks(struct ufs_qcom_host *host)
+ 	if (!host->is_lane_clks_enabled)
+ 		return;
+ 
+-	clk_bulk_disable_unprepare(host->num_clks, host->clks);
++	clk_disable_unprepare(host->rx_lane1_sync_clk);
++	clk_disable_unprepare(host->rx_lane0_sync_clk);
++	clk_disable_unprepare(host->tx_lane0_sync_clk);
+ 
+ 	host->is_lane_clks_enabled = false;
+ }
+@@ -356,28 +358,57 @@ static int ufs_qcom_enable_lane_clks(struct ufs_qcom_host *host)
+ {
+ 	int err;
+ 
+-	err = clk_bulk_prepare_enable(host->num_clks, host->clks);
++	if (host->is_lane_clks_enabled)
++		return 0;
++
++	err = clk_prepare_enable(host->tx_lane0_sync_clk);
+ 	if (err)
+-		return err;
++		goto out;
++
++	err = clk_prepare_enable(host->rx_lane0_sync_clk);
++	if (err)
++		goto out_disable_tx_lane0;
++
++	err = clk_prepare_enable(host->rx_lane1_sync_clk);
++	if (err)
++		goto out_disable_rx_lane0;
+ 
+ 	host->is_lane_clks_enabled = true;
+ 
+ 	return 0;
++
++out_disable_rx_lane0:
++	clk_disable_unprepare(host->rx_lane0_sync_clk);
++out_disable_tx_lane0:
++	clk_disable_unprepare(host->tx_lane0_sync_clk);
++out:
++	return err;
+ }
+ 
+ static int ufs_qcom_init_lane_clks(struct ufs_qcom_host *host)
+ {
+-	int err;
+ 	struct device *dev = host->hba->dev;
+ 
+ 	if (has_acpi_companion(dev))
+ 		return 0;
+ 
+-	err = devm_clk_bulk_get_all(dev, &host->clks);
+-	if (err <= 0)
+-		return err;
++	host->tx_lane0_sync_clk = devm_clk_get(dev, "tx_lane0_sync_clk");
++	if (IS_ERR(host->tx_lane0_sync_clk))
++		return dev_err_probe(dev, PTR_ERR(host->tx_lane0_sync_clk),
++				     "failed to get tx_lane0_sync_clk\n");
++
++	host->rx_lane0_sync_clk = devm_clk_get(dev, "rx_lane0_sync_clk");
++	if (IS_ERR(host->rx_lane0_sync_clk))
++		return dev_err_probe(dev, PTR_ERR(host->rx_lane0_sync_clk),
++				     "failed to get rx_lane0_sync_clk\n");
+ 
+-	host->num_clks = err;
++	/* In case of single lane per direction, don't read lane1 clocks */
++	if (host->hba->lanes_per_direction > 1) {
++		host->rx_lane1_sync_clk = devm_clk_get(dev, "rx_lane1_sync_clk");
++		if (IS_ERR(host->rx_lane1_sync_clk))
++			return dev_err_probe(dev, PTR_ERR(host->rx_lane1_sync_clk),
++					     "failed to get rx_lane1_sync_clk\n");
++	}
+ 
+ 	return 0;
+ }
+@@ -449,7 +480,7 @@ static int ufs_qcom_host_reset(struct ufs_hba *hba)
+ 	if (ret) {
+ 		dev_err(hba->dev, "%s: core_reset assert failed, err = %d\n",
+ 				 __func__, ret);
+-		return ret;
++		goto out;
+ 	}
+ 
+ 	/*
+@@ -463,15 +494,17 @@ static int ufs_qcom_host_reset(struct ufs_hba *hba)
+ 	if (ret) {
+ 		dev_err(hba->dev, "%s: core_reset deassert failed, err = %d\n",
+ 				 __func__, ret);
+-		return ret;
++		goto out;
+ 	}
+ 
+ 	usleep_range(1000, 1100);
+ 
++	ret = 0;
++out:
+ 	if (reenable_intr)
+ 		ufshcd_enable_irq(hba);
+ 
+-	return 0;
++	return ret;
+ }
+ 
+ static u32 ufs_qcom_get_hs_gear(struct ufs_hba *hba)
+diff --git a/drivers/ufs/host/ufs-qcom.h b/drivers/ufs/host/ufs-qcom.h
+index a5ad5ce44..944b2e532 100644
+--- a/drivers/ufs/host/ufs-qcom.h
++++ b/drivers/ufs/host/ufs-qcom.h
+@@ -330,8 +330,9 @@ struct ufs_qcom_host {
+ 	struct phy *generic_phy;
+ 	struct ufs_hba *hba;
+ 	struct ufs_pa_layer_attr dev_req_params;
+-	struct clk_bulk_data *clks;
+-	u32 num_clks;
++	struct clk *tx_lane0_sync_clk;
++	struct clk *rx_lane0_sync_clk;
++	struct clk *rx_lane1_sync_clk;
+ 	bool is_lane_clks_enabled;
+ 
+ 	struct icc_path *icc_ddr;
+diff --git a/include/ufs/ufs.h b/include/ufs/ufs.h
+index afbb32654..b0207e694 100644
+--- a/include/ufs/ufs.h
++++ b/include/ufs/ufs.h
+@@ -662,6 +662,7 @@ struct ufs_dev_info {
+ 	u8 rtt_cap; /* bDeviceRTTCap */
+ 
+ 	bool hid_sup;
++	bool timestamp_sup;
+ 
+ 	/* Unique device ID string (manufacturer+model+serial+version+date) */
+ 	char *device_id;

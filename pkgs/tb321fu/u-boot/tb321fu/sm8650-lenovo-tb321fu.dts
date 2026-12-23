@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Lenovo Legion Y700 (2025) / TB321FU U-Boot board description.
+ *
+ * Derived from the mainline SM8650 MTP description and the TB321FU Linux DTS
+ * (pkgs/kernel/dts/sm8650-lenovo-tb321fu.dts).  ABL owns DRAM training and
+ * keeps the PMIC regulator votes alive; U-Boot only enables the UFS, USB2,
+ * keys, UART and ABL framebuffer needed to reach the EFI loader.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
+#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+#include "sm8650.dtsi"
+#include "pm8550.dtsi"
+#include "pm8550b.dtsi"
+#define PMK8550VE_SID 8
+#include "pm8550ve.dtsi"
+#include "pm8550vs.dtsi"
+#include "pmk8550.dtsi"
+
+/ {
+	model = "Lenovo Legion Y700 (2025) / TB321FU";
+	compatible = "lenovo,tb321fu", "qcom,sm8650";
+	/* Stock ABL selects on these values; its dtbo image matches board ID 0. */
+	qcom,msm-id = <557 0x20000>, <557 0x10000>;
+	qcom,board-id = <0 0>;
+
+	/* ABL/hypervisor overlay may target this label. */
+	arch_timer: timer { };
+
+	/*
+	 * Do not define /memory here.  Snapdragon board_fdt_blob_setup() uses
+	 * this built-in DT for devices, but takes memory from ABL's external
+	 * FDT when the built-in DT has no usable /memory node.  The upstream
+	 * zero-sized memory@a0000000 node is intentionally left as-is.
+	 */
+
+	aliases {
+		serial0 = &uart15;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&volume_up_n>;
+
+		/* Keys are swapped on the tablet, matching the Linux DTS. */
+		key-volume-up {
+			label = "Volume Up";
+			linux,code = <KEY_VOLUMEDOWN>;
+			gpios = <&pm8550_gpios 6 GPIO_ACTIVE_LOW>;
+			debounce-interval = <15>;
+			linux,can-disable;
+			wakeup-source;
+		};
+	};
+};
+
+&reserved_memory {
+	lost_reg_mem: lost-reg-mem@9b09c000 {
+		reg = <0 0x9b09c000 0 0x4000>;
+		no-map;
+	};
+
+	/*
+	 * The ABL "Display Reserved" region. The U-Boot simplefb node in
+	 * sm8650-lenovo-tb321fu-u-boot.dtsi maps 0xfa0000 bytes out of it.
+	 */
+	splash_region: splash-region@d5100000 {
+		reg = <0 0xd5100000 0 0x2b00000>;
+		no-map;
+	};
+};
+
+&xo_board {
+	clock-frequency = <76800000>;
+};
+
+&sleep_clk {
+	clock-frequency = <32764>;
+};
+
+&tlmm {
+	/* Reserved I/Os for NFC and other firmware-owned pins. */
+	gpio-reserved-ranges = <40 4>, <74 1>;
+};
+
+&pm8550 {
+	status = "okay";
+};
+
+&pmk8550 {
+	status = "okay";
+};
+
+&pm8550vs_c {
+	status = "okay";
+};
+
+&pon_pwrkey {
+	status = "okay";
+};
+
+&pon_resin {
+	linux,code = <KEY_VOLUMEUP>;
+	status = "okay";
+};
+
+&pm8550_gpios {
+	volume_up_n: volume-up-n-state {
+		pins = "gpio6";
+		function = "normal";
+		bias-pull-up;
+		input-enable;
+		power-source = <1>;
+	};
+};
+
+&i2c6 {
+	status = "okay";
+
+	/*
+	 * NXP PTN3222 eUSB2 redriver. The U-Boot driver only owns the reset
+	 * GPIO; ABL keeps vdd1v8/vdd3v3 enabled, like the Linux driver.
+	 */
+	eusb2_repeater: redriver@4f {
+		compatible = "nxp,ptn3222";
+		reg = <0x4f>;
+		reset-gpios = <&pm8550vs_c_gpios 4 GPIO_ACTIVE_LOW>;
+		#phy-cells = <0>;
+	};
+};
+
+&ufs_mem_hc {
+	reset-gpios = <&tlmm 210 GPIO_ACTIVE_LOW>;
+	status = "okay";
+};
+
+&ufs_mem_phy {
+	status = "okay";
+};
+
+&usb_1 {
+	status = "okay";
+	/* U-Boot has no SM8650 USB3/DP combo PHY support; use USB2 gadget. */
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
+	phys = <&usb_1_hsphy>;
+	phy-names = "usb2-phy";
+	qcom,select-utmi-as-pipe-clk;
+};
+
+&usb_1_hsphy {
+	status = "okay";
+	phys = <&eusb2_repeater>;
+};
+
+&usb_dp_qmpphy {
+	status = "disabled";
+};
+
+&uart15 {
+	status = "okay";
+};

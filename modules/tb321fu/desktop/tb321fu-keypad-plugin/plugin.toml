@@ -1,0 +1,48 @@
+id = "tb321fu/keypad"
+name = "TB321FU Keyboard"
+version = "0.4.0"
+plugin_api = 50
+author = "tb321fu"
+license = "MIT"
+description = "Full on-screen keyboard for desktop and lock screen, driven by ydotool."
+icon = "keyboard"
+dependencies = [ "ydotool", "fcitx5" ]
+
+
+[[setting]]
+key = "font_size"
+type = "int"
+label_key = "settings.font_size.label"
+description_key = "settings.font_size.description"
+default = 14
+min = 10
+max = 18
+step = 1
+
+[[setting]]
+key = "reserve_space"
+type = "bool"
+label_key = "settings.reserve_space.label"
+description_key = "settings.reserve_space.description"
+default = true
+
+[[desktop_widget]]
+id = "keypad"
+entry = "keypad.luau"
+
+[[service]]
+id = "control"
+entry = "control.luau"
+
+[[layer]]
+id = "keyboard_layer"
+entry = "layer.luau"
+layer = "top"
+anchors = ["bottom", "left", "right"]
+width = 0
+height = 336
+exclusive_zone = 336
+margins = { left = 8, right = 8, bottom = 8 }
+keyboard = "none"
+output = "focused"
+visible = false

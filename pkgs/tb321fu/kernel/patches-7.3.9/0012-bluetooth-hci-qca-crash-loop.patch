@@ -1,0 +1,22 @@
+diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -2066,12 +2066,18 @@
+ 		if (retries < MAX_INIT_RETRIES) {
+ 			bt_dev_warn(hdev, "Retry BT power ON:%d", retries);
+ 			if (hu->serdev) {
++				if (hdev->flush)
++					hdev->flush(hdev);
+ 				serdev_device_close(hu->serdev);
+ 				ret = serdev_device_open(hu->serdev);
+ 				if (ret) {
+ 					bt_dev_err(hdev, "failed to open port");
+ 					return ret;
+ 				}
++				flush_work(&hdev->rx_work);
++				if (cancel_work(&hdev->error_reset))
++					bt_dev_warn(hdev, "Cancel hardware error 0x%2.2x recovery on retry",
++						    hdev->hw_error_code);
+ 			}
+ 			retries++;
+ 			goto retry;

@@ -1,0 +1,12 @@
+{
+  "settings": {
+    "font_size": {
+      "label": "Key label size",
+      "description": "Font size for key labels in the desktop and lock-screen keyboards."
+    },
+    "reserve_space": {
+      "label": "Reserve space",
+      "description": "Reserve the keyboard height at the bottom while it is open. The toggle is remembered across opens."
+    }
+  }
+}

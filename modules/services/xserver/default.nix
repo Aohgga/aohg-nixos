@@ -1,0 +1,4 @@
+{ modules, ... }:
+{
+  imports = [ ../../programs/xorg ];
+}

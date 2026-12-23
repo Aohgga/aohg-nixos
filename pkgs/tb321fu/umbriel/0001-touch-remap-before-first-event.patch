@@ -1,0 +1,45 @@
+--- a/src/server/server.cpp
++++ b/src/server/server.cpp
+@@ -1225,7 +1225,13 @@
+     return 0;
+   }
+ 
+-  void Server::run() { wl_display_run(m_display); }
++  void Server::run() {
++    // wlroots applies the output transform to touch events before UMBRIEL sees
++    // them. Establish the touch-to-output mapping before the first event rather
++    // than waiting for Cursor::handleTouchDown()'s remap.
++    touchDevices().remap();
++    wl_display_run(m_display);
++  }
+ 
+   void Server::stop() {
+     m_stopping = true;
+--- a/src/server/touch_devices.cpp
++++ b/src/server/touch_devices.cpp
+@@ -56,6 +56,7 @@
+     m_server.cursor()->attachInputDevice(device);
+     applyConfig(device);
+     m_devices.push_back(std::move(touch));
++    remap();
+     kLog.info("input: added touch device '{}'", deviceName(device));
+   }
+ 
+--- a/src/server/server_outputs.cpp
++++ b/src/server/server_outputs.cpp
+@@ -16,6 +16,7 @@
+ #include "scene/hint_rect.h"
+ #include "server/ipc.h"
+ #include "server/server.h"
++#include "server/touch_devices.h"
+ #include "view/view.h"
+ #include "wlr.h"
+ #include "workspace/scratchpad.h"
+@@ -1569,6 +1570,7 @@
+       self->updateOutputManagerConfig();
+     }
+     self->m_cursor->handleOutputLayoutChange();
++    self->touchDevices().remap();
+     if (self->m_xwayland != nullptr) {
+       self->m_xwayland->handleOutputLayoutChange();
+     }

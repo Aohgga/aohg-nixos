@@ -1,0 +1,95 @@
+# 所有主机共用的模块入口；只加载 dinit 实现。
+{
+  modules ? { },
+  ...
+}:
+{
+  imports = [
+    ./secrets-path.nix
+    ./system/cron.nix
+    ./system/tmpfiles.nix
+    ./system/nix.nix
+    ./system/polkit.nix
+    ./system/pam-environment.nix
+    ./system/chrony.nix
+    ./system/xdg-portal.nix
+    ./system/xdg-data-dirs.nix
+    ./persistence/impermanence.nix
+    ./persistence/btrfs-wipe.nix
+    ./system/boot.nix
+    ./system/network.nix
+    ./system/environment.nix
+    ./system/security-services.nix
+    ./system/update-notify.nix
+    ./system/nrs.nix
+    ./users/aohg-user.nix
+    ./home/aohg-home.nix
+    ./services/agenix.nix
+    ./services/jellyfin.nix
+    ./services/mouselook.nix
+    ./hardware/audio.nix
+    ./hardware/bluetooth.nix
+    ./hardware/power.nix
+    ./hardware/lact.nix
+    ./hardware/virtualbox.nix
+    ./hardware/android-tools.nix
+    ./hardware/reims-vgpu.nix
+    ./hardware/modprobe.nix
+    ./hardware/hwclock.nix
+    ./hardware/steam-hardware.nix
+    ./apps/antimicrox.nix
+    ./desktop/noctalia.nix
+    ./desktop/umbriel.nix
+    ./desktop/umbriel-settings.nix
+    ./desktop/greeter.nix
+    ./desktop/input.nix
+    ./programs/qtengine.nix
+    ../config/system/nix
+    ../config/system/locale
+    ../config/system/logging
+    ../config/system/security/policy.nix
+    ../config/system/tools/tools.nix
+    ../config/system/users
+    ../config/system/ssh
+    ../config/system/time
+    ../config/system/services
+    ../config/desktop/xdg.nix
+    ../config/desktop/display/umbriel.nix
+    ../config/desktop/input
+    ../config/desktop/theme/theme.nix
+    ./system/init-core.nix
+    ./system/init-health.nix
+    ./system/init-pam.nix
+    ./services/lact
+    ./programs/virtualbox
+    ./services/accounts-daemon
+    ./services/chronyd
+    ./services/cron
+    ./programs/dconf
+    ./services/bluetooth
+    ./programs/fish
+    ./programs/gnome-keyring
+    ./programs/plymouth
+    ./services/greetd
+    ./services/gvfs
+    ./services/networkmanager
+    ./services/mihomo
+    ./services/smartd
+    ./services/scx-loader
+    ./services/zram-swap
+    ./services/dinit-health
+    ./services/getty
+    modules.nix-daemon
+    ./services/openssh
+    ./services/polkit
+    ./programs/pipewire
+    ./services/power-profiles-daemon
+    ./services/tuned
+    ./services/rtkit
+    ./services/upower
+    ./programs/sudo
+    ./services/udisks2
+    ./desktop/ydotool.nix
+  ];
+
+}

@@ -1,0 +1,1402 @@
+diff --git a/meson.build b/meson.build
+index aa76f5f..22b30fa 100644
+--- a/meson.build
++++ b/meson.build
+@@ -77,6 +77,8 @@ _protocol_sources = []
+ 
+ foreach _p : [
+   ['xdg-shell', wayland_protos_dir / 'stable/xdg-shell/xdg-shell.xml'],
++  ['wlr-layer-shell-unstable-v1', 'protocols/wlr-layer-shell-unstable-v1.xml'],
++  ['text-input-unstable-v3', wayland_protos_dir / 'unstable/text-input/text-input-unstable-v3.xml'],
+   ['cursor-shape-v1', 'protocols/cursor-shape-v1.xml'],
+   ['fractional-scale-v1', wayland_protos_dir / 'staging/fractional-scale/fractional-scale-v1.xml'],
+   ['viewporter', wayland_protos_dir / 'stable/viewporter/viewporter.xml'],
+@@ -170,6 +172,7 @@ _greeter_sources = files(
+   'src/greeter/greeter_config_io.cpp',
+   'src/greeter/greeter_preferences.cpp',
+   'src/greeter/greeter_sessions.cpp',
++  'src/greeter/greeter_keyboard.cpp',
+   'src/greeter/greeter_surface.cpp',
+   'src/greeter/greeter_window.cpp',
+   'src/greeter/logind_resume.cpp',
+diff --git a/src/greeter/greeter.cpp b/src/greeter/greeter.cpp
+index 9cf14ae..89b93a6 100644
+--- a/src/greeter/greeter.cpp
++++ b/src/greeter/greeter.cpp
+@@ -327,6 +327,8 @@ void Greeter::syncOutputWindows() {
+     view.window = std::make_unique<GreeterWindow>(*m_client, *m_renderContext, *view.surface);
+     view.surface->setWindow(view.window.get());
+ 
++    // Layer-shell surfaces must already know their output when they are created.
++    view.window->bindOutput(targets[index].output);
+     if (!view.window->createSurface()) {
+       kLog.error("failed to create greeter window");
+       m_syncingOutputWindows = false;
+diff --git a/src/greeter/greeter_config_io.cpp b/src/greeter/greeter_config_io.cpp
+index 7d43340..360a724 100644
+--- a/src/greeter/greeter_config_io.cpp
++++ b/src/greeter/greeter_config_io.cpp
+@@ -1009,12 +1009,40 @@ namespace {
+       kLog.warn("failed to close temporary '{}': {}", pathTemplate, std::strerror(errno));
+       success = false;
+     }
+-    if (success && ::rename(pathTemplate.c_str(), path.c_str()) != 0) {
+-      kLog.warn("failed to replace '{}': {}", path.string(), std::strerror(errno));
+-      success = false;
++    bool renamed = false;
++    if (success) {
++      if (::rename(pathTemplate.c_str(), path.c_str()) == 0) {
++        renamed = true;
++      } else {
++        const int renameError = errno;
++        if (renameError == EBUSY || renameError == EXDEV) {
++          // A file bind mount cannot be replaced by rename (EBUSY). Write through
++          // the mounted inode instead so the persisted file still receives updates.
++          const int inPlaceFd = ::open(path.c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC);
++          if (inPlaceFd < 0) {
++            kLog.warn("failed to open '{}' for in-place write: {}", path.string(), std::strerror(errno));
++            success = false;
++          } else {
++            success = writeAll(inPlaceFd, content, path.string());
++            if (success && ::fsync(inPlaceFd) != 0) {
++              kLog.warn("failed to flush '{}': {}", path.string(), std::strerror(errno));
++              success = false;
++            }
++            if (::close(inPlaceFd) != 0 && success) {
++              kLog.warn("failed to close '{}': {}", path.string(), std::strerror(errno));
++              success = false;
++            }
++          }
++        } else {
++          kLog.warn("failed to replace '{}': {}", path.string(), std::strerror(renameError));
++          success = false;
++        }
++      }
+     }
+-    if (!success) {
++    if (!renamed) {
+       ::unlink(pathTemplate.c_str());
++    }
++    if (!success) {
+       return false;
+     }
+ 
+diff --git a/src/greeter/greeter_keyboard.cpp b/src/greeter/greeter_keyboard.cpp
+new file mode 100644
+index 0000000..6274611
+--- /dev/null
++++ b/src/greeter/greeter_keyboard.cpp
+@@ -0,0 +1,392 @@
++#include "greeter/greeter_keyboard.h"
++
++#include "core/key_symbols.h"
++#include "render/scene/input_area.h"
++#include "ui/controls/button.h"
++#include "ui/palette.h"
++#include "ui/style.h"
++
++#include <algorithm>
++#include <utility>
++
++namespace {
++
++  Button::ButtonPalette keyboardKeyPalette() {
++    const auto state = [](ColorRole background, ColorRole foreground, float alpha = 1.0f) {
++      return Button::ButtonStateColors{
++          .bg = colorSpecFromRole(background, alpha),
++          .border = clearColorSpec(),
++          .label = colorSpecFromRole(foreground, alpha),
++      };
++    };
++
++    return Button::ButtonPalette{
++        .borderWidth = 0.0f,
++        .normal = state(ColorRole::SurfaceVariant, ColorRole::OnSurface),
++        .hover = state(ColorRole::SurfaceVariant, ColorRole::OnSurface),
++        .pressed = state(ColorRole::Primary, ColorRole::OnPrimary),
++        .disabled = state(ColorRole::SurfaceVariant, ColorRole::OnSurface, 0.55f),
++        .selected = state(ColorRole::Primary, ColorRole::OnPrimary),
++    };
++  }
++
++} // namespace
++
++GreeterKeyboard::GreeterKeyboard() {
++  setZIndex(20);
++  setVisible(false);
++  applyTheme();
++  buildPages();
++  applyShift();
++  applyPage();
++}
++
++void GreeterKeyboard::setOnText(std::function<void(std::string_view)> callback) {
++  m_onText = std::move(callback);
++}
++
++void GreeterKeyboard::setOnBackspace(std::function<void()> callback) {
++  m_onBackspace = std::move(callback);
++}
++
++void GreeterKeyboard::setOnEnter(std::function<void()> callback) {
++  m_onEnter = std::move(callback);
++}
++
++void GreeterKeyboard::setOnSpecial(std::function<void(std::uint32_t)> callback) {
++  m_onSpecial = std::move(callback);
++}
++
++void GreeterKeyboard::setOnHide(std::function<void()> callback) {
++  m_onHide = std::move(callback);
++}
++
++void GreeterKeyboard::reset() {
++  m_page = Page::Letters;
++  m_shift = false;
++  applyShift();
++  applyPage();
++}
++
++void GreeterKeyboard::applyTheme() {
++  setStyle(
++      RoundedRectStyle{
++          .fill = colorForRole(ColorRole::Surface, 0.97f),
++          .border = colorForRole(ColorRole::Outline, 0.5f),
++          .fillMode = FillMode::Solid,
++          .radius = Style::scaledRadiusXl(),
++          .softness = 1.0f,
++          .borderWidth = Style::borderWidth(),
++      }
++  );
++}
++
++void GreeterKeyboard::buildPages() {
++  struct KeySpec {
++    KeyKind kind = KeyKind::Character;
++    std::string label;
++    std::string upper;
++    std::string glyph;
++    float weight = 1.0f;
++    Page target = Page::Letters;
++    bool primary = false;
++    std::uint32_t sym = 0;
++  };
++
++  const auto character = [](std::string label, std::string upper = {}, float weight = 1.0f) {
++    KeySpec spec;
++    spec.kind = KeyKind::Character;
++    spec.label = std::move(label);
++    spec.upper = std::move(upper);
++    spec.weight = weight;
++    return spec;
++  };
++  const auto shiftKey = []() {
++    KeySpec spec;
++    spec.kind = KeyKind::Shift;
++    spec.label = "Shift";
++    spec.weight = 1.5f;
++    return spec;
++  };
++  const auto backspaceKey = [](float weight = 1.5f) {
++    KeySpec spec;
++    spec.kind = KeyKind::Backspace;
++    spec.label = "⌫";
++    spec.weight = weight;
++    return spec;
++  };
++  const auto enterKey = [](float weight = 2.5f) {
++    KeySpec spec;
++    spec.kind = KeyKind::Enter;
++    spec.label = "Enter";
++    spec.weight = weight;
++    spec.primary = true;
++    return spec;
++  };
++  const auto spaceKey = [](float weight = 4.0f) {
++    KeySpec spec;
++    spec.kind = KeyKind::Space;
++    spec.label = "Space";
++    spec.weight = weight;
++    return spec;
++  };
++  const auto specialKey = [](std::string label, std::uint32_t sym, float weight = 1.0f) {
++    KeySpec spec;
++    spec.kind = KeyKind::Special;
++    spec.label = std::move(label);
++    spec.weight = weight;
++    spec.sym = sym;
++    return spec;
++  };
++  const auto hideKey = [](float weight = 1.5f) {
++    KeySpec spec;
++    spec.kind = KeyKind::Hide;
++    spec.label = "Hide";
++    spec.weight = weight;
++    return spec;
++  };
++  const auto pageKey = [](std::string label, Page target, float weight = 1.5f) {
++    KeySpec spec;
++    spec.kind = KeyKind::SwitchPage;
++    spec.label = std::move(label);
++    spec.target = target;
++    spec.weight = weight;
++    return spec;
++  };
++
++  const auto addRow = [this](Page page, std::vector<KeySpec> specs) {
++    PageData& data = m_pages[static_cast<std::size_t>(page)];
++    Row row;
++
++    for (const KeySpec& spec : specs) {
++      auto owned = std::make_unique<Button>();
++      Button* button = owned.get();
++      button->setContentAlign(ButtonContentAlign::Center);
++      button->setRadius(Style::scaled(12.0f));
++      button->setAnimationManager(nullptr);
++      if (spec.primary) {
++        button->setVariant(ButtonVariant::Primary);
++      } else {
++        button->setVariant(ButtonVariant::Default);
++        button->setCustomPalette(keyboardKeyPalette());
++      }
++      if (!spec.glyph.empty()) {
++        button->setGlyph(spec.glyph);
++        button->setGlyphSize(Style::scaled(22.0f));
++      } else {
++        button->setText(spec.label);
++        const bool largeLabel = spec.kind == KeyKind::Character
++            || spec.kind == KeyKind::Backspace
++            || spec.kind == KeyKind::Special;
++        button->setFontSize(largeLabel ? Style::fontSizeHeading() : Style::fontSizeTitle());
++      }
++      if (InputArea* area = button->inputArea(); area != nullptr) {
++        area->setFocusable(false);
++      }
++
++      button->setOnClick([this, kind = spec.kind, label = spec.label, upper = spec.upper,
++                          target = spec.target, sym = spec.sym]() {
++        switch (kind) {
++        case KeyKind::Character: {
++          const bool shifted = m_shift && !upper.empty();
++          if (m_onText != nullptr) {
++            m_onText(shifted ? std::string_view(upper) : std::string_view(label));
++          }
++          if (m_shift) {
++            setShift(false);
++          }
++          break;
++        }
++        case KeyKind::Shift:
++          setShift(!m_shift);
++          break;
++        case KeyKind::Backspace:
++          if (m_onBackspace != nullptr) {
++            m_onBackspace();
++          }
++          break;
++        case KeyKind::Enter:
++          if (m_onEnter != nullptr) {
++            m_onEnter();
++          }
++          break;
++        case KeyKind::Space:
++          if (m_onText != nullptr) {
++            m_onText(" ");
++          }
++          if (m_shift) {
++            setShift(false);
++          }
++          break;
++        case KeyKind::SwitchPage:
++          setPage(target);
++          break;
++        case KeyKind::Special:
++          if (m_onSpecial != nullptr) {
++            m_onSpecial(sym);
++          }
++          break;
++        case KeyKind::Hide:
++          if (m_onHide != nullptr) {
++            m_onHide();
++          }
++          break;
++        }
++      });
++
++      if (spec.kind == KeyKind::Shift) {
++        m_shiftButton = button;
++      }
++      if (spec.kind == KeyKind::Character && !spec.upper.empty() && spec.upper != spec.label) {
++        m_shiftLabels.push_back(ShiftLabel{button, spec.label, spec.upper});
++      }
++
++      data.buttons.push_back(button);
++      row.keys.push_back(Key{button, spec.weight});
++      addChild(std::move(owned));
++    }
++
++    data.rows.push_back(std::move(row));
++  };
++
++  addRow(Page::Letters, {
++    character("q", "Q"), character("w", "W"), character("e", "E"), character("r", "R"),
++    character("t", "T"), character("y", "Y"), character("u", "U"), character("i", "I"),
++    character("o", "O"), character("p", "P"),
++  });
++  addRow(Page::Letters, {
++    character("a", "A"), character("s", "S"), character("d", "D"), character("f", "F"),
++    character("g", "G"), character("h", "H"), character("j", "J"), character("k", "K"),
++    character("l", "L"),
++  });
++  addRow(Page::Letters, {
++    shiftKey(), character("z", "Z"), character("x", "X"), character("c", "C"),
++    character("v", "V"), character("b", "B"), character("n", "N"), character("m", "M"),
++    backspaceKey(),
++  });
++  addRow(Page::Letters, {
++    pageKey("?123", Page::Numbers), character(","), spaceKey(), character("."), hideKey(),
++    enterKey(),
++  });
++
++  addRow(Page::Numbers, {
++    character("1"), character("2"), character("3"), character("4"), character("5"),
++    character("6"), character("7"), character("8"), character("9"), character("0"),
++  });
++  addRow(Page::Numbers, {
++    character("!"), character("@"), character("#"), character("$"), character("%"),
++    character("^"), character("&"), character("*"), character("("), character(")"),
++  });
++  addRow(Page::Numbers, {
++    specialKey("Home", XKB_KEY_Home), specialKey("←", XKB_KEY_Left),
++    specialKey("→", XKB_KEY_Right), specialKey("End", XKB_KEY_End), backspaceKey(2.0f),
++  });
++  addRow(Page::Numbers, {
++    pageKey("ABC", Page::Letters), pageKey("#+=", Page::Symbols), spaceKey(), hideKey(),
++    enterKey(3.0f),
++  });
++
++  addRow(Page::Symbols, {
++    character("\""), character("'"), character("+"), character("-"), character("/"),
++    character(":"), character(";"), character("<"), character("="), character(">"),
++  });
++  addRow(Page::Symbols, {
++    character("?"), character("["), character("\\"), character("]"), character("_"),
++    character("`"), character("{"), character("|"), character("}"), character("~"),
++  });
++  addRow(Page::Symbols, {
++    specialKey("Home", XKB_KEY_Home), specialKey("←", XKB_KEY_Left),
++    specialKey("→", XKB_KEY_Right), specialKey("End", XKB_KEY_End), backspaceKey(2.0f),
++  });
++  addRow(Page::Symbols, {
++    pageKey("ABC", Page::Letters), pageKey("123", Page::Numbers), spaceKey(), hideKey(),
++    enterKey(3.0f),
++  });
++}
++
++void GreeterKeyboard::applyPage() {
++  for (std::size_t i = 0; i < m_pages.size(); ++i) {
++    const bool visible = i == static_cast<std::size_t>(m_page);
++    for (Button* button : m_pages[i].buttons) {
++      button->setVisible(visible);
++    }
++  }
++  markLayoutDirty();
++}
++
++void GreeterKeyboard::applyShift() {
++  for (const ShiftLabel& label : m_shiftLabels) {
++    label.button->setText(m_shift ? label.upper : label.lower);
++  }
++  if (m_shiftButton != nullptr) {
++    m_shiftButton->setSelected(m_shift);
++  }
++  markLayoutDirty();
++}
++
++void GreeterKeyboard::setPage(Page page) {
++  if (m_page == page) {
++    return;
++  }
++  m_page = page;
++  m_shift = false;
++  applyShift();
++  applyPage();
++}
++
++void GreeterKeyboard::setShift(bool active) {
++  if (m_shift == active) {
++    return;
++  }
++  m_shift = active;
++  applyShift();
++}
++
++void GreeterKeyboard::layoutPanel(
++    Renderer& renderer, float viewportX, float viewportY, float viewportWidth, float viewportHeight
++) {
++  applyTheme();
++
++  const float sideMargin = Style::scaled(16.0f);
++  const float bottomMargin = Style::scaled(10.0f);
++  const float maxWidth = Style::scaled(960.0f);
++  const float padding = Style::scaled(10.0f);
++  const float gap = Style::scaled(6.0f);
++  const float keyHeight = Style::scaled(50.0f);
++  const float rowGap = Style::scaled(6.0f);
++
++  const float availableWidth = std::max(0.0f, viewportWidth - sideMargin * 2.0f);
++  const float panelWidth = std::min(std::max(availableWidth, Style::scaled(320.0f)), maxWidth);
++  const float panelHeight = padding * 2.0f + keyHeight * 4.0f + rowGap * 3.0f;
++  const float panelX = viewportX + (viewportWidth - panelWidth) * 0.5f;
++  const float panelY = viewportY + viewportHeight - panelHeight - bottomMargin;
++
++  setPosition(panelX, panelY);
++  setSize(panelWidth, panelHeight);
++
++  const float contentWidth = panelWidth - padding * 2.0f;
++  for (const PageData& page : m_pages) {
++    float rowY = padding;
++    for (const Row& row : page.rows) {
++      float totalWeight = 0.0f;
++      for (const Key& key : row.keys) {
++        totalWeight += key.weight;
++      }
++      if (row.keys.empty() || totalWeight <= 0.0f) {
++        continue;
++      }
++
++      const float totalGap = gap * static_cast<float>(row.keys.size() - 1);
++      const float unit = std::max(0.0f, (contentWidth - totalGap) / totalWeight);
++      float keyX = padding;
++      for (const Key& key : row.keys) {
++        const float keyWidth = unit * key.weight;
++        key.button->setPosition(keyX, rowY);
++        key.button->setSize(keyWidth, keyHeight);
++        key.button->layout(renderer);
++        keyX += keyWidth + gap;
++      }
++      rowY += keyHeight + rowGap;
++    }
++  }
++}
+diff --git a/src/greeter/greeter_keyboard.h b/src/greeter/greeter_keyboard.h
+new file mode 100644
+index 0000000..eca9f68
+--- /dev/null
++++ b/src/greeter/greeter_keyboard.h
+@@ -0,0 +1,83 @@
++#pragma once
++
++#include "ui/controls/box.h"
++
++#include <array>
++#include <cstdint>
++#include <functional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++class Button;
++class Renderer;
++
++// On-screen keyboard drawn by the greeter itself.  It replaces the external
++// Squeekboard client and only appears while a text input is focused.
++class GreeterKeyboard : public Box {
++public:
++  GreeterKeyboard();
++
++  void setOnText(std::function<void(std::string_view)> callback);
++  void setOnBackspace(std::function<void()> callback);
++  void setOnEnter(std::function<void()> callback);
++  void setOnSpecial(std::function<void(std::uint32_t)> callback);
++  void setOnHide(std::function<void()> callback);
++
++  void reset();
++  void layoutPanel(
++      Renderer& renderer, float viewportX, float viewportY, float viewportWidth, float viewportHeight
++  );
++
++private:
++  enum class Page : std::uint8_t {
++    Letters = 0,
++    Numbers = 1,
++    Symbols = 2,
++  };
++  enum class KeyKind : std::uint8_t {
++    Character,
++    Shift,
++    Backspace,
++    Enter,
++    Space,
++    SwitchPage,
++    Special,
++    Hide,
++  };
++
++  struct Key {
++    Button* button = nullptr;
++    float weight = 1.0f;
++  };
++  struct Row {
++    std::vector<Key> keys;
++  };
++  struct PageData {
++    std::vector<Row> rows;
++    std::vector<Button*> buttons;
++  };
++  struct ShiftLabel {
++    Button* button = nullptr;
++    std::string lower;
++    std::string upper;
++  };
++
++  void buildPages();
++  void applyPage();
++  void applyShift();
++  void setPage(Page page);
++  void setShift(bool active);
++  void applyTheme();
++
++  std::array<PageData, 3> m_pages;
++  std::vector<ShiftLabel> m_shiftLabels;
++  Button* m_shiftButton = nullptr;
++  Page m_page = Page::Letters;
++  bool m_shift = false;
++  std::function<void(std::string_view)> m_onText;
++  std::function<void()> m_onBackspace;
++  std::function<void()> m_onEnter;
++  std::function<void(std::uint32_t)> m_onSpecial;
++  std::function<void()> m_onHide;
++};
+diff --git a/src/greeter/greeter_surface.cpp b/src/greeter/greeter_surface.cpp
+index 8fc3a68..31f3dba 100644
+--- a/src/greeter/greeter_surface.cpp
++++ b/src/greeter/greeter_surface.cpp
+@@ -8,6 +8,7 @@
+ #include "greeter/appearance_config.h"
+ #include "greeter/appearance_sync.h"
+ #include "greeter/greeter_config_store.h"
++#include "greeter/greeter_keyboard.h"
+ #include "greeter/greeter_preferences.h"
+ #include "greeter/greeter_sessions.h"
+ #include "greeter/greeter_window.h"
+@@ -199,6 +200,12 @@ GreeterSurface::~GreeterSurface() {
+ 
+ void GreeterSurface::initialize(RenderContext* context) {
+   m_renderContext = context;
++  m_inputDispatcher.setOnFocusChanged([this](InputArea* area) {
++    if (isTextInputArea(area)) {
++      m_keyboardSuppressed = false;
++    }
++    updateTextInputState();
++  });
+ 
+   auto letterbox = std::make_unique<RectNode>();
+   m_letterbox = letterbox.get();
+@@ -664,6 +671,16 @@ void GreeterSurface::initialize(RenderContext* context) {
+     }
+   }
+ 
++  auto keyboard = std::make_unique<GreeterKeyboard>();
++  keyboard->setOnText([this](std::string_view text) { onTextInputCommit(text); });
++  keyboard->setOnBackspace([this]() { handleKeyboardSpecialKey(XKB_KEY_BackSpace); });
++  keyboard->setOnEnter([this]() { handleKeyboardSpecialKey(XKB_KEY_Return); });
++  keyboard->setOnSpecial([this](std::uint32_t sym) { handleKeyboardSpecialKey(sym); });
++  keyboard->setOnHide([this]() { handleKeyboardHide(); });
++  m_keyboard = keyboard.get();
++  m_root.addChild(std::move(keyboard));
++  m_keyboard->setVisible(false);
++
+   requestLayout();
+ }
+ 
+@@ -715,11 +732,12 @@ void GreeterSurface::applyInitialUserSelection() {
+ 
+ bool GreeterSurface::showsUserDropdown() const noexcept { return m_users.size() > 1; }
+ 
+-void GreeterSurface::setKeyboardOwner(const bool owner) noexcept {
++void GreeterSurface::setKeyboardOwner(const bool owner) {
+   m_isKeyboardOwner = owner;
+   if (owner) {
+     reconcileKeyboardFocus();
+   }
++  updateTextInputState();
+ }
+ 
+ bool GreeterSurface::ownsInputArea(const InputArea* area) const {
+@@ -752,7 +770,76 @@ void GreeterSurface::reconcileKeyboardFocus() {
+   }
+ }
+ 
+-void GreeterSurface::setWindow(GreeterWindow* window) { m_window = window; }
++bool GreeterSurface::isTextInputArea(const InputArea* area) const {
++  if (area == nullptr) {
++    return false;
++  }
++  return (m_passwordField != nullptr && area == m_passwordField->inputArea())
++      || (m_userMenuSearchField != nullptr && area == m_userMenuSearchField->inputArea());
++}
++
++void GreeterSurface::updateTextInputState() {
++  if (m_window == nullptr) {
++    return;
++  }
++
++  InputArea* focused = InputArea::getFocused();
++  bool active = false;
++  if (m_isKeyboardOwner && m_allowTextInput && !m_keyboardSuppressed) {
++    if (m_passwordField != nullptr && focused == m_passwordField->inputArea()) {
++      active = true;
++    } else if (m_userMenuSearchField != nullptr && focused == m_userMenuSearchField->inputArea()) {
++      active = true;
++    }
++  }
++
++  if (m_keyboard != nullptr) {
++    const bool wasVisible = m_keyboard->visible();
++    if (active) {
++      if (!wasVisible) {
++        m_keyboard->setVisible(true);
++        requestLayout();
++        requestRedraw();
++      }
++    } else if (wasVisible) {
++      m_keyboard->reset();
++      m_keyboard->setVisible(false);
++      requestLayout();
++      requestRedraw();
++    }
++  }
++}
++
++void GreeterSurface::handleKeyboardSpecialKey(const std::uint32_t sym) {
++  InputArea* focused = InputArea::getFocused();
++  if (focused == nullptr) {
++    return;
++  }
++  if (m_passwordField != nullptr && focused == m_passwordField->inputArea()) {
++    m_passwordField->handleVirtualKey(sym, 0, 0);
++  } else if (m_userMenuSearchField != nullptr && focused == m_userMenuSearchField->inputArea()) {
++    m_userMenuSearchField->handleVirtualKey(sym, 0, 0);
++  } else {
++    return;
++  }
++  if (m_root.paintDirty() || m_root.layoutDirty()) {
++    if (m_root.layoutDirty()) {
++      requestLayout();
++    } else {
++      requestRedraw();
++    }
++  }
++}
++
++void GreeterSurface::handleKeyboardHide() {
++  m_keyboardSuppressed = true;
++  updateTextInputState();
++}
++
++void GreeterSurface::setWindow(GreeterWindow* window) {
++  m_window = window;
++  updateTextInputState();
++}
+ 
+ void GreeterSurface::setGreetdClient(GreetdClient* client) { m_greetdClient = client; }
+ 
+@@ -849,6 +936,11 @@ void GreeterSurface::onPointerEvent(float x, float y, std::uint32_t button, bool
+   if (!pointerInViewport(x, y)) {
+     return;
+   }
++  m_allowTextInput = true;
++  if (pressed && button == BTN_LEFT && m_keyboardSuppressed
++      && isTextInputArea(m_inputDispatcher.areaAt(x, y))) {
++    m_keyboardSuppressed = false;
++  }
+   if (pressed && button == BTN_LEFT && (m_userMenuOpen || m_sessionMenuOpen || m_schemeMenuOpen)) {
+     const auto inRect = [x, y](const Node* node) {
+       if (node == nullptr) {
+@@ -871,6 +963,7 @@ void GreeterSurface::onPointerEvent(float x, float y, std::uint32_t button, bool
+   m_inInputDispatch = true;
+   m_inputDispatcher.pointerButton(x, y, button, pressed);
+   m_inInputDispatch = false;
++  updateTextInputState();
+   flushDeferredFrameRequests();
+   if (m_root.paintDirty() || m_root.layoutDirty()) {
+     if (m_root.layoutDirty())
+@@ -938,6 +1031,27 @@ void GreeterSurface::onKeyEvent(
+   }
+ }
+ 
++void GreeterSurface::onTextInputCommit(std::string_view text) {
++  if (!m_isKeyboardOwner || text.empty()) {
++    return;
++  }
++  InputArea* focused = InputArea::getFocused();
++  if (m_passwordField != nullptr && focused == m_passwordField->inputArea()) {
++    m_passwordField->insertCommittedText(text);
++  } else if (m_userMenuSearchField != nullptr && focused == m_userMenuSearchField->inputArea()) {
++    m_userMenuSearchField->insertCommittedText(text);
++  } else {
++    return;
++  }
++  flushDeferredFrameRequests();
++  if (m_root.paintDirty() || m_root.layoutDirty()) {
++    if (m_root.layoutDirty())
++      requestLayout();
++    else
++      requestRedraw();
++  }
++}
++
+ void GreeterSurface::onThemeChanged() { requestLayout(); }
+ 
+ void GreeterSurface::requestLayout() {
+@@ -1327,6 +1441,9 @@ void GreeterSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
+ 
+   layoutPowerButtons(ox, oy, sw, sh);
+   layoutClock(ox, oy, sw, sh, panelX, panelY, panelWidth, panelHeight);
++  if (m_keyboard != nullptr) {
++    m_keyboard->layoutPanel(*renderer, ox, oy, sw, sh);
++  }
+ 
+   if (!m_passwordVisible && showsUserDropdown()) {
+     layoutPanelUserSelector(contentLeft, contentTop, contentWidth, rowHeight);
+diff --git a/src/greeter/greeter_surface.h b/src/greeter/greeter_surface.h
+index c2ad6b9..f9b4a3f 100644
+--- a/src/greeter/greeter_surface.h
++++ b/src/greeter/greeter_surface.h
+@@ -26,6 +26,7 @@
+ class Box;
+ class Button;
+ class Glyph;
++class GreeterKeyboard;
+ class GreeterWindow;
+ class Input;
+ class SearchField;
+@@ -55,7 +56,7 @@ public:
+   void setOnAuthBeginRequested(std::function<bool(GreeterSurface*)> callback);
+   void setOnAuthEnded(std::function<void(GreeterSurface*)> callback);
+   void setOnGreetdTransportError(std::function<void(const GreetdError&)> callback);
+-  void setKeyboardOwner(bool owner) noexcept;
++  void setKeyboardOwner(bool owner);
+ 
+   void mirrorStateFrom(const GreeterSurface& other);
+ 
+@@ -78,6 +79,7 @@ public:
+   void onPointerMotion(float x, float y);
+   void onPointerAxis(float x, float y, std::uint32_t axis, float axisLines);
+   void onKeyEvent(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool pressed, bool preedit);
++  void onTextInputCommit(std::string_view text);
+ 
+   void onThemeChanged();
+   [[nodiscard]] bool handleNavigationKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers);
+@@ -128,6 +130,10 @@ private:
+   void rebuildFocusRing();
+   void applySelectorBoxStyle(Box* box, const InputArea* area);
+   void syncPanelSessionChrome();
++  void updateTextInputState();
++  [[nodiscard]] bool isTextInputArea(const InputArea* area) const;
++  void handleKeyboardSpecialKey(std::uint32_t sym);
++  void handleKeyboardHide();
+   void syncPanelUserChrome();
+   [[nodiscard]] float measureIconSelectorWidth(Glyph* icon, Glyph* chevron) const;
+   void layoutSelector(Box* box, Glyph* icon, Glyph* chevron, InputArea* area, float x, float y, float w, float h);
+@@ -191,6 +197,7 @@ private:
+   // outlive the entire scene tree (members are destroyed in reverse order).
+   AnimationManager m_animations;
+   Node m_root;
++  GreeterKeyboard* m_keyboard = nullptr;
+   GreeterWindow* m_window = nullptr;
+   RenderContext* m_renderContext = nullptr;
+   GreetdClient* m_greetdClient = nullptr;
+@@ -315,6 +322,8 @@ private:
+   std::ptrdiff_t m_menuHighlight = -1;
+   bool m_initialFocusDone = false;
+   bool m_isKeyboardOwner = false;
++  bool m_allowTextInput = false;
++  bool m_keyboardSuppressed = false;
+ 
+   std::vector<std::string> m_users;
+   std::vector<uid_t> m_userUids;
+diff --git a/src/greeter/greeter_window.cpp b/src/greeter/greeter_window.cpp
+index 9004040..85d5d7e 100644
+--- a/src/greeter/greeter_window.cpp
++++ b/src/greeter/greeter_window.cpp
+@@ -5,12 +5,15 @@
+ #include "greeter/greeter_surface.h"
+ #include "render/render_context.h"
+ #include "render/scene/node.h"
++#include "text-input-unstable-v3-client-protocol.h"
+ #include "viewporter-client-protocol.h"
+ #include "wayland/wayland_client.h"
++#include "wlr-layer-shell-unstable-v1-client-protocol.h"
+ #include "xdg-shell-client-protocol.h"
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <utility>
+ #include <wayland-client.h>
+ 
+ namespace {
+@@ -34,6 +37,20 @@ namespace {
+   const wp_fractional_scale_v1_listener kFractionalScaleListener = {
+       .preferred_scale = &GreeterWindow::handleFractionalPreferredScale,
+   };
++
++  const zwlr_layer_surface_v1_listener kLayerSurfaceListener = {
++      .configure = &GreeterWindow::handleLayerSurfaceConfigure,
++      .closed = &GreeterWindow::handleLayerSurfaceClosed,
++  };
++
++  const zwp_text_input_v3_listener kTextInputListener = {
++      .enter = &GreeterWindow::handleTextInputEnter,
++      .leave = &GreeterWindow::handleTextInputLeave,
++      .preedit_string = &GreeterWindow::handleTextInputPreeditString,
++      .commit_string = &GreeterWindow::handleTextInputCommitString,
++      .delete_surrounding_text = &GreeterWindow::handleTextInputDeleteSurroundingText,
++      .done = &GreeterWindow::handleTextInputDone,
++  };
+ } // namespace
+ 
+ GreeterWindow::GreeterWindow(WaylandClient& client, RenderContext& renderContext, GreeterSurface& surface)
+@@ -45,8 +62,8 @@ GreeterWindow::~GreeterWindow() {
+ }
+ 
+ bool GreeterWindow::createSurface() {
+-  if (!m_client.hasXdgShell() || m_client.compositor() == nullptr) {
+-    kLog.error("missing xdg-shell or compositor");
++  if (m_client.compositor() == nullptr) {
++    kLog.error("missing compositor");
+     return false;
+   }
+ 
+@@ -64,6 +81,53 @@ bool GreeterWindow::createSurface() {
+   if (m_client.viewporter() != nullptr) {
+     m_viewport = wp_viewporter_get_viewport(m_client.viewporter(), m_wlSurface);
+   }
++  if (m_client.textInputManager() != nullptr && m_client.seat() != nullptr) {
++    m_textInput = zwp_text_input_manager_v3_get_text_input(m_client.textInputManager(), m_client.seat());
++    if (m_textInput != nullptr) {
++      zwp_text_input_v3_add_listener(m_textInput, &kTextInputListener, this);
++    }
++  }
++
++  if (m_client.layerShell() != nullptr) {
++    m_layerSurface = zwlr_layer_shell_v1_get_layer_surface(
++        m_client.layerShell(), m_wlSurface, m_boundOutput, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "noctalia-greeter"
++    );
++    if (m_layerSurface == nullptr) {
++      kLog.error("zwlr_layer_shell_v1_get_layer_surface failed");
++      destroyRoleObjects();
++      destroySurface();
++      return false;
++    }
++    zwlr_layer_surface_v1_add_listener(m_layerSurface, &kLayerSurfaceListener, this);
++    zwlr_layer_surface_v1_set_anchor(
++        m_layerSurface,
++        ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM
++            | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT
++    );
++    // Keep the greeter full-screen and let the touch keyboard overlay it
++    // instead of shrinking the greeter when the keyboard reserves its zone.
++    zwlr_layer_surface_v1_set_exclusive_zone(m_layerSurface, -1);
++    zwlr_layer_surface_v1_set_keyboard_interactivity(
++        m_layerSurface, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
++    );
++    zwlr_layer_surface_v1_set_size(m_layerSurface, 0, 0);
++    wl_surface_commit(m_wlSurface);
++    if (m_client.flush() < 0) {
++      kLog.error("Wayland flush failed during layer surface init");
++      destroyRoleObjects();
++      destroySurface();
++      return false;
++    }
++    kLog.info("greeter layer surface created");
++    return true;
++  }
++
++  if (!m_client.hasXdgShell()) {
++    kLog.error("missing layer-shell and xdg-shell");
++    destroyRoleObjects();
++    destroySurface();
++    return false;
++  }
+ 
+   m_xdgSurface = xdg_wm_base_get_xdg_surface(m_client.xdgWmBase(), m_wlSurface);
+   if (m_xdgSurface == nullptr) {
+@@ -134,6 +198,35 @@ void GreeterWindow::bindOutput(wl_output* output) {
+   applySurfaceScale();
+ }
+ 
++void GreeterWindow::setTextInputActive(bool active, TextInputPurpose purpose) {
++  if (m_textInput == nullptr) {
++    return;
++  }
++
++  if (!active) {
++    if (m_textInputActive) {
++      zwp_text_input_v3_disable(m_textInput);
++      zwp_text_input_v3_commit(m_textInput);
++      m_textInputActive = false;
++    }
++    return;
++  }
++
++  if (!m_textInputActive) {
++    zwp_text_input_v3_enable(m_textInput);
++    m_textInputActive = true;
++  } else if (m_textInputPurpose == purpose) {
++    return;
++  }
++
++  m_textInputPurpose = purpose;
++  const auto contentPurpose = purpose == TextInputPurpose::Password
++      ? ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD
++      : ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL;
++  zwp_text_input_v3_set_content_type(m_textInput, ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE, contentPurpose);
++  zwp_text_input_v3_commit(m_textInput);
++}
++
+ void GreeterWindow::handleFractionalPreferredScale(
+     void* data, struct wp_fractional_scale_v1* /*fs*/, std::uint32_t scale
+ ) {
+@@ -155,6 +248,9 @@ void GreeterWindow::handleFractionalPreferredScale(
+ }
+ 
+ void GreeterWindow::matchOutputLogicalSize() {
++  if (m_layerSurface != nullptr) {
++    return;
++  }
+   if (m_lastToplevelWidth > 0 && m_lastToplevelHeight > 0) {
+     return;
+   }
+@@ -340,12 +436,14 @@ void GreeterWindow::applyConfigure(std::uint32_t width, std::uint32_t height) {
+ }
+ 
+ void GreeterWindow::acknowledgeConfigure(std::uint32_t width, std::uint32_t height, std::uint32_t serial) {
+-  if (m_xdgSurface == nullptr) {
++  if (m_layerSurface != nullptr) {
++    zwlr_layer_surface_v1_ack_configure(m_layerSurface, serial);
++  } else if (m_xdgSurface != nullptr) {
++    xdg_surface_ack_configure(m_xdgSurface, serial);
++  } else {
+     return;
+   }
+ 
+-  xdg_surface_ack_configure(m_xdgSurface, serial);
+-
+   if (m_frameCallback != nullptr) {
+     wl_callback_destroy(m_frameCallback);
+     m_frameCallback = nullptr;
+@@ -354,6 +452,79 @@ void GreeterWindow::acknowledgeConfigure(std::uint32_t width, std::uint32_t heig
+   applyConfigure(width, height);
+ }
+ 
++void GreeterWindow::handleLayerSurfaceConfigure(
++    void* data, zwlr_layer_surface_v1* /*surface*/, std::uint32_t serial, std::uint32_t width, std::uint32_t height
++) {
++  auto* self = static_cast<GreeterWindow*>(data);
++
++  if (width == 0 || height == 0) {
++    const auto logical = self->m_client.logicalSizeForOutput(self->m_boundOutput);
++    if (logical) {
++      if (width == 0) {
++        width = logical->first;
++      }
++      if (height == 0) {
++        height = logical->second;
++      }
++    }
++  }
++  if (width == 0) {
++    width = 1280;
++  }
++  if (height == 0) {
++    height = 720;
++  }
++
++  if (!self->m_sceneReady) {
++    self->m_pendingConfigureSerial = serial;
++    self->m_pendingConfigureWidth = width;
++    self->m_pendingConfigureHeight = height;
++    return;
++  }
++
++  self->acknowledgeConfigure(width, height, serial);
++}
++
++void GreeterWindow::handleLayerSurfaceClosed(void* /*data*/, zwlr_layer_surface_v1* /*surface*/) {
++  kLog.info("layer surface closed");
++}
++
++void GreeterWindow::handleTextInputEnter(
++    void* /*data*/, zwp_text_input_v3* /*text_input*/, wl_surface* /*surface*/
++) {}
++
++void GreeterWindow::handleTextInputLeave(
++    void* /*data*/, zwp_text_input_v3* /*text_input*/, wl_surface* /*surface*/
++) {}
++
++void GreeterWindow::handleTextInputPreeditString(
++    void* /*data*/, zwp_text_input_v3* /*text_input*/, const char* /*text*/, std::int32_t /*cursor_begin*/,
++    std::int32_t /*cursor_end*/
++) {}
++
++void GreeterWindow::handleTextInputCommitString(
++    void* data, zwp_text_input_v3* /*text_input*/, const char* text
++) {
++  auto* self = static_cast<GreeterWindow*>(data);
++  self->m_pendingTextInputCommit = text != nullptr ? text : "";
++}
++
++void GreeterWindow::handleTextInputDeleteSurroundingText(
++    void* /*data*/, zwp_text_input_v3* /*text_input*/, std::uint32_t /*before_length*/,
++    std::uint32_t /*after_length*/
++) {}
++
++void GreeterWindow::handleTextInputDone(
++    void* data, zwp_text_input_v3* /*text_input*/, std::uint32_t /*serial*/
++) {
++  auto* self = static_cast<GreeterWindow*>(data);
++  if (!self->m_pendingTextInputCommit.empty()) {
++    const std::string committed = std::move(self->m_pendingTextInputCommit);
++    self->m_pendingTextInputCommit.clear();
++    self->m_greeterSurface.onTextInputCommit(committed);
++  }
++}
++
+ void GreeterWindow::handleXdgSurfaceConfigure(void* data, xdg_surface* surface, std::uint32_t serial) {
+   auto* self = static_cast<GreeterWindow*>(data);
+ 
+@@ -420,6 +591,11 @@ void GreeterWindow::
+     handleToplevelWmCapabilities(void* /*data*/, xdg_toplevel* /*toplevel*/, wl_array* /*capabilities*/) {}
+ 
+ void GreeterWindow::destroyRoleObjects() {
++  if (m_textInput != nullptr) {
++    zwp_text_input_v3_destroy(m_textInput);
++    m_textInput = nullptr;
++    m_textInputActive = false;
++  }
+   if (m_frameCallback != nullptr) {
+     wl_callback_destroy(m_frameCallback);
+     m_frameCallback = nullptr;
+@@ -432,6 +608,10 @@ void GreeterWindow::destroyRoleObjects() {
+     wp_viewport_destroy(m_viewport);
+     m_viewport = nullptr;
+   }
++  if (m_layerSurface != nullptr) {
++    zwlr_layer_surface_v1_destroy(m_layerSurface);
++    m_layerSurface = nullptr;
++  }
+   if (m_toplevel != nullptr) {
+     xdg_toplevel_destroy(m_toplevel);
+     m_toplevel = nullptr;
+diff --git a/src/greeter/greeter_window.h b/src/greeter/greeter_window.h
+index 8149084..05a2bc3 100644
+--- a/src/greeter/greeter_window.h
++++ b/src/greeter/greeter_window.h
+@@ -4,6 +4,7 @@
+ 
+ #include <cstdint>
+ #include <functional>
++#include <string>
+ 
+ class GreeterSurface;
+ class RenderContext;
+@@ -14,9 +15,16 @@ struct wl_output;
+ struct wl_surface;
+ struct wp_fractional_scale_v1;
+ struct wp_viewport;
++struct zwlr_layer_surface_v1;
++struct zwp_text_input_v3;
+ struct xdg_surface;
+ struct xdg_toplevel;
+ 
++enum class TextInputPurpose : std::uint8_t {
++  Normal,
++  Password,
++};
++
+ // Wayland window using the same frame flow as noctalia-shell's
+ // Surface::render().
+ class GreeterWindow {
+@@ -32,6 +40,7 @@ public:
+   void setSceneReady(bool ready);
+ 
+   void bindOutput(wl_output* output);
++  void setTextInputActive(bool active, TextInputPurpose purpose = TextInputPurpose::Normal);
+   void requestLayout();
+   void requestRedraw();
+   void matchOutputLogicalSize();
+@@ -54,6 +63,20 @@ public:
+   static void handleToplevelWmCapabilities(void* data, xdg_toplevel* toplevel, wl_array* capabilities);
+   static void handleFrameDone(void* data, wl_callback* callback, std::uint32_t time);
+   static void handleFractionalPreferredScale(void* data, struct wp_fractional_scale_v1* fs, std::uint32_t scale);
++  static void handleLayerSurfaceConfigure(
++      void* data, zwlr_layer_surface_v1* surface, std::uint32_t serial, std::uint32_t width, std::uint32_t height
++  );
++  static void handleLayerSurfaceClosed(void* data, zwlr_layer_surface_v1* surface);
++  static void handleTextInputEnter(void* data, zwp_text_input_v3* text_input, wl_surface* surface);
++  static void handleTextInputLeave(void* data, zwp_text_input_v3* text_input, wl_surface* surface);
++  static void handleTextInputPreeditString(
++      void* data, zwp_text_input_v3* text_input, const char* text, std::int32_t cursor_begin, std::int32_t cursor_end
++  );
++  static void handleTextInputCommitString(void* data, zwp_text_input_v3* text_input, const char* text);
++  static void handleTextInputDeleteSurroundingText(
++      void* data, zwp_text_input_v3* text_input, std::uint32_t before_length, std::uint32_t after_length
++  );
++  static void handleTextInputDone(void* data, zwp_text_input_v3* text_input, std::uint32_t serial);
+ 
+ private:
+   void destroyRoleObjects();
+@@ -70,8 +93,13 @@ private:
+   GreeterSurface& m_greeterSurface;
+ 
+   wl_surface* m_wlSurface = nullptr;
++  zwlr_layer_surface_v1* m_layerSurface = nullptr;
+   xdg_surface* m_xdgSurface = nullptr;
+   xdg_toplevel* m_toplevel = nullptr;
++  zwp_text_input_v3* m_textInput = nullptr;
++  bool m_textInputActive = false;
++  TextInputPurpose m_textInputPurpose = TextInputPurpose::Normal;
++  std::string m_pendingTextInputCommit;
+   wp_fractional_scale_v1* m_fractionalScale = nullptr;
+   wp_viewport* m_viewport = nullptr;
+   wl_callback* m_frameCallback = nullptr;
+diff --git a/src/render/scene/input_dispatcher.cpp b/src/render/scene/input_dispatcher.cpp
+index 33cd380..73e0f76 100644
+--- a/src/render/scene/input_dispatcher.cpp
++++ b/src/render/scene/input_dispatcher.cpp
+@@ -119,7 +119,7 @@ void InputDispatcher::pointerButton(float x, float y, std::uint32_t button, bool
+       area->m_pressed = true;
+       m_capturedArea = area;
+       if (area->focusable())
+-        InputArea::setFocused(area);
++        applyFocus(area);
+       if (area->m_onPress)
+         area->m_onPress(data);
+     } else {
+@@ -162,7 +162,26 @@ void InputDispatcher::keyEvent(
+   }
+ }
+ 
+-void InputDispatcher::setFocus(InputArea* area) { InputArea::setFocused(area); }
++void InputDispatcher::setFocus(InputArea* area) { applyFocus(area); }
++
++InputArea* InputDispatcher::areaAt(float x, float y) const {
++  if (!m_sceneRoot) {
++    return nullptr;
++  }
++  return resolveInputArea(Node::hitTest(m_sceneRoot, x, y));
++}
++
++void InputDispatcher::setOnFocusChanged(std::function<void(InputArea*)> callback) {
++  m_focusChangedCallback = std::move(callback);
++}
++
++void InputDispatcher::applyFocus(InputArea* area) {
++  InputArea* previous = InputArea::getFocused();
++  InputArea::setFocused(area);
++  if (previous != area && m_focusChangedCallback) {
++    m_focusChangedCallback(area);
++  }
++}
+ 
+ void InputDispatcher::setCursorShapeCallback(std::function<void(std::uint32_t, std::uint32_t)> callback) {
+   m_cursorShapeCallback = std::move(callback);
+diff --git a/src/render/scene/input_dispatcher.h b/src/render/scene/input_dispatcher.h
+index 7b2edbd..102a7af 100644
+--- a/src/render/scene/input_dispatcher.h
++++ b/src/render/scene/input_dispatcher.h
+@@ -21,15 +21,20 @@ public:
+   void keyEvent(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool pressed, bool preedit);
+ 
+   void setFocus(InputArea* area);
++  [[nodiscard]] InputArea* areaAt(float x, float y) const;
++  void setOnFocusChanged(std::function<void(InputArea*)> callback);
+   void setCursorShapeCallback(std::function<void(std::uint32_t serial, std::uint32_t shape)> callback);
+   // Call before removing a subtree containing hovered or captured input areas.
+   void invalidatePointersFor(const Node* subtree);
+ 
+ private:
++  void applyFocus(InputArea* area);
++
+   Node* m_sceneRoot = nullptr;
+   InputArea* m_hoveredArea = nullptr;
+   InputArea* m_capturedArea = nullptr;
+   float m_lastPointerX = 0.0f;
+   float m_lastPointerY = 0.0f;
++  std::function<void(InputArea*)> m_focusChangedCallback;
+   std::function<void(std::uint32_t serial, std::uint32_t shape)> m_cursorShapeCallback;
+ };
+diff --git a/src/ui/controls/input.cpp b/src/ui/controls/input.cpp
+index 5b26442..2070f5f 100644
+--- a/src/ui/controls/input.cpp
++++ b/src/ui/controls/input.cpp
+@@ -268,6 +268,36 @@ void Input::updateDisplayText() {
+   }
+ }
+ 
++void Input::insertCommittedText(std::string_view text) {
++  if (!m_enabled || text.empty()) {
++    return;
++  }
++  if (hasSelection()) {
++    deleteSelection();
++  }
++  m_value.insert(m_cursorPos, text.data(), text.size());
++  m_cursorPos += text.size();
++  m_selectionAnchor = m_cursorPos;
++  updateDisplayText();
++  markLayoutDirty();
++  if (m_inputArea != nullptr && m_inputArea->focused()) {
++    updateInteractiveGeometry();
++    if (m_cursor != nullptr) {
++      m_cursor->setVisible(true);
++    }
++  }
++  if (m_onChange) {
++    m_onChange(m_value);
++  }
++}
++
++void Input::handleVirtualKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers) {
++  if (!m_enabled) {
++    return;
++  }
++  handleKey(sym, utf32, modifiers, false);
++}
++
+ void Input::handleKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool preedit) {
+   if (m_onKeyDown && m_onKeyDown(sym, utf32, modifiers, preedit)) {
+     return;
+diff --git a/src/ui/controls/input.h b/src/ui/controls/input.h
+index d9acd14..c88fbdd 100644
+--- a/src/ui/controls/input.h
++++ b/src/ui/controls/input.h
+@@ -43,6 +43,8 @@ public:
+       std::function<bool(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool preedit)> callback
+   );
+ 
++  void insertCommittedText(std::string_view text);
++  void handleVirtualKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers);
+   void selectAll();
+ 
+   static void setPasswordMaskStyle(PasswordMaskStyle style) noexcept;
+diff --git a/src/ui/controls/search_field.cpp b/src/ui/controls/search_field.cpp
+index 0a35662..1569c6b 100644
+--- a/src/ui/controls/search_field.cpp
++++ b/src/ui/controls/search_field.cpp
+@@ -99,6 +99,18 @@ void SearchField::setOnKeyDown(
+   }
+ }
+ 
++void SearchField::insertCommittedText(std::string_view text) {
++  if (m_input != nullptr) {
++    m_input->insertCommittedText(text);
++  }
++}
++
++void SearchField::handleVirtualKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers) {
++  if (m_input != nullptr) {
++    m_input->handleVirtualKey(sym, utf32, modifiers);
++  }
++}
++
+ const std::string& SearchField::value() const noexcept {
+   static const std::string kEmpty;
+   return m_input != nullptr ? m_input->value() : kEmpty;
+diff --git a/src/ui/controls/search_field.h b/src/ui/controls/search_field.h
+index 11b17bb..c48d11b 100644
+--- a/src/ui/controls/search_field.h
++++ b/src/ui/controls/search_field.h
+@@ -27,6 +27,8 @@ public:
+       std::function<bool(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers, bool preedit)> callback
+   );
+ 
++  void insertCommittedText(std::string_view text);
++  void handleVirtualKey(std::uint32_t sym, std::uint32_t utf32, std::uint32_t modifiers);
+   [[nodiscard]] const std::string& value() const noexcept;
+   [[nodiscard]] InputArea* inputArea() noexcept;
+ 
+diff --git a/src/wayland/wayland_client.cpp b/src/wayland/wayland_client.cpp
+index 3ee1a91..019ca46 100644
+--- a/src/wayland/wayland_client.cpp
++++ b/src/wayland/wayland_client.cpp
+@@ -4,8 +4,10 @@
+ #include "core/log.h"
+ #include "fractional-scale-v1-client-protocol.h"
+ #include "greeter/greeter_preferences.h"
++#include "text-input-unstable-v3-client-protocol.h"
+ #include "viewporter-client-protocol.h"
+ #include "wayland/output_span_layout.h"
++#include "wlr-layer-shell-unstable-v1-client-protocol.h"
+ #include "xdg-shell-client-protocol.h"
+ 
+ #include <algorithm>
+@@ -314,6 +316,14 @@ void WaylandClient::disconnect() {
+     wp_viewporter_destroy(m_viewporter);
+     m_viewporter = nullptr;
+   }
++  if (m_textInputManager != nullptr) {
++    zwp_text_input_manager_v3_destroy(m_textInputManager);
++    m_textInputManager = nullptr;
++  }
++  if (m_layerShell != nullptr) {
++    zwlr_layer_shell_v1_destroy(m_layerShell);
++    m_layerShell = nullptr;
++  }
+   if (m_xdgWmBase != nullptr) {
+     xdg_wm_base_destroy(m_xdgWmBase);
+     m_xdgWmBase = nullptr;
+@@ -944,6 +954,20 @@ void WaylandClient::bindGlobal(
+     return;
+   }
+ 
++  if (interfaceName == zwlr_layer_shell_v1_interface.name) {
++    m_layerShell = static_cast<zwlr_layer_shell_v1*>(
++        wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface, 1)
++    );
++    return;
++  }
++
++  if (interfaceName == zwp_text_input_manager_v3_interface.name) {
++    m_textInputManager = static_cast<zwp_text_input_manager_v3*>(
++        wl_registry_bind(registry, name, &zwp_text_input_manager_v3_interface, 1)
++    );
++    return;
++  }
++
+   if (interfaceName == wl_output_interface.name) {
+     bindOutput(registry, name, version);
+     return;
+diff --git a/src/wayland/wayland_client.h b/src/wayland/wayland_client.h
+index 960760a..f5d324c 100644
+--- a/src/wayland/wayland_client.h
++++ b/src/wayland/wayland_client.h
+@@ -18,6 +18,8 @@ struct wl_registry;
+ struct wl_seat;
+ struct wp_fractional_scale_manager_v1;
+ struct wp_viewporter;
++struct zwlr_layer_shell_v1;
++struct zwp_text_input_manager_v3;
+ struct xdg_wm_base;
+ 
+ struct WaylandOutputLayout {
+@@ -80,6 +82,8 @@ public:
+     return m_fractionalScaleManager;
+   }
+   [[nodiscard]] wp_viewporter* viewporter() const noexcept { return m_viewporter; }
++  [[nodiscard]] zwlr_layer_shell_v1* layerShell() const noexcept { return m_layerShell; }
++  [[nodiscard]] zwp_text_input_manager_v3* textInputManager() const noexcept { return m_textInputManager; }
+   [[nodiscard]] bool hasXdgShell() const noexcept { return m_xdgWmBase != nullptr; }
+   [[nodiscard]] const std::vector<WaylandOutputInfo>& outputs() const noexcept { return m_outputs; }
+ 
+@@ -137,6 +141,8 @@ private:
+   wl_compositor* m_compositor = nullptr;
+   wl_seat* m_seat = nullptr;
+   xdg_wm_base* m_xdgWmBase = nullptr;
++  zwlr_layer_shell_v1* m_layerShell = nullptr;
++  zwp_text_input_manager_v3* m_textInputManager = nullptr;
+   wp_fractional_scale_manager_v1* m_fractionalScaleManager = nullptr;
+   wp_viewporter* m_viewporter = nullptr;
+   WaylandSeat m_seatHandler;

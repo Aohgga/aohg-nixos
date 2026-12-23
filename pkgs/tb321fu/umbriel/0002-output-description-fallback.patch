@@ -1,0 +1,16 @@
+--- a/src/output/output.cpp
++++ b/src/output/output.cpp
+@@ -225,6 +225,13 @@
+       : m_server(&server), m_output(output), m_defaultScale(output->scale),
+         m_hdrStaticMetadata(hdrStaticMetadataForOutput(output)) {
+     m_output->data = this;
++    // The internal DSI panel has no EDID, so wlroots describes it as
++    // "(null) (null) (DSI-1)". Give the device a readable fallback.
++    if (m_output->name != nullptr && std::string_view(m_output->name).starts_with("DSI-")
++        && m_output->make == nullptr && m_output->model == nullptr) {
++      const std::string description = std::string("Lenovo TB321FU (") + m_output->name + ")";
++      wlr_output_set_description(m_output, description.c_str());
++    }
+     wlr_output_init_render(m_output, m_server->allocator(), m_server->renderer());
+     // Create the scene output before the initial configuration so startup and
+     // resume modesets carry rendered content instead of wlroots' empty buffer.

@@ -1,0 +1,3 @@
+# GitHub releases.atom 里会混入 failed/401 这类非法 tag，只接受数字开头的版本号。
+--version-regex
+v?([0-9][^/]*)
