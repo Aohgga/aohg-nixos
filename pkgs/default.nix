@@ -11,7 +11,7 @@ let
             url = "https://github.com/NixOS/nixpkgs/archive/86bd46593cb6fe02e095cf4b71e96dfc60bf07fd.tar.gz";
             sha256 = "sha256-lT3aJIG0ht0lFzi0nvXENqSQ/2DzS2qrFES8qx3R/NI=";
           }) {
-            system = prev.system;
+            system = prev.stdenv.hostPlatform.system;
             config.allowUnfree = true;
           }).rustc;
         cargo =
@@ -19,7 +19,7 @@ let
             url = "https://github.com/NixOS/nixpkgs/archive/86bd46593cb6fe02e095cf4b71e96dfc60bf07fd.tar.gz";
             sha256 = "sha256-lT3aJIG0ht0lFzi0nvXENqSQ/2DzS2qrFES8qx3R/NI=";
           }) {
-            system = prev.system;
+            system = prev.stdenv.hostPlatform.system;
             config.allowUnfree = true;
           }).cargo;
       }

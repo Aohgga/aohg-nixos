@@ -63,7 +63,7 @@ SDL_VIDEODRIVER = "wayland"
 
 [general]
 attach_modal_dialogs = false
-autostart = ["echo 'Xft.dpi:192' | xrdb -merge"]
+autostart = ["echo 'Xft.dpi:192' | xrdb -merge", "antimicrox --tray --eventgen uinput"]
 focus_on_activate = false
 honor_restored_maximize = false
 mod_key = "Super"
@@ -209,7 +209,7 @@ tap_and_drag = true
 "Mod+Page_Down" = "workspace-next"
 "Mod+Page_Up" = "workspace-previous"
 "Mod+Period" = "output-focus-right"
-"Mod+Q" = "window-close"
+"Mod+Backspace" = "window-close"
 "Mod+R" = "window-cycle-primary-extent"
 "Mod+Right" = "window-focus-right"
 "Mod+S" = "scratchpad-toggle"
@@ -264,7 +264,7 @@ repeat = false
 action = "spawn pgrep bluetui && pkill bluetui || kitty -e --app-id float_term bluetui"
 repeat = false
 
-[keybinds."Mod+D"]
+[keybinds."Mod+Shift+Return"]
 action = "spawn noctalia msg panel-toggle launcher"
 repeat = false
 
@@ -274,6 +274,11 @@ repeat = false
 
 [keybinds."Mod+Escape"]
 action = "spawn noctalia msg panel-toggle session"
+repeat = false
+
+[keybinds.XF86PowerOff]
+action = "spawn noctalia msg panel-toggle session"
+allow_when_locked = true
 repeat = false
 
 [keybinds."Mod+Grave"]
@@ -312,7 +317,7 @@ repeat = false
 action = "spawn noctalia msg settings-toggle"
 repeat = false
 
-[keybinds."Mod+Shift+Return"]
+[keybinds."Mod+D"]
 action = "spawn kitty --app-id float_term"
 repeat = false
 
@@ -405,6 +410,15 @@ blur_popups = true
 
 [layer_rule.match]
 namespace = "vicinae"
+
+[[layer_rule]]
+blur = true
+blur_ignore_alpha = 0.5
+blur_optimized = false
+blur_popups = true
+
+[layer_rule.match]
+namespace = '^noctalia-plugin:tb321fu/keypad:keyboard_layer$'
 
 [layout]
 client_maximize = "edges"

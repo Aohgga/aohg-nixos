@@ -186,6 +186,10 @@ in
         [theme]
         source = "wallpaper"
 
+        [theme.templates]
+        builtin_ids = ["btop", "gtk3", "gtk4", "kcolorscheme", "kitty", "luciole"]
+        enable_builtin_templates = true
+
         # Papirus 文件夹配色
         [theme.templates.user.papirus_nixos]
         input_path  = "~/.config/noctalia/templates/papirus-nixos/colors"
@@ -221,6 +225,16 @@ in
         pre_hook    = "bash \"${../../../resources/themes/umbriel-gtk/firefox-input.sh}\" > /dev/null"
         post_hook   = "bash \"${../../../resources/themes/umbriel-gtk/firefox-apply.sh}\""
 
+        ${
+          lib.optionalString (config.networking.hostName == "tb321fu") ''
+            # ktz8866 cannot be auto-associated with the DSI-1 connector on this
+            # platform; without an explicit mapping Noctalia reports "brightness control
+            # unavailable".
+            [brightness.monitor.DSI-1]
+            backlight_device = "ktz8866-backlight"
+          ''
+        }
+
       '';
     in
     {
@@ -237,7 +251,6 @@ in
         "noctalia/templates/umbriel-gtk/gtk4-input.sh".source = ../../../resources/themes/umbriel-gtk/gtk4-input.sh;
         "noctalia/templates/umbriel-gtk/gtk4-apply.sh".source = ../../../resources/themes/umbriel-gtk/gtk4-apply.sh;
         "noctalia/templates/umbriel-gtk/gtk4-buttons.css".source = ../../../resources/themes/umbriel-gtk/gtk4-buttons.css;
-        "noctalia/templates/umbriel-gtk/gtk4-extras.css".source = ../../../resources/themes/umbriel-gtk/gtk4-extras.css;
         "noctalia/templates/umbriel-gtk/firefox-input.sh".source = ../../../resources/themes/umbriel-gtk/firefox-input.sh;
         "noctalia/templates/umbriel-gtk/firefox-apply.sh".source = ../../../resources/themes/umbriel-gtk/firefox-apply.sh;
         "noctalia/templates/umbriel-gtk/firefox-buttons.css".source = ../../../resources/themes/umbriel-gtk/firefox-buttons.css;
