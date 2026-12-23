@@ -48,8 +48,8 @@ let
   };
 in
 {
-  # swayimg 的点阵字体补丁对所有主机都适用。
-  swayimg = prev.swayimg.overrideAttrs (old: {
+  # Legion 使用的 swayimg 点阵字体补丁版本。
+  swayimg-legion = prev.swayimg.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ../resources/patches/swayimg/mono-bitmap.patch
     ];

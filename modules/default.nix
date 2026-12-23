@@ -38,6 +38,7 @@
     ./hardware/hwclock.nix
     ./hardware/steam-hardware.nix
     ./apps/antimicrox.nix
+    ./apps/swayimg.nix
     ./desktop/noctalia.nix
     ./desktop/umbriel.nix
     ./desktop/umbriel-settings.nix
