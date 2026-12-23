@@ -39,7 +39,6 @@ TB321FU 是 aarch64 主机；x86_64 上求值可以，但构建 `bootFiles` 需�
   - `config/apps/Utility/dsh-tui.nix`
   - `hosts/Legion/hardware/boot-hardware.nix`
   - `hosts/Mech/hardware/boot-hardware.nix`
-  - `hosts/tb321fu/default.nix` 的 `defaultCursor`
 - TB321FU 的 Droidloom cgroup 与自动 ADB 修复已构建，仍需重启后验证。
 - 平板 agenix secret 仍需 admin age 私钥重新加密；当前登录密码由 `password.nix` 提供。
 - 新的主机结构和共享配置尚未提交、尚未部署；部署前需要确认 Mech、Legion 和 TB321FU 的切换顺序。
