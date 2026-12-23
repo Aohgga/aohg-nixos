@@ -28,6 +28,9 @@ in
   options.programs.antimicrox.enable = lib.mkEnableOption "AntiMicroX 手柄映射和开关命令";
 
   config = lib.mkIf cfg.enable {
+    hardware.uinput.enable = true;
+    hardware.uinput.group = lib.mkDefault "input";
+
     environment.systemPackages = [
       pkgs.antimicrox
       toggle

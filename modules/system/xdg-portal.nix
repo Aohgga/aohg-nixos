@@ -14,6 +14,12 @@ in
     description = "portal 实现包列表。";
   };
 
+  options.aohg.portal.fileChooser = lib.mkOption {
+    type = lib.types.str;
+    default = "gtk";
+    description = "FileChooser portal 后端名。";
+  };
+
   config =
     { xdg.portal.portals = cfg.portals; };
 }

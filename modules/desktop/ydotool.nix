@@ -49,6 +49,14 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package ];
 
+    hardware.uinput.enable = true;
+    hardware.uinput.group = lib.mkDefault "input";
+    aohg.user.extraGroups = [ cfg.group ];
+    users.groups.${cfg.group} = { };
+    dinit.tmpfiles.rules = [
+      "d /run/ydotoold 0755 ${cfg.user} ${cfg.group} -"
+    ];
+
     environment.variables.YDOTOOL_SOCKET = cfg.socketPath;
     security.pam.environment.YDOTOOL_SOCKET.default = cfg.socketPath;
 

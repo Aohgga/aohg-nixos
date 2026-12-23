@@ -2,6 +2,9 @@
 { pkgs, ... }:
 {
   environment.systemPackages = [ pkgs.luciole ];
+  aohg.portal.portals = [ pkgs.luciole ];
+  aohg.portal.fileChooser = "luciole";
+
   aohg.persistence.home.directories = [
     ".config/luciole"
     ".local/state/luciole"

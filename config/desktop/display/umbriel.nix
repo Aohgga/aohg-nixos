@@ -10,8 +10,6 @@
 
   environment.systemPackages = with pkgs; [
     gcc
-    python3
-    playerctl
     coreutils
   ];
 
@@ -26,19 +24,18 @@
   xdg.portal.enable = true;
   aohg.portal.portals = [
     pkgs.xdg-desktop-portal-gtk
-    pkgs.luciole
   ];
 
   environment.etc."xdg/xdg-desktop-portal/portals.conf".text = ''
     [preferred]
     default=gtk
-    org.freedesktop.impl.portal.FileChooser=luciole
+    org.freedesktop.impl.portal.FileChooser=${config.aohg.portal.fileChooser}
   '';
 
   environment.etc."xdg/xdg-desktop-portal/umbriel-portals.conf".text = ''
     [preferred]
     default=gtk
-    org.freedesktop.impl.portal.FileChooser=luciole
+    org.freedesktop.impl.portal.FileChooser=${config.aohg.portal.fileChooser}
   '';
   aohg.persistence.home.directories = [
     ".cache/noctalia"

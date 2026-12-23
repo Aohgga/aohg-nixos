@@ -124,7 +124,7 @@ in
       [preferred]
       default=gtk
       org.freedesktop.impl.portal.Access=denial;gtk
-      org.freedesktop.impl.portal.FileChooser=luciole
+      org.freedesktop.impl.portal.FileChooser=${config.aohg.portal.fileChooser}
       org.freedesktop.impl.portal.Inhibit=denial
       org.freedesktop.impl.portal.RemoteDesktop=denial
       org.freedesktop.impl.portal.ScreenCast=wlr

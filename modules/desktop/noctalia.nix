@@ -18,7 +18,12 @@
             };
 
             config = lib.mkIf config.programs.noctalia.enable {
-              environment.systemPackages = [ config.programs.noctalia.package ];
+              environment.systemPackages = [
+                config.programs.noctalia.package
+                # 歌词组件运行时调用。
+                pkgs.playerctl
+                pkgs.python3
+              ];
               dinit.userServices.noctalia = lib.mkIf config.programs.noctalia.dinit.enable {
                 type = "process";
                 command = pkgs.writeShellScript "dinit-noctalia-start" ''

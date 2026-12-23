@@ -23,7 +23,11 @@
             };
 
             config = lib.mkIf cfg.enable {
-              environment.systemPackages = [ cfg.package ];
+              environment.systemPackages = [
+                cfg.package
+                # 媒体键按键会调用 playerctl。
+                pkgs.playerctl
+              ];
               environment.pathsToLink = [ "/share/wayland-sessions" ];
               dinit.userDirs = [ ".config/dinit.d/umbriel-session.d" ];
 
