@@ -5,7 +5,7 @@
 - nixpkgs 和 flake 输入固定在 `.tack/pins.toml` + `.tack/pins.lock.json`，由 `tack update` 更新。
 - Dinit、turnstile、nixpkgs 中的软件版本跟随 nixpkgs pin。
 - 本地维护的包在 `pkgs/`，需要跟上游版本走的包列在 `pkgs/updatable.txt`，可用 `nrs bump <pkg>` 单独更新。
-- 补丁和包 override 也属于包定义，应放在 `pkgs/`；`swayimg` 的点阵字体补丁目前在 `pkgs/default.nix`，swayimg 版本跟随 nixpkgs pin，升级后要确认补丁仍适用。
+- 补丁和包 override 也属于包定义，应放在 `pkgs/`；Legion 使用带点阵字体补丁的 `pkgs.swayimg-legion`，Mech/TB321FU 使用通用 `pkgs.swayimg`。两者版本跟随 nixpkgs pin，升级后要确认补丁仍适用。
 
 ## 常规流程
 

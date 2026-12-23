@@ -9,10 +9,10 @@
 - 主机目录统一的分类为 `apps/`、`desktop/`、`system/`、`hardware/`、`profiles/`。
 - 共享配置在 `config/{apps,desktop,system}/`；模块定义在 `modules/`；TB321FU 专属模块在 `modules/tb321fu/`。
 - 通用应用和桌面配置已从主机目录迁入共享配置；主机侧只保留主机差异。
-- swayimg、flatpak 现在是三台主机共用配置；swayimg 的点阵字体补丁在 `pkgs/default.nix`。
+- swayimg、flatpak 现在是三台主机共用配置；swayimg 的点阵字体补丁是 `pkgs.swayimg-legion`，只有 Legion 选择该包；字体配置保留在主机。
 - TB321FU 的键盘使用 Noctalia 插件，`wvkbd` 相关配置已删除；Nvim 不再保留主机专属过渡配置。
 - 文档已改为 `docs/*.md` 单层结构，旧的 `docs/dinit/` 已删除。
-- 仓库重构尚未提交 git，也未部署到所有实际设备。
+- 仓库重构已提交，尚未部署到所有实际设备。
 
 ## 已验证
 

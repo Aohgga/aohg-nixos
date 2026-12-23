@@ -30,12 +30,12 @@ Legion、Mech、TB321FU 的 NixOS 配置，使用 dinit 作为 PID 1，不使用
 - `hosts/<Host>/` 和 `config/` 只放**声明式配置**：设置选项、版本、路径、包安装和 import。
 - `modules/` 放**模块定义**：`options`、`mkOption`、`mkEnableOption`、服务/任务实现和 dinit 封装。
 - 主机专属模块实现仍放在 `modules/`，例如 TB321FU 的 `modules/tb321fu/`；hosts 里不能放模块定义。
-- 主机目录按 `apps/`、`desktop/`、`system/`、`hardware/` 分类。只有 `hardware/` 是天然的主机专属配置；其余能通用的部分放在 `config/` 或 `modules/`。
+- 主机目录按 `apps/`、`desktop/`、`system/`、`hardware/` 分类。`hardware/` 和字体配置是主机专属部分；主题及其他能通用的部分放在 `config/` 或 `modules/`。
 - 根 `config/` 按 `apps/`、`desktop/`、`system/` 分类，没有 `hardware/`。
 - `hosts/<Host>/apps/`、`desktop/`、`system/` 只保留无法共享的主机差异；目录可以为空。
 - TB321FU 硬件模块在 `modules/tb321fu/hardware/`；该主机的声明配置在 `hosts/tb321fu/`。
 
-当前三台主机共享 `config/apps/Graphics/swayimg.nix`、`config/apps/System/flatpak.nix` 等通用应用配置；swayimg 的点阵字体补丁定义在 `pkgs/default.nix` 的 overlay 中。
+当前三台主机共享 `config/apps/Graphics/swayimg.nix`、`config/apps/System/flatpak.nix` 等通用应用配置；swayimg 的点阵字体补丁是 `pkgs.swayimg-legion`，由 Legion 通过声明选择，Mech/TB321FU 使用通用 `pkgs.swayimg`。
 
 ## 构建
 
@@ -79,7 +79,7 @@ profile 在 `hosts/<Host>/profiles/`。`nrs` 默认按当前主机和 profile �
 | `nrs doctor` | 检查 `/boot`、挂载、secrets、代理和 PID 1 |
 | `nrs version` | 显示版本、主机和 profile |
 
-`nrs switch` 不是原子更新：它不会替换 PID 1、内核或 initrd，也不会热重启 dbus、elogind、polkit、greetd、NetworkManager 等核心服务。需要完整系统切换时使用 `nrs boot`，然后重启。健康检查、loader 默认项提交和回退边界见 [atomic-updates.md](./atomic-updates.md)。
+`nrs switch` 会在 activation 后重新执行 `home-activate-*` 任务，再处理服务变更；它仍不是原子更新：它不会替换 PID 1、内核或 initrd，也不会热重启 dbus、elogind、polkit、greetd、NetworkManager 等核心服务。需要完整系统切换时使用 `nrs boot`，然后重启。健康检查、loader 默认项提交和回退边界见 [atomic-updates.md](./atomic-updates.md)。
 
 常用环境变量：
 

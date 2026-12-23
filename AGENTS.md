@@ -14,7 +14,7 @@
 ## 规则
 
 - `modules/` 只放模块定义（options、服务实现、dinit 封装等）；`hosts/` 和 `config/` 只放声明式配置，不能定义模块。
-- 只有 `hardware/` 是天然的主机专属部分；其他能通用的配置优先放到 `config/` 或 `modules/`。
+- `hardware/` 和字体配置是主机专属部分；主题及其他能通用的配置优先放到 `config/` 或 `modules/`。
 - 包定义和 package override 不要放进 `hosts/` 或 `config/`；本地包通过 `pkgs/updatable.txt`、`nrs update` 和 `nrs bump` 维护。
 - 当前只有 dinit 实现，不要添加 systemd 入口或回退配置。
 - 不要擅自修改格式、缩进、键顺序或 import 顺序；整理前先得到明确同意。
