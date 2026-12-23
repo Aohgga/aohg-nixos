@@ -41,8 +41,18 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [
       cfg.package
+      # document portal 的文件授权依赖 FUSE 及其 setuid 挂载工具。
       pkgs.fuse3
     ];
+
+    boot.kernelModules = [ "fuse" ];
+
+    security.wrappers.fusermount3 = {
+      group = "root";
+      owner = "root";
+      setuid = true;
+      source = "${lib.getBin pkgs.fuse3}/bin/fusermount3";
+    };
 
     services.dbus.packages = [ cfg.package ];
 
