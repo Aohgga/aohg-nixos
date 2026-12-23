@@ -1,0 +1,23 @@
+{ lib, ... }:
+{
+  # 平板的 GTK 光标保持 24；其余主题值沿用共享 theme。
+  environment.etc = {
+    "xdg/gtk-3.0/settings.ini".text = lib.mkForce ''
+      [Settings]
+      gtk-theme-name=adw-gtk3
+      gtk-icon-theme-name=Papirus
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=24
+      gtk-font-name=苹方-简 10
+    '';
+
+    "xdg/gtk-4.0/settings.ini".text = lib.mkForce ''
+      [Settings]
+      gtk-theme-name=adw-gtk3
+      gtk-icon-theme-name=Papirus
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=24
+      gtk-font-name=苹方-简 10
+    '';
+  };
+}
