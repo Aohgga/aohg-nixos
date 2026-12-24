@@ -43,7 +43,7 @@
 | `system/tools/update-notify.nix` | ❌ | 未接 |
 | `desktop/display/display-manager.nix` | ✅ | greetd + noctalia-greeter |
 | `desktop/display/umbriel.nix` | ✅ | umbriel + noctalia，dinit 用户服务 |
-| `desktop/input/input-method.nix` | ✅ | fcitx5 + rime |
+| `desktop/input/default.nix` | ✅ | fcitx5 + rime |
 | `desktop/theme/fonts.nix` | ✅ | 直接 import 你的 Legion fonts 模块 |
 | `desktop/theme/theme.nix` | 🟡 | GTK/图标/光标已接；qtengine 未完整 |
 | `apps/Audio/*` | ✅ | musicfox、wiremix |

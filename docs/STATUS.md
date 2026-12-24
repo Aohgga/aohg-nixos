@@ -6,7 +6,7 @@
 
 - 仓库只保留 dinit 实现；systemd 入口和回退配置已删除。
 - Legion、Mech、TB321FU 三台主机的 NixOS 配置都能求值。
-- 主机目录统一的分类为 `apps/`、`desktop/`、`system/`、`hardware/`、`profiles/`。
+- 主机目录统一的分类为 `apps/`、`desktop/`、`system/`、`hardware/`。
 - 共享配置在 `config/{apps,desktop,system}/`；模块定义在 `modules/`；TB321FU 专属模块在 `modules/tb321fu/`。
 - 通用应用和桌面配置已从主机目录迁入共享配置；主机侧只保留主机差异。
 - swayimg、flatpak 现在是三台主机共用配置；swayimg 的点阵字体补丁是 `pkgs.swayimg-legion`，只有 Legion 选择该包；字体配置保留在主机。

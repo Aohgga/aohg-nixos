@@ -50,12 +50,12 @@ nix-instantiate default.nix -A nixosConfigurations.tb321fu.config.system.build.t
 输出：
 
 - `nixosConfigurations.{Legion,Mech,tb321fu}`
-- `packages.x86_64-linux.{legion,legion-console,mech,mech-console}`
+- `packages.x86_64-linux.{legion,mech}`
 - `packages.aarch64-linux.tb321fu`
 
 TB321FU 是 aarch64 主机。在 x86_64 上构建它的 `bootFiles` 需要 aarch64 builder 或 qemu-user；只做求值不需要。
 
-profile 在 `hosts/<Host>/profiles/`。`nrs` 默认按当前主机和 profile 选择；TB321FU 的构建需要对应架构环境。
+主机入口是 `hosts/<Host>/default.nix`；`nrs` 默认按当前主机选择。TB321FU 的构建需要对应架构环境。
 
 ## nrs
 
@@ -83,7 +83,7 @@ profile 在 `hosts/<Host>/profiles/`。`nrs` 默认按当前主机和 profile �
 
 常用环境变量：
 
-- `NRS_VARIANT=console` 或 `PROFILE=...` 覆盖 profile。
+- `PROFILE=...` 覆盖默认的 `hosts/<Host>/default.nix`。
 - `NRS_KEEP=5` 控制 `/boot` 保留代数。
 - `NRS_HOST` 覆盖主机名检测。
 - `NRS_SKIP_HEALTH=1` 跳过 switch 后的健康门槛。
@@ -103,7 +103,7 @@ profile 在 `hosts/<Host>/profiles/`。`nrs` 默认按当前主机和 profile �
 
 ### 持久化与 home
 
-应用和系统模块通过 `aohg.persistence.{home,system}` 登记持久化目录和文件；实现使用 bind mount 和 btrfs wipe。主机自己的持久化根、系统路径及持久化策略在 `hosts/<Host>/system/persistence.nix` 声明。
+持久化目录和文件通过 `aohg.persistence.{home,system}` 在 `config/` 或 `hosts/` 中声明；实现使用 bind mount 和 btrfs wipe，模块只提供实现和选项。主机自己的持久化根、系统路径及持久化策略在 `hosts/<Host>/system/persistence.nix` 声明。
 
 用户 home 文件由 `aohg.home` 部署。应用自己的 home 配置登记在应用模块中；主机只在必要处声明主机级路径。
 

@@ -27,7 +27,7 @@
 
 ## 构建与安装
 
-- 构建入口：`system/default.nix`；主机 profile 在 `hosts/<Host>/profiles/`。
+- 构建入口：`system/default.nix`；主机入口在 `hosts/<Host>/default.nix`。
 - 输出：`nixosConfigurations.{Legion,Mech,tb321fu}` 和对应 `packages`。
 - `nrs` 取代 nixos-rebuild：支持 `switch`、`build`、`boot`、`plan`、`rollback`、`list`、`diff`、`check`、`verify`、`update`、`bump`、`gc`、`doctor` 等；`nrs-dinit` 已移除。
 - `nrs switch` 是非原子热切换；内核、initrd、PID 1 和完整用户态切换使用 `nrs boot` + 重启。
@@ -43,7 +43,7 @@
 
 - 保留 `aohg.persistence.{system,home}.{directories,files}` 接口。
 - 持久化实现使用 bind mount；Mech 的 btrfs wipe 在 initrd 挂载 root 前执行。
-- 主机持久化根和策略在 `hosts/<Host>/system/persistence.nix`；应用自己的目录登记在应用模块中。
+- 主机持久化根和策略在 `hosts/<Host>/system/persistence.nix`；持久化目录/文件在 `config/` 或 `hosts/` 中声明，模块只提供实现。
 - `/nix` 和其下的 store 在关机阶段通常只能 remount 只读；完整卸载仍受运行中的 plymouth/dinit helper 限制。
 
 ## 图形、输入与硬件

@@ -11,7 +11,7 @@ Legion、Mech、TB321FU 平板的 dinit NixOS 配置。仓库只保留 dinit 实
 - `pkgs/`：本地包定义、包补丁和 overlay；`scripts/`：nrs、检查、验证和包更新脚本。
 - `secrets/`、`resources/`、`.tack/`、`agenix-rules.nix`：密文、静态资源和依赖锁定。
 
-硬件相关的声明放在主机的 `hardware/`，字体配置保留在主机；主题及其他能通用的配置放在 `config/` 或 `modules/`。`hosts/`、`config/` 只放声明配置，模块定义放 `modules/`，包定义放 `pkgs/`。TB321FU 的设备层来自 `tb321fu-nixos` flake 输入。持久化通过 `aohg.persistence.*` 登记。
+硬件相关的声明放在主机的 `hardware/`，字体配置保留在主机；主题及其他能通用的配置放在 `config/` 或 `modules/`。`hosts/`、`config/` 只放声明配置，模块定义放 `modules/`，包定义放 `pkgs/`。TB321FU 的设备层来自 `tb321fu-nixos` flake 输入。持久化通过 `aohg.persistence.*` 在 `config/` 或 `hosts/` 中声明。
 
 ## 构建
 

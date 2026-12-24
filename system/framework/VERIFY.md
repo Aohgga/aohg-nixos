@@ -35,14 +35,14 @@ nix-build tests -A boot           # 原测试路径，确认没有回归
 | `dinit-user` | PAM → turnstiled → `dinit --user` → session dbus；`dinitctl --user list`；umbriel 服务文件 |
 | `boot` | classic 启动路径不受影响 |
 
-## 2. Legion 文件系统 + 控制台启动
+## 2. Legion 文件系统 + 启动链
 
-先构建 **console-only** 变体（没有 greetd/umbriel，避免显卡问题干扰启动链）：
+构建 Legion profile：
 
 ```sh
 cd system
 nix-build profiles/system.nix -A bootFiles \
-  --arg profile ../hosts/Legion/profiles/console.nix
+  --arg profile ../hosts/Legion/default.nix
 ```
 
 产物：
@@ -95,8 +95,7 @@ machine login:
 ```sh
 cat /proc/1/comm                  # dinit
 sudo dinitctl list               # 所有服务；重点看有没有 FAILED
-                                  # 普通用户直接 dinitctl 是 per-user 实例，
-                                  # console 变体没开 turnstile，所以没有 socket
+                                  # 普通用户直接 dinitctl 是 per-user 实例
 sudo dinitctl status local-fs    # /boot /data /run/wrappers
 findmnt /nix /persistent /home    # 布局对不对
 mount | grep -E 'persistent|nix|home'
@@ -125,13 +124,7 @@ sudo dinitctl status <service>
 
 ## 3. 桌面会话
 
-console 变体验证通过后，再构建完整 profile：
-
-```sh
-cd system
-nix-build profiles/system.nix -A bootFiles --arg profile ../hosts/Legion/profiles/desktop.nix
-# 安装：./result-sys/sw/bin/nrs boot，然后重启选 dinit
-```
+重启进入 dinit 后检查桌面会话：
 
 完整 profile 的链路：
 

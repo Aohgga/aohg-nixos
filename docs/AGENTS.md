@@ -18,7 +18,7 @@
 | 维护、检查和更新脚本 | `scripts/` |
 | 版本 pin | `.tack/` |
 
-`hosts/<Host>/` 固定按 `apps/`、`desktop/`、`system/`、`hardware/` 分类，另有 `profiles/` 和 `default.nix`。根 `config/` 只按 `apps/`、`desktop/`、`system/` 分类，没有 `hardware/`。`modules/tb321fu/` 存放 TB321FU 专属模块定义。
+`hosts/<Host>/` 固定按 `apps/`、`desktop/`、`system/`、`hardware/` 分类，入口是 `default.nix`。根 `config/` 只按 `apps/`、`desktop/`、`system/` 分类，没有 `hardware/`。`modules/tb321fu/` 存放 TB321FU 专属模块定义。
 
 ## 声明配置与模块定义
 
@@ -51,7 +51,7 @@
 ## 模块与配置组合
 
 - 配置层只使用公开、稳定的选项；模块内部拆分、私有路径和实现细节由模块隐藏。
-- 程序和服务模块的 `enable` 默认关闭；功能的运行依赖（包、内核模块、setuid wrapper、运行时工具、用户组、portal、环境变量、运行时目录、持久化）放在该功能的模块或功能配置文件中，不拆到通用文件；服务模块可启用自身必需依赖，但不得替配置层启用无关服务。启动声明写在 `config/` 或 `hosts/` 的声明配置中。
+- 程序和服务模块的 `enable` 默认关闭；功能的运行依赖（包、内核模块、setuid wrapper、运行时工具、用户组、portal、环境变量、运行时目录）放在该功能的模块或功能配置文件中，不拆到通用文件；服务模块可启用自身必需依赖，但不得替配置层启用无关服务。启动声明和持久化目录/文件声明写在 `config/` 或 `hosts/` 的声明配置中。
 - 应用模块写 `environment.systemPackages` 安装包，写 `aohg.home` 部署用户文件；系统级 `/etc` 配置写 `environment.etc`。
 - 新服务：
   - 属于某个程序的配套服务放进该程序模块，并随程序启用。
@@ -60,10 +60,10 @@
 - dinit 服务直接用 dinit-service(5) 原生键（`type`、`command`、`depends-on`、`log-type`、`restart` 等）；服务模块不要依赖 systemd 的 `services.<name>` 语义。
 - dinit 的 `command` 不做 shell 解析；管道、重定向或展开写成脚本或 `writeShellScript`，相关生成物按包规则放在 `pkgs/` 或模块实现中。
 - 视图/桌面/应用配置要有分层意识：有运行时覆盖机制的应用（例如 noctalia）只写 Nix 默认；有图形设置界面的应用不要用 Nix 锁死配置文件；无图形界面的应用只写与上游不同的设置。应用仍需要的运行数据目录要登记持久化。
-- 持久化统一通过 `aohg.persistence.{home,system}.{directories,files}` 登记，应用模块登记自己的目录；主机只放主机级路径和持久化策略。不要直接写 bind mount。
+- 持久化统一通过 `aohg.persistence.{home,system}.{directories,files}` 登记，目录/文件声明放在 `config/` 或 `hosts/`；模块只提供持久化实现和选项，不要写 `aohg.persistence` 的目录/文件声明。主机放主机级路径和持久化策略。不要直接写 bind mount。
 - `fileSystems` 集中在 `hosts/<Host>/system/filesystem.nix`；设备差异只放主机。btrfs wipe 和持久化实现由 `modules/persistence/` 提供。
 - 资源限制通过 `dinit.cgroups` 和服务原生键声明；用户会话没有 cgroup 委托。systemd 的 `DeviceAllow` 等能力不适用于 dinit。
-- 新增主机：在 `system/outputs.nix` 增加 `nixosConfigurations` 条目，创建 `hosts/<Name>/default.nix` 和 `hosts/<Name>/profiles/`。TB321FU 的 `system` 为 aarch64。
+- 新增主机：在 `system/outputs.nix` 增加 `nixosConfigurations` 条目，创建 `hosts/<Name>/default.nix`。TB321FU 的 `system` 为 aarch64。
 
 ## 命名、排序与注释
 
