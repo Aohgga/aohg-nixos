@@ -9,7 +9,6 @@
     ../../../config/apps/Terminal/elyterminal.nix
     ../../../config/apps/Network/localsend.nix
     ../../../config/apps/Network/helium.nix
-    ../../../config/apps/Development/editor.nix
     ../../../config/apps/Development/git.nix
     ../../../config/apps/Graphics/swayimg.nix
     ../../../config/apps/Video/mpv.nix
