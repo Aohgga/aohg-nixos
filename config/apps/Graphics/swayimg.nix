@@ -5,8 +5,7 @@
   ...
 }:
 {
-  # 按原 Home Manager/hjem 的方式安装到主用户的 profile，而不是系统 profile。
-  aohg.user.packages = [ config.aohg.apps.swayimg.package ];
+  environment.systemPackages = [ config.aohg.apps.swayimg.package ];
 
   aohg.home = {
   # 配色跟着 noctalia 主题走：模板渲染到缓存目录，主题（壁纸）变化后重新渲染，

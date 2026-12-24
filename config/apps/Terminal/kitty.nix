@@ -5,18 +5,11 @@
 }:
 {
   environment.systemPackages = [ pkgs.kitty-wrapper ];
-  aohg.home =
-    let
-      font = {
-        name = "Maple Mono NL NF CN";
-        size = 10;
-      };
-    in
-    {
-      xdg.config.files = {
-        "kitty/kitty.conf".text = ''
-          font_family ${font.name}
-          font_size ${toString font.size}
+  aohg.home = {
+    xdg.config.files = {
+      "kitty/kitty.conf".text = ''
+          font_family Maple Mono NL NF CN
+          font_size 10
           shell_integration no-rc
 
           background_blur 1
@@ -40,5 +33,5 @@
           end
         '';
       };
-    };
+  };
 }

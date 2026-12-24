@@ -1,10 +1,14 @@
-# 网络共享策略：代理、mihomo 配置入口和基础防火墙端口。
+# 网络共享策略：mihomo、代理、SSH 和基础防火墙端口。
 # DNS/服务启动机制由 systemd/dinit 后端各自处理。
-{ ... }:
+{ pkgs, ... }:
 {
-  services.openssh.enable = true;
-  services.mihomo.enable = true;
-  networking.firewall.enable = true;
+  environment.systemPackages = [ pkgs.mihomo ];
+
+  services.mihomo = {
+    enable = true;
+    package = pkgs.mihomo;
+    configFile = "/run/agenix/mihomo-config";
+  };
 
   networking.proxy = {
     default = "http://127.0.0.1:7890";
@@ -12,9 +16,8 @@
     noProxy = "127.0.0.1,localhost,::1,192.168.0.0/16";
   };
 
-  services.mihomo = {
-    configFile = "/run/agenix/mihomo-config";
-  };
+  services.openssh.enable = true;
+  networking.firewall.enable = true;
 
   networking.firewall = {
     allowedTCPPorts = [
@@ -25,5 +28,11 @@
       546
     ];
   };
+
+  aohg.persistence.system.directories = [
+    "/etc/NetworkManager/system-connections"
+    "/var/lib/NetworkManager"
+    "/var/lib/private/mihomo"
+  ];
 
 }

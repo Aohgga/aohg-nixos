@@ -28,6 +28,11 @@
       Environment.GTK_THEME = "adw-gtk3";
     };
     uninstallUnmanaged = false;
-    update.onActivation = false;
   };
+
+  aohg.persistence.home.directories = [
+    ".local/share/flatpak"
+    ".var"
+  ];
+  aohg.persistence.system.directories = [ "/var/lib/flatpak" ];
 }

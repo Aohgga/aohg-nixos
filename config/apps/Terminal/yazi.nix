@@ -6,13 +6,9 @@
       _7zz = pkgs._7zz-rar;
     })
   ];
-  aohg.home =
-    let
-      toml = pkgs.formats.toml { };
-    in
-    {
+  aohg.home = {
       xdg.config.files = {
-        "yazi/yazi.toml".source = toml.generate "yazi.toml" {
+        "yazi/yazi.toml".source = (pkgs.formats.toml { }).generate "yazi.toml" {
           mgr = {
             sort_by = "natural";
             mouse_events = [
@@ -49,7 +45,7 @@
         };
 
         # 配色由 noctalia 模板生成到 flavors/noctalia.yazi，这里只引用它。
-        "yazi/theme.toml".source = toml.generate "theme.toml" {
+        "yazi/theme.toml".source = (pkgs.formats.toml { }).generate "theme.toml" {
           flavor = {
             dark = "noctalia";
             light = "noctalia";

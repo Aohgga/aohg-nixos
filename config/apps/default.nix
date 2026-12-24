@@ -6,7 +6,7 @@
     ./Audio/musicfox.nix
     ./Audio/wiremix.nix
     ./Development/android-tools.nix
-    ./Development/jq.nix
+    ./Development/git.nix
     ./Development/neovim.nix
     ./Development/opencode.nix
     ./Development/zed-editor.nix
@@ -14,12 +14,9 @@
     ./Game/prismlauncher.nix
     ./Graphics/swayimg.nix
     ./Network/localsend.nix
-    ./Network/mihomo.nix
     ./Network/qbittorrent.nix
-    ./Network/wget.nix
     ./Office/bookokrat.nix
     ./Office/elyoffice.nix
-    ./Office/glow.nix
     ./System/bluetui.nix
     ./System/btop.nix
     ./System/flatpak.nix
@@ -33,10 +30,6 @@
     ./Terminal/yazi.nix
     ./Utility/dsh-skills.nix
     ./Utility/dsh-tui.nix
-    ./Utility/fastfetch.nix
-    ./Utility/fetch.nix
-    ./Utility/tree.nix
-    ./Utility/wev.nix
     ./Utility/wl-kbptr.nix
     ./Video/bilibili-tui.nix
     ./Video/gpu-screen-recorder.nix

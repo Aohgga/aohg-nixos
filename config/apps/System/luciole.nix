@@ -2,8 +2,11 @@
 { pkgs, ... }:
 {
   environment.systemPackages = [ pkgs.luciole ];
-  aohg.portal.portals = [ pkgs.luciole ];
-  aohg.portal.fileChooser = "luciole";
+  xdg.portal.extraPortals = [ pkgs.luciole ];
+  xdg.portal.config = {
+    common."org.freedesktop.impl.portal.FileChooser" = [ "luciole" ];
+    umbriel."org.freedesktop.impl.portal.FileChooser" = [ "luciole" ];
+  };
 
   aohg.persistence.home.directories = [
     ".config/luciole"

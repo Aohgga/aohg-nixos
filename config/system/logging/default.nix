@@ -1,15 +1,18 @@
 # 共享：system/logging.nix（syslogd 日志轮转 + cron 任务）
 { config, lib, pkgs, ... }:
 let
-  user = config.aohg.user.name;
+  user = config.users.users.aohg.name;
   group = config.users.users.${user}.group;
 in
 {
-  aohg.cron.jobs = [
-    "0 3 * * 0 root ${pkgs.nix}/bin/nix-collect-garbage --delete-older-than 14d"
-    "0 4 * * 0 root ${pkgs.util-linux}/bin/fstrim -av"
-    "30 2 * * * root ${pkgs.logrotate}/bin/logrotate /etc/logrotate.conf"
-  ];
+  services.cron = {
+    enable = true;
+    systemCronJobs = [
+      "0 3 * * 0 root ${pkgs.nix}/bin/nix-collect-garbage --delete-older-than 14d"
+      "0 4 * * 0 root ${pkgs.util-linux}/bin/fstrim -av"
+      "30 2 * * * root ${pkgs.logrotate}/bin/logrotate /etc/logrotate.conf"
+    ];
+  };
 
   environment.etc."logrotate.conf".text = lib.mkForce ''
     include /etc/logrotate.d/dinit
@@ -48,8 +51,12 @@ in
     "/var/lib/logrotate"
     "/var/log"
   ];
+  # 用户级 dinit 日志由 dinit.userLogDir 写到 ~/.local/state/dinit。
+  aohg.persistence.home.directories = [
+    ".local/state/dinit"
+  ];
 
-  aohg.tmpfiles.rules = [
+  systemd.tmpfiles.rules = [
     "d /var/log/dinit 0755 root root -"
     "d /var/log/dinit/user 0755 ${user} ${group} -"
     "d /var/lib/logrotate 0755 root root -"

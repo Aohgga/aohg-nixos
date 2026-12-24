@@ -2,4 +2,5 @@
 { ... }:
 {
   android-tools.enable = true;
+  aohg.persistence.home.directories = [ ".android" ];
 }

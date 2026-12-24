@@ -5,7 +5,14 @@
   ...
 }:
 {
-  aohg.nix = {
+  nix = {
+    checkConfig = false;
+
+    registry.nixpkgs.to = {
+      type = "path";
+      path = pkgs.path;
+    };
+
     settings = {
       # <nixpkgs> 指向系统使用的 nixpkgs（NixOS 下由 channel/registry 提供；
       # 这里显式设置，保证 nix-shell -p / nix-build NIX_PATH 可用）。
@@ -16,7 +23,7 @@
       ];
       trusted-users = [
         "root"
-        config.aohg.user.name
+        config.users.users.aohg.name
       ];
       auto-optimise-store = true;
       max-jobs = 4;

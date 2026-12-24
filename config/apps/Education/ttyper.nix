@@ -5,10 +5,9 @@
     pkgs.ttyper
   ];
   aohg.home = {
-  xdg.config.files."ttyper/config.toml".source =
-    (pkgs.formats.toml { }).generate "ttyper.toml" {
+    xdg.config.files."ttyper/config.toml".source = (pkgs.formats.toml { }).generate "ttyper.toml" {
       default_language = "english1000";
       theme.border_type = "rounded";
     };
-};
+  };
 }

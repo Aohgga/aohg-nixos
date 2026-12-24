@@ -1,11 +1,12 @@
 # 用户模块：vm-curator（包 + 设置）。
 { config, pkgs, ... }:
 let
-  home = config.users.users.${config.aohg.user.name}.home;
+  home = config.users.users.${config.users.users.aohg.name}.home;
 in
 {
   environment.systemPackages = [
     pkgs.vm-curator
+    pkgs.qemu_kvm
   ];
 
   aohg.home.xdg.config.files."vm-curator/config.toml".text = ''

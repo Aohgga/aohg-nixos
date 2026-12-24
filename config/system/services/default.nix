@@ -10,4 +10,10 @@
 
   programs.fish.enable = true;
   programs.dconf.enable = true;
+
+  aohg.persistence.system.directories = [
+    "/var/lib/AccountsService"
+    "/var/lib/dbus"
+    "/var/lib/udisks2"
+  ];
 }

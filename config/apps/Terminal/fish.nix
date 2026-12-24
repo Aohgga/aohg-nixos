@@ -1,16 +1,15 @@
 # 用户模块：fish 的用户级配置（系统级登录 shell 在 config/system/core/user.nix）。
 { pkgs, ... }:
 {
-  programs.fish.enable = true;
-  environment.systemPackages = [ pkgs.fish ];
+  programs.fish = {
+    enable = true;
+    package = pkgs.fish;
+  };
 
-  # shell 历史与启动文件属于 shell 配置。
   aohg.persistence.home.files = [
     ".bash_history"
     ".bashrc"
     ".bash_profile"
-    ".profile"
-    ".zsh_history"
   ];
   aohg.home.xdg.config.files."fish/config.fish".text = ''
     function fish_greeting

@@ -1,10 +1,10 @@
 { pkgs, ... }:
 {
-  environment.systemPackages = [
-    pkgs.gcc
-    pkgs.neovim
-    pkgs.nil
-    pkgs.nixd
+  environment.systemPackages = with pkgs; [
+    neovim
+    gcc
+    nil
+    nixd
   ];
 
   # 原 editor.nix 的持久化条目（编辑器/开发工具）。

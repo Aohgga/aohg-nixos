@@ -1,17 +1,19 @@
 # 共享安全策略：polkit 规则、agenix secret 声明、PAM 环境、密钥环持久化。
 { config, lib, pkgs, ... }:
 let
-  user = config.aohg.user.name;
-  group = config.users.users.${user}.group;
+  user = config.users.users.aohg.name;
 in
 {
-  aohg.polkit.enable = true;
-  aohg.security.rtkit.enable = true;
-  aohg.security.gnome-keyring.enable = true;
+  security.polkit.enable = true;
+  security.polkit.enablePkexecWrapper = true;
+  security.rtkit.enable = true;
+  services.gnome.gnome-keyring.enable = true;
+  services.gnome.gcr-ssh-agent.enable = true;
 
-  services.agenix.enable = true;
+  age.enable = true;
+  age.identityPaths = [ "/persistent/etc/age/identity" ];
 
-  aohg.polkit.extraConfig = ''
+  security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
       if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0 &&
           subject.isInGroup("networkmanager")) {
@@ -25,32 +27,31 @@ in
           subject.isInGroup("wheel")) {
         return polkit.Result.YES;
       }
-      // passwordless-sync-users：主用户可在欢迎界面无密码同步外观。
-      if (action.id == "org.noctalia.greeter.sync-appearance" &&
-          action.lookup("program") == "${config.aohg.greeter.package}/bin/noctalia-greeter-apply-appearance" &&
-          action.lookup("user") == "root" &&
-          subject.local && subject.active && subject.user == "${user}") {
-        return polkit.Result.YES;
-      }
     });
   '';
 
-  services.agenix.secrets = {
+  services.displayManager.noctalia-greeter.passwordlessSyncUsers = [ user ];
+
+  age.secrets = {
     github-token = {
-      source = config.aohg.secretsPath + "/github-token.age";
-      owner = "${user}:${group}";
+      file = config.aohg.secretsPath + "/github-token.age";
+      owner = user;
     };
     musicfox-cookie = {
-      source = config.aohg.secretsPath + "/musicfox-cookie.age";
-      owner = "${user}:${group}";
+      file = config.aohg.secretsPath + "/musicfox-cookie.age";
+      owner = user;
     };
     mihomo-config = {
-      source = config.aohg.secretsPath + "/mihomo-config.age";
-      owner = "root:root";
+      file = config.aohg.secretsPath + "/mihomo-config.age";
+      owner = "root";
+      group = "root";
+    };
+    user-password = {
+      file = config.aohg.secretsPath + "/user-password.age";
+      owner = "root";
+      group = "root";
     };
   };
-
-  aohg.pam.environment.SSH_AUTH_SOCK.default = "/run/user/${toString config.aohg.user.uid}/gcr/ssh";
 
   aohg.persistence.home.directories = [
     ".local/share/keyrings"
