@@ -1,7 +1,7 @@
 # Legion：umbriel 覆盖——general。
-{ lib, ... }:
+{ config, lib, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     general = {
       autostart = lib.mkForce [ ];
     };

@@ -1,5 +1,7 @@
 # 用户模块：XDG 用户目录映射。
 {
+  xdg.mime.enable = true;
+
   # Legion 的 Documents/Downloads/Games/Music/Pictures/Videos 指向 /data（见
   # hosts/Legion/config/system/xdg-dirs.nix），其余目录和 Mech 一样走持久化，
   # 两种情况下这份映射都成立。

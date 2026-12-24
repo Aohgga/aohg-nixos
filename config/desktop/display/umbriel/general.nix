@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（aohg.home 模块）：general, environment, events, screencast, hot_corners
-{ ... }:
+{ config, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     general = {
       autostart = [ "echo 'Xft.dpi:154' | xrdb -merge" ];
       mod_key = "Super";

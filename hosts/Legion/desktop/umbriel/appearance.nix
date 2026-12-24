@@ -1,7 +1,7 @@
 # Legion：umbriel 覆盖——appearance。
-{ lib, ... }:
+{ config, lib, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     appearance = {
       title_bar = {
         font = lib.mkForce "WenQuanYi WenQuanYi Bitmap Song 12";

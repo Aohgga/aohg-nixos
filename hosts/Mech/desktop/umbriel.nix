@@ -1,7 +1,7 @@
 # Mech 主机：umbriel 输出设置（两个显示器，165/120 Hz）。
-{ ... }:
+{ config, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
 
       output = {
         "eDP-1" = {

@@ -1,7 +1,7 @@
 # Legion：umbriel 覆盖——layout。
-{ lib, ... }:
+{ config, lib, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     layout = {
       mode = lib.mkForce "scrolling";
     };

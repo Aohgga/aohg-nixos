@@ -1,7 +1,7 @@
 # Legion：umbriel 覆盖——keybinds。
-{ lib, ... }:
+{ config, lib, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     keybinds = {
       "Alt+KP_0" = {
         action = "spawn ydotool click 0x41";

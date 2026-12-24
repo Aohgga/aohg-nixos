@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（aohg.home 模块）：security_context_rule
-{ ... }:
+{ config, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     security_context_rule = [
       {
         allow_globals = [

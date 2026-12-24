@@ -11,32 +11,32 @@
   environment.systemPackages = with pkgs; [
     gcc
     coreutils
+    playerctl
+    python3
+    wireplumber
   ];
 
-  programs.noctalia.enable = true;
-  programs.noctalia.dinit.enable = true;
-  programs.umbriel.enable = true;
+  programs = {
+    umbriel.enable = true;
+    noctalia = {
+      enable = true;
+      dinit.enable = true;
+    };
+  };
 
   # portal 与 umbriel 会话绑定（原来放在 system/audio 里，归属不对；
   # 原 systemd 配置由 umbriel 的 NixOS 模块提供这些）。
   xdg.sounds.enable = true;
 
   xdg.portal.enable = true;
-  aohg.portal.portals = [
+  xdg.portal.extraPortals = [
     pkgs.xdg-desktop-portal-gtk
   ];
 
-  environment.etc."xdg/xdg-desktop-portal/portals.conf".text = ''
-    [preferred]
-    default=gtk
-    org.freedesktop.impl.portal.FileChooser=${config.aohg.portal.fileChooser}
-  '';
-
-  environment.etc."xdg/xdg-desktop-portal/umbriel-portals.conf".text = ''
-    [preferred]
-    default=gtk
-    org.freedesktop.impl.portal.FileChooser=${config.aohg.portal.fileChooser}
-  '';
+  xdg.portal.config = {
+    common.default = [ "gtk" ];
+    umbriel.default = [ "gtk" ];
+  };
   aohg.persistence.home.directories = [
     ".cache/noctalia"
     ".config/noctalia"

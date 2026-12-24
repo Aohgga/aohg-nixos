@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（aohg.home 模块）：layout
-{ ... }:
+{ config, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     layout = {
       mode = "stacking";
       gap = 5;

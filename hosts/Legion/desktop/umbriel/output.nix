@@ -1,7 +1,7 @@
 # Legion：umbriel 覆盖——output。
-{ lib, ... }:
+{ config, lib, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     output = {
       eDP-1 = {
         enabled = true;

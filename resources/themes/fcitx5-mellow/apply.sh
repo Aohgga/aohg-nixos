@@ -26,13 +26,8 @@ read_toml() {
     ' "$file"
 }
 
-# Squared corners only when Umbriel's window corner radius is 0 or 1;
-# otherwise keep mellow's default rounded corners.
 corner="${1:-$(read_toml "$umbriel_config" "appearance" "corner_radius")}"
-case "$corner" in
-    0|1) radius=0 ;;
-    *) radius=9.5 ;;
-esac
+radius="$corner"
 
 for f in "$theme_dir/panel.svg" "$theme_dir/highlight.svg"; do
     [ -f "$f" ] || continue

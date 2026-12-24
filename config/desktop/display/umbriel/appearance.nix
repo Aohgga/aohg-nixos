@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（aohg.home 模块）：appearance, colors
-{ ... }:
+{ config, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     appearance = {
       prefer_no_csd = true;
       border_width = 1;

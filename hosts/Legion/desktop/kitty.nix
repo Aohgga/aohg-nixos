@@ -1,4 +1,4 @@
-# Legion 的 kitty 字体覆盖（共享 config/apps/Terminal/kitty.nix 用
+# Legion 的 kitty 配置覆盖（共享 config/apps/Terminal/kitty.nix 用
 # Maple Mono 10 号，Legion 用 Terminess 12 号）。Mech 不 import 这个文件。
 { lib, ... }:
 {

@@ -103,7 +103,6 @@ in
     GTK_CSD = "0";
     GTK_USE_PORTAL = "1";
     MOZ_ENABLE_WAYLAND = "1";
-    FCITX_ADDON_DIRS = "/run/current-system/sw/lib/fcitx5";
   };
 
   # qtengine / GTK 主题变量必须走 pam_env：environment.variables 只写
@@ -112,23 +111,17 @@ in
   #
   # QT_PLUGIN_PATH 用系统 profile 的插件目录：qtengine 的
   # libqt6engine-plugin.so 由 pathsToLink=/lib 链接到
-  # /run/current-system/sw/lib/qt-6/plugins/platformthemes（旧 systemd
-  # 配置里 NixOS 的 qt 模块生成的就是这类路径），再加上 flatpak 导出的
-  # 插件目录。qt-5.15.19 目录不存在也无害（Qt 会跳过）。
-    aohg.pam.environment = {
-      QT_QPA_PLATFORMTHEME.default = "qtengine";
-      QT_STYLE_OVERRIDE.default = "darkly";
-      XMODIFIERS.default = "@im=fcitx";
-      GTK3_MODULES.default = "${pkgs.kdePackages.kde-gtk-config}/lib/gtk-3.0/modules/libcolorreload-gtk-module.so";
-      QT_PLUGIN_PATH.default =
-        "${pkgs.qt6Packages.fcitx5-with-addons}/lib/qt6/plugins"
-      + ":/run/current-system/sw/lib/qt-6/plugins"
-      + ":/run/current-system/sw/lib/qt-5.15.19/plugins"
+  # /run/current-system/sw/lib/qt-6/plugins/platformthemes，再加上
+  # flatpak 导出的插件目录。
+    environment.sessionVariables = {
+      QT_QPA_PLATFORMTHEME = "qtengine";
+      QT_STYLE_OVERRIDE = "darkly";
+      GTK3_MODULES = "${pkgs.kdePackages.kde-gtk-config}/lib/gtk-3.0/modules/libcolorreload-gtk-module.so";
+      QT_PLUGIN_PATH =
+        "/run/current-system/sw/lib/qt-6/plugins"
       + ":/var/lib/flatpak/exports/lib/qt-6/plugins"
-      + ":/var/lib/flatpak/exports/lib/qt-5.15.19/plugins"
-      + ":${userHome}/.local/share/flatpak/exports/lib/qt-6/plugins"
-      + ":${userHome}/.local/share/flatpak/exports/lib/qt-5.15.19/plugins";
-    QML2_IMPORT_PATH.default = "/run/current-system/sw/lib/qt-6/qml";
+      + ":${userHome}/.local/share/flatpak/exports/lib/qt-6/plugins";
+    QML2_IMPORT_PATH = "/run/current-system/sw/lib/qt-6/qml";
   };
 
   programs.qtengine = {
@@ -174,6 +167,7 @@ in
     kdePackages.kde-gtk-config
     kdePackages.kconfig
     kdePackages.kwidgetsaddons
+    gsettings-desktop-schemas
     papirus-icon-theme
     bibata-cursors
     xrdb

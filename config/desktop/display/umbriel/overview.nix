@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（aohg.home 模块）：overview
-{ ... }:
+{ config, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     overview = {
       zoom = 0.5;
       scroll_factor_horizontal = 1.0;

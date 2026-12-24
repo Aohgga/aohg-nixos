@@ -1,7 +1,7 @@
 # 共享 umbriel 配置（aohg.home 模块）：window_rule
-{ ... }:
+{ config, ... }:
 {
-  programs.umbriel.settings = {
+  aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings = {
     window_rule = [
       {
         blur = true;
