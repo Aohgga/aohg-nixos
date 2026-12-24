@@ -11,7 +11,7 @@
       user = true;
     };
 
-    services.cron.systab = lib.mapAttrsToList (
+    services.cron.systemCronJobs = lib.mapAttrsToList (
       _: task:
       let
         interval =

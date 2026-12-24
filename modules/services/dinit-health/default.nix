@@ -12,7 +12,7 @@ let
   cfg = config.services.dinit-health;
 
   serviceList = lib.concatStringsSep " " cfg.services;
-  pipewireEnabled = (config.programs ? pipewire) && (config.programs.pipewire.enable or false);
+  pipewireEnabled = (config.services ? pipewire) && (config.services.pipewire.enable or false);
   userServiceList = lib.concatStringsSep " " (
     lib.unique (
       [
@@ -269,6 +269,30 @@ in
         command = "${healthCheck}";
         depends-on = [ "local-fs" ];
         restart = false;
+        "log-type" = "buffer";
+      };
+    })
+    (lib.mkIf cfg.enable {
+      dinit.userServices.dinit-health = {
+        type = "process";
+        command = pkgs.writeShellScript "dinit-health-user-start" ''
+          ${pkgs.coreutils}/bin/sleep 20
+          ${
+            if cfg.userWatchdogInterval == 0 then
+              ''
+                exec ${userHealthCheck}
+              ''
+            else
+              ''
+                while true; do
+                  ${userHealthCheck} >/dev/null 2>&1 || true
+                  ${pkgs.coreutils}/bin/sleep ${toString cfg.userWatchdogInterval}
+                done
+              ''
+          }
+        '';
+        depends-on = [ "login.target" ];
+        restart = cfg.userWatchdogInterval != 0;
         "log-type" = "buffer";
       };
     })

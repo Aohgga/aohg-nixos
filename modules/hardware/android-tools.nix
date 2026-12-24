@@ -16,8 +16,6 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ pkgs.android-tools ];
 
-    aohg.persistence.home.directories = [ ".android" ];
-
     services.udev.packages = [
       (pkgs.writeTextDir "etc/udev/rules.d/51-android.rules" ''
         # adb: USB interface class ff/42/01

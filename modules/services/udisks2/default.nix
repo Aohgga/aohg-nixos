@@ -7,72 +7,89 @@
 let
   cfg = config.services.udisks2;
 
-  format = pkgs.formats.ini {
+  settingsFormat = pkgs.formats.ini {
     listToValue = lib.concatMapStringsSep "," (lib.generators.mkValueStringDefault { });
   };
+  configFiles = lib.mapAttrs (name: value: settingsFormat.generate name value) (
+    lib.mapAttrs' (name: value: lib.nameValuePair name value) cfg.settings
+  );
 in
 {
   options.services.udisks2 = {
-    enable = lib.mkOption {
+    enable = lib.mkEnableOption "udisks2, a DBus service that allows applications to query and manipulate storage devices";
+
+    package = lib.mkPackageOption pkgs "udisks" { };
+
+    mountOnMedia = lib.mkOption {
       type = lib.types.bool;
       default = false;
       description = ''
-        Whether to enable [udisks2](${pkgs.udisks2.meta.homepage}) as a system service.
+        When enabled, instructs udisks2 to mount removable drives under
+        `/media/` instead of the default ACL-controlled
+        `/run/media/$USER/`.
       '';
     };
 
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.udisks2;
-      defaultText = lib.literalExpression "pkgs.udisks2";
+    settings = lib.mkOption rec {
+      type = lib.types.attrsOf settingsFormat.type;
+      apply = lib.recursiveUpdate default;
+      default = {
+        "udisks2.conf" = {
+          udisks2 = {
+            modules = [ "*" ];
+            modules_load_preference = "ondemand";
+          };
+          defaults = {
+            encryption = "luks2";
+          };
+        };
+      };
       description = ''
-        The package to use for `udisks2`.
-      '';
-    };
-
-    debug = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Whether to enable debug logging.
-      '';
-    };
-
-    settings = lib.mkOption {
-      inherit (format) type;
-
-      default = { };
-      description = ''
-        `udisks2` configuration. See {manpage}`udisks2.conf(5)`
-        for additional details.
+        Configuration written below `/etc/udisks2`.
       '';
     };
   };
 
   config = lib.mkIf cfg.enable {
-    services.udisks2.settings = {
-      udisks2 = {
-        modules = [ "*" ];
-        modules_load_preference = "ondemand";
-      };
-      defaults = {
-        encryption = "luks2";
-      };
-    };
-
     environment.systemPackages = [ cfg.package ];
-    environment.etc."udisks2/udisks2.conf".source = format.generate "udisks2.conf" cfg.settings;
-    dinit.tmpfiles.rules = [ "d /var/lib/udisks2 0755 root root -" ];
-    aohg.persistence.system.directories = [ "/var/lib/udisks2" ];
+
+    environment.etc =
+      (lib.mapAttrs' (
+        name: value: lib.nameValuePair "udisks2/${name}" { source = value; }
+      ) configFiles)
+      // (
+        let
+          libblockdev = cfg.package.libblockdev;
+          majorVer = lib.versions.major libblockdev.version;
+        in
+        {
+          "libblockdev/${majorVer}/conf.d/00-default.cfg".source =
+            "${libblockdev}/etc/libblockdev/${majorVer}/conf.d/00-default.cfg";
+          "libblockdev/${majorVer}/conf.d/10-lvm-dbus.cfg".source =
+            "${libblockdev}/etc/libblockdev/${majorVer}/conf.d/10-lvm-dbus.cfg";
+        }
+      );
+
+    security.polkit.enable = true;
 
     services.dbus.packages = [ cfg.package ];
+
+    dinit.tmpfiles.rules = [
+      "d /var/lib/udisks2 0755 root root -"
+    ]
+    ++ lib.optional cfg.mountOnMedia "D! /media 0755 root root -";
+
     services.udev.packages = [ cfg.package ];
+
+    services.udev.extraRules = lib.optionalString cfg.mountOnMedia ''
+      ENV{ID_FS_USAGE}=="filesystem", ENV{UDISKS_FILESYSTEM_SHARED}="1"
+    '';
 
     dinit.services.udisks2 = {
       type = "process";
-      command = "${cfg.package}/libexec/udisks2/udisksd" + lib.optionalString cfg.debug " --debug";
+      command = "${cfg.package}/libexec/udisks2/udisksd";
       depends-on = [ "dbusd" ];
-      waits-for = lib.optionals config.services.polkit.enable [ "polkitd" ];
+      waits-for = lib.optionals config.security.polkit.enable [ "polkitd" ];
       restart = true;
       "restart-delay" = 1;
       "log-type" = "buffer";

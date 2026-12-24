@@ -1,5 +1,3 @@
-# TuneD for dinit: generates the same basic config files as the NixOS module
-# and runs tuned/tuned-ppd as dinit services.
 {
   config,
   lib,
@@ -8,7 +6,101 @@
 }:
 let
   cfg = config.services.tuned;
-  bool = b: if b then "true" else "false";
+
+  ppdSettingsFormat = pkgs.formats.ini { };
+  profileFormat = pkgs.formats.ini { };
+  recommendFormat = pkgs.formats.ini { };
+  settingsFormat = pkgs.formats.iniWithGlobalSection { };
+
+  ppdSettingsSubmodule = {
+    freeformType = ppdSettingsFormat.type;
+
+    options = {
+      main = lib.mkOption {
+        type = lib.types.submodule {
+          options = {
+            default = lib.mkOption {
+              type = lib.types.str;
+              default = "balanced";
+              description = "Default PPD profile.";
+              example = "performance";
+            };
+
+            battery_detection = lib.mkEnableOption "battery detection" // {
+              default = true;
+            };
+          };
+        };
+        default = { };
+        description = "Core configuration for power-profiles-daemon support.";
+      };
+
+      profiles = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = {
+          power-saver = "powersave";
+          balanced = "balanced";
+          performance = "throughput-performance";
+        };
+        description = "Map of PPD profiles to native TuneD profiles.";
+      };
+
+      battery = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = {
+          balanced = "balanced-battery";
+        };
+        description = "Map of PPD battery states to TuneD profiles.";
+      };
+    };
+  };
+
+  settingsSubmodule = {
+    freeformType = settingsFormat.type;
+
+    options = {
+      daemon = lib.mkEnableOption "the use of a daemon for TuneD" // {
+        default = true;
+      };
+
+      dynamic_tuning = lib.mkEnableOption "dynamic tuning";
+
+      sleep_interval = lib.mkOption {
+        type = lib.types.int;
+        default = 1;
+        description = "Interval in which the TuneD daemon checks for events (in seconds).";
+      };
+
+      update_interval = lib.mkOption {
+        type = lib.types.int;
+        default = 10;
+        description = "Update interval for dynamic tuning (in seconds).";
+      };
+
+      recommend_command = lib.mkEnableOption "recommend functionality" // {
+        default = true;
+      };
+
+      reapply_sysctl =
+        lib.mkEnableOption "the reapplying of global sysctls after TuneD sysctls are applied"
+        // {
+          default = true;
+        };
+
+      default_instance_priority = lib.mkOption {
+        type = lib.types.int;
+        default = 0;
+        description = "Default instance (unit) priority.";
+      };
+
+      profile_dirs = lib.mkOption {
+        type = lib.types.str;
+        default = "/etc/tuned/profiles";
+        apply = dirs: "${cfg.package}/lib/tuned/profiles," + dirs;
+        description = "Directories to search for profiles, separated by `,` or `;`.";
+      };
+    };
+  };
 in
 {
   options.services.tuned = {
@@ -16,83 +108,105 @@ in
 
     package = lib.mkPackageOption pkgs "tuned" { };
 
-    ppdSupport = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = "Run tuned-ppd and configure its profile mapping.";
+    ppdSettings = lib.mkOption {
+      type = lib.types.submodule ppdSettingsSubmodule;
+      default = { };
+      description = ''
+        Settings for TuneD's power-profiles-daemon compatibility service.
+      '';
     };
 
-    ppdSettings = lib.mkOption {
-      type = lib.types.submodule {
-        options = {
-          main = lib.mkOption {
-            type = lib.types.submodule {
-              options = {
-                default = lib.mkOption {
-                  type = lib.types.str;
-                  default = "balanced";
-                };
-                battery_detection = lib.mkOption {
-                  type = lib.types.bool;
-                  default = true;
-                };
-              };
-            };
-            default = { };
-          };
-          profiles = lib.mkOption {
-            type = lib.types.attrsOf lib.types.str;
-            default = {
-              power-saver = "powersave";
-              balanced = "balanced";
-              performance = "throughput-performance";
-            };
-          };
-          battery = lib.mkOption {
-            type = lib.types.attrsOf lib.types.str;
-            default = {
-              balanced = "balanced-battery";
-            };
-          };
-        };
-      };
+    ppdSupport = lib.mkEnableOption "translation of power-profiles-daemon API calls to TuneD" // {
+      default = true;
+    };
+
+    profiles = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          freeformType = profileFormat.type;
+        }
+      );
       default = { };
+      description = ''
+        Profiles for TuneD, written under `/etc/tuned/profiles/<name>/tuned.conf`.
+      '';
+    };
+
+    recommend = lib.mkOption {
+      type = recommendFormat.type;
+      default = { };
+      description = ''
+        TuneD rules for `recommend_profile`, written to `/etc/tuned/recommend.conf`.
+      '';
+    };
+
+    settings = lib.mkOption {
+      type = lib.types.submodule settingsSubmodule;
+      default = { };
+      description = ''
+        Configuration for TuneD, written to `/etc/tuned/tuned-main.conf`.
+      '';
     };
   };
 
   config = lib.mkIf cfg.enable {
-    environment.systemPackages = [ cfg.package ];
-    services.dbus.packages = [ cfg.package ];
+    assertions = [
+      {
+        assertion = config.security.polkit.enable;
+        message = "`services.tuned` requires `security.polkit` to be enabled.";
+      }
 
-    environment.etc = {
-      "tuned/tuned-main.conf".text = ''
-        daemon=true
-        default_instance_priority=0
-        dynamic_tuning=false
-        profile_dirs=${cfg.package}/lib/tuned/profiles,/etc/tuned/profiles
-        reapply_sysctl=true
-        recommend_command=true
-        sleep_interval=1
-        update_interval=10
-      '';
-    }
-    // lib.optionalAttrs cfg.ppdSupport {
-      "tuned/ppd.conf".text = ''
-        [battery]
-        balanced=${builtins.getAttr "balanced" cfg.ppdSettings.battery}
+      {
+        assertion = cfg.settings.dynamic_tuning -> cfg.settings.daemon;
+        message = "`services.tuned.settings.dynamic_tuning` requires `services.tuned.settings.daemon = true`.";
+      }
 
-        [main]
-        battery_detection=${bool cfg.ppdSettings.main.battery_detection}
-        default=${cfg.ppdSettings.main.default}
+      {
+        assertion = cfg.ppdSupport -> config.services.upower.enable;
+        message = "`services.tuned.ppdSupport` requires `services.upower` to be enabled.";
+      }
+    ]
+    ++ lib.optionals (builtins.hasAttr "power-profiles-daemon" config.services) [
+      {
+        assertion = !config.services.power-profiles-daemon.enable;
+        message = "`services.tuned` conflicts with `services.power-profiles-daemon`.";
+      }
+    ];
 
-        [profiles]
-        balanced=${builtins.getAttr "balanced" cfg.ppdSettings.profiles}
-        performance=${builtins.getAttr "performance" cfg.ppdSettings.profiles}
-        power-saver=${builtins.getAttr "power-saver" cfg.ppdSettings.profiles}
-      '';
+    environment = {
+      etc = lib.mkMerge [
+        {
+          "tuned/tuned-main.conf".source = settingsFormat.generate "tuned-main.conf" {
+            sections = { };
+            globalSection = cfg.settings;
+          };
+        }
+        (lib.mkIf cfg.ppdSupport {
+          "tuned/ppd.conf".source = ppdSettingsFormat.generate "ppd.conf" cfg.ppdSettings;
+        })
+        (lib.mkIf (cfg.settings.recommend_command && cfg.recommend != { }) {
+          "tuned/recommend.conf".source = recommendFormat.generate "recommend.conf" cfg.recommend;
+        })
+        (lib.mapAttrs' (
+          name: value:
+          lib.nameValuePair "tuned/profiles/${name}/tuned.conf" {
+            source = profileFormat.generate "tuned.conf" value;
+          }
+        ) cfg.profiles)
+      ];
+      systemPackages = [ cfg.package ];
     };
 
-    services.power-profiles-daemon.enable = lib.mkForce false;
+    security.polkit = {
+      enable = lib.mkDefault true;
+      enablePkexecWrapper = lib.mkDefault true;
+    };
+
+    services = {
+      dbus.packages = [ cfg.package ];
+      power-profiles-daemon.enable = lib.mkForce false;
+      upower.enable = lib.mkIf cfg.ppdSupport true;
+    };
 
     dinit.services.tuned = {
       type = "process";
@@ -113,7 +227,6 @@ in
     dinit.services.tuned-ppd = lib.mkIf cfg.ppdSupport {
       type = "process";
       command = pkgs.writeShellScript "tuned-ppd-start" ''
-        # depends-on 只保证 tuned 进程启动，不保证它已持有 D-Bus 名称。
         for _ in $(${pkgs.coreutils}/bin/seq 1 100); do
           if ${pkgs.dbus}/bin/dbus-send --system --print-reply \
             --dest=org.freedesktop.DBus /org/freedesktop/DBus \

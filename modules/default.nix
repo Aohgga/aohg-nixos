@@ -5,45 +5,32 @@
 }:
 {
   imports = [
+    ./i18n/input-method/default.nix
+    ./i18n/input-method/fcitx5.nix
     ./secrets-path.nix
-    ./system/cron.nix
-    ./system/tmpfiles.nix
-    ./system/nix.nix
-    ./system/polkit.nix
-    ./system/pam-environment.nix
-    ./system/chrony.nix
-    ./system/xdg-portal.nix
+    ./system/boot/systemd/tmpfiles.nix
     ./system/xdg-data-dirs.nix
     ./persistence/impermanence.nix
     ./persistence/btrfs-wipe.nix
     ./system/boot.nix
     ./system/network.nix
-    ./system/environment.nix
-    ./system/security-services.nix
     ./system/update-notify.nix
     ./system/nrs.nix
-    ./users/aohg-user.nix
     ./home/aohg-home.nix
-    ./services/agenix.nix
-    ./services/jellyfin.nix
+    ./age.nix
+    ./services/misc/jellyfin.nix
     ./services/mouselook.nix
-    ./hardware/audio.nix
-    ./hardware/bluetooth.nix
-    ./hardware/power.nix
-    ./hardware/lact.nix
-    ./hardware/virtualbox.nix
+    ./services/hardware/bluetooth.nix
+    ./virtualisation/virtualbox-host.nix
     ./hardware/android-tools.nix
     ./hardware/reims-vgpu.nix
-    ./hardware/modprobe.nix
     ./hardware/hwclock.nix
     ./hardware/steam-hardware.nix
     ./apps/antimicrox.nix
     ./apps/swayimg.nix
-    ./desktop/noctalia.nix
-    ./desktop/umbriel.nix
-    ./desktop/umbriel-settings.nix
-    ./desktop/greeter.nix
-    ./desktop/input.nix
+    ./programs/wayland/noctalia.nix
+    ./programs/wayland/umbriel.nix
+    ./services/display-managers/noctalia-greeter.nix
     ./programs/qtengine.nix
     ../config/system/nix
     ../config/system/locale
@@ -62,35 +49,39 @@
     ./system/init-health.nix
     ./system/init-pam.nix
     ./services/lact
-    ./programs/virtualbox
     ./services/accounts-daemon
     ./services/chronyd
     ./services/cron
     ./programs/dconf
+    ./programs/fuse
     ./services/bluetooth
     ./programs/fish
-    ./programs/gnome-keyring
-    ./programs/plymouth
+    ./services/desktops/gnome/gnome-keyring.nix
+    ./services/desktops/gnome/gcr-ssh-agent.nix
+    ./security/polkit.nix
+    ./security/rtkit.nix
+    ./system/boot/plymouth.nix
     ./services/greetd
     ./services/gvfs
     ./services/networkmanager
+    ./services/iwd
     ./services/mihomo
     ./services/smartd
     ./services/scx-loader
-    ./services/zram-swap
+    ./config/zram.nix
     ./services/dinit-health
     ./services/getty
     modules.nix-daemon
     ./services/openssh
-    ./services/polkit
-    ./programs/pipewire
+    ./services/desktops/pipewire/pipewire.nix
+    ./services/desktops/pipewire/wireplumber.nix
     ./services/power-profiles-daemon
     ./services/tuned
-    ./services/rtkit
     ./services/upower
-    ./programs/sudo
+    ./security/sudo.nix
     ./services/udisks2
-    ./desktop/ydotool.nix
+    ./programs/ydotool.nix
+    ./programs/steam.nix
   ];
 
 }

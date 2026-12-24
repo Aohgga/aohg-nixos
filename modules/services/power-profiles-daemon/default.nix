@@ -17,55 +17,36 @@ in
       '';
     };
 
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.power-profiles-daemon;
-      defaultText = lib.literalExpression "pkgs.power-profiles-daemon";
-      description = ''
-        The package to use for `power-profiles-daemon`.
-      '';
-    };
-
-    extraGroups = lib.mkOption {
-      type = with lib.types; listOf str;
-      default = [ ];
-      example = lib.literalExpression "[ config.services.seatd.group ]";
-      description = ''
-        A list of groups to _unconditionally_ grant access, via `polkit`, to this services offerings. Useful
-        on systems without `(e)logind`. See [Using polkit with seatd](https://wiki.alpinelinux.org/wiki/Polkit#Using_polkit_with_seatd)
-        for additional details.
-      '';
-    };
+    package = lib.mkPackageOption pkgs "power-profiles-daemon" { };
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = !(config.services ? tlp && config.services.tlp.enable);
+        message = ''
+          services.power-profiles-daemon conflicts with services.tlp.
+        '';
+      }
+      {
+        assertion = !(config.services ? auto-cpufreq && config.services.auto-cpufreq.enable);
+        message = ''
+          services.power-profiles-daemon conflicts with services.auto-cpufreq.
+        '';
+      }
+    ];
+
     environment.systemPackages = [ cfg.package ];
     dinit.tmpfiles.rules = [ "d /var/lib/power-profiles-daemon 0755 root root -" ];
 
     services.dbus.packages = [ cfg.package ];
     services.udev.packages = [ cfg.package ];
 
-    services.polkit.extraConfig = lib.optionalString (cfg.extraGroups != [ ]) ''
-      polkit.addRule(function(action, subject) {
-        if (action.id.startsWith("org.freedesktop.UPower.PowerProfiles.")) {
-          var groups = ${builtins.toJSON cfg.extraGroups};
-
-          if (groups.some(function(group) {
-            return subject.isInGroup(group);
-          })) {
-            return polkit.Result.YES;
-          }
-        }
-
-        return polkit.Result.NOT_HANDLED;
-      });
-    '';
-
     dinit.services.power-profiles-daemon = {
       type = "process";
       command = "${cfg.package}/libexec/power-profiles-daemon";
       depends-on = [ "dbusd" ];
-      waits-for = lib.optionals config.services.polkit.enable [ "polkitd" ];
+      waits-for = lib.optionals config.security.polkit.enable [ "polkitd" ];
       restart = true;
       "restart-delay" = 1;
       "log-type" = "buffer";

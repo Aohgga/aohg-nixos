@@ -7,7 +7,41 @@
 let
   cfg = config.services.openssh;
 
-  configFile = settingsFormat.generate "sshd.conf" cfg.settings;
+  usersWithKeys = lib.filter (
+    user:
+    user.openssh.authorizedKeys.keys != [ ]
+    || user.openssh.authorizedKeys.keyFiles != [ ]
+  ) (lib.attrValues config.users.users);
+
+  authKeysFiles = lib.listToAttrs (
+    map (user: lib.nameValuePair "ssh/authorized_keys.d/${user.name}" {
+      mode = "0444";
+      source = pkgs.writeText "${user.name}-authorized_keys" ''
+        ${lib.concatStringsSep "\n" user.openssh.authorizedKeys.keys}
+        ${lib.concatMapStrings (file: lib.readFile file + "\n") user.openssh.authorizedKeys.keyFiles}
+      '';
+    }) usersWithKeys
+  );
+
+  usersWithPrincipals = lib.filter (user: user.openssh.authorizedPrincipals != [ ]) (
+    lib.attrValues config.users.users
+  );
+
+  authPrincipalsFiles = lib.listToAttrs (
+    map (user: lib.nameValuePair "ssh/authorized_principals.d/${user.name}" {
+      mode = "0444";
+      text = lib.concatStringsSep "\n" user.openssh.authorizedPrincipals;
+    }) usersWithPrincipals
+  );
+
+  settingsFile = settingsFormat.generate "sshd.conf-settings" (
+    lib.filterAttrs (name: value: value != null) cfg.settings
+  );
+  configFile = pkgs.runCommand "sshd.conf-final" { } ''
+    cat ${settingsFile} - > $out <<EOL
+    ${cfg.extraConfig}
+    EOL
+  '';
   settingsFormat =
     let
       # reports boolean as yes / no
@@ -45,8 +79,6 @@ let
         "AllowUsers"
         "DenyGroups"
         "DenyUsers"
-        "HostKey"
-        "Port"
       ];
     in
     {
@@ -74,7 +106,7 @@ let
   session_rundir =
     if (config.services.sessiond or { enable = false; }).enable then
       "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
-    else if config.services.elogind.enable then
+    else if config.services.logind.enable then
       "session optional ${pkgs.elogind}/lib/security/pam_elogind.so"
     else if config.services.seatd.enable then
       "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so"
@@ -100,29 +132,114 @@ in
       '';
     };
 
-    sftp = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = ''
-          Whether to enable the SFTP subsystem.
-        '';
-      };
+    allowSFTP = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether to enable the SFTP subsystem.";
+    };
 
-      executable = lib.mkOption {
-        type = lib.types.str;
-        description = ''
-          Path to the SFTP server executable.
-        '';
-      };
+    sftpServerExecutable = lib.mkOption {
+      type = lib.types.str;
+      description = "The SFTP server executable.";
+    };
 
-      flags = lib.mkOption {
-        type = with lib.types; listOf str;
-        default = [ ];
-        description = ''
-          Additional command-line flags to pass to the SFTP server.
-        '';
-      };
+    sftpFlags = lib.mkOption {
+      type = with lib.types; listOf str;
+      default = [ ];
+      description = "Additional command-line flags to pass to the SFTP server.";
+    };
+
+    ports = lib.mkOption {
+      type = lib.types.listOf lib.types.port;
+      default = [ 22 ];
+      description = "Ports the SSH daemon listens on.";
+    };
+
+    openFirewall = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether to open the configured ports in the firewall.";
+    };
+
+    listenAddresses = lib.mkOption {
+      type = with lib.types; listOf (submodule {
+        options = {
+          addr = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "Host, IPv4 or IPv6 address to listen on.";
+          };
+          port = lib.mkOption {
+            type = lib.types.nullOr lib.types.port;
+            default = null;
+            description = "Port to listen on.";
+          };
+        };
+      });
+      default = [ ];
+      description = "Addresses and ports to listen on.";
+    };
+
+    hostKeys = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
+      default = [
+        {
+          type = "rsa";
+          bits = 4096;
+          path = "/etc/ssh/ssh_host_rsa_key";
+        }
+        {
+          type = "ed25519";
+          path = "/etc/ssh/ssh_host_ed25519_key";
+        }
+        {
+          type = "mldsa44-ed25519";
+          path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+        }
+      ];
+      description = "Host keys to generate and configure for sshd.";
+    };
+
+    generateHostKeys = lib.mkOption {
+      type = lib.types.bool;
+      default = cfg.enable;
+      description = "Whether to generate missing SSH host keys.";
+    };
+
+    enableRecommendedAlgorithms = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Use the algorithms recommended by NixOS.";
+    };
+
+    authorizedKeysFiles = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Additional files to read for authorized public keys.";
+    };
+
+    authorizedKeysInHomedir = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether to read ~/.ssh/authorized_keys.";
+    };
+
+    authorizedKeysCommand = lib.mkOption {
+      type = lib.types.str;
+      default = "none";
+      description = "Program used to look up authorized keys.";
+    };
+
+    authorizedKeysCommandUser = lib.mkOption {
+      type = lib.types.str;
+      default = "nobody";
+      description = "User under which authorizedKeysCommand runs.";
+    };
+
+    extraConfig = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = "Extra configuration appended to sshd_config.";
     };
 
     settings = lib.mkOption {
@@ -230,13 +347,19 @@ in
           };
 
           KexAlgorithms = lib.mkOption {
-            type = with lib.types; listOf str;
-            default = [
-              "sntrup761x25519-sha512@openssh.com"
-              "curve25519-sha256"
-              "curve25519-sha256@libssh.org"
-              "diffie-hellman-group-exchange-sha256"
-            ];
+            type = lib.types.nullOr (lib.types.listOf lib.types.str);
+            default =
+              if cfg.enableRecommendedAlgorithms then
+                [
+                  "mlkem768x25519-sha256"
+                  "sntrup761x25519-sha512"
+                  "sntrup761x25519-sha512@openssh.com"
+                  "curve25519-sha256"
+                  "curve25519-sha256@libssh.org"
+                  "diffie-hellman-group-exchange-sha256"
+                ]
+              else
+                null;
             description = ''
               Allowed key exchange algorithms
 
@@ -247,12 +370,16 @@ in
             '';
           };
           Macs = lib.mkOption {
-            type = with lib.types; listOf str;
-            default = [
-              "hmac-sha2-512-etm@openssh.com"
-              "hmac-sha2-256-etm@openssh.com"
-              "umac-128-etm@openssh.com"
-            ];
+            type = lib.types.nullOr (lib.types.listOf lib.types.str);
+            default =
+              if cfg.enableRecommendedAlgorithms then
+                [
+                  "hmac-sha2-512-etm@openssh.com"
+                  "hmac-sha2-256-etm@openssh.com"
+                  "umac-128-etm@openssh.com"
+                ]
+              else
+                null;
             description = ''
               Allowed MACs
 
@@ -270,15 +397,19 @@ in
             '';
           };
           Ciphers = lib.mkOption {
-            type = with lib.types; listOf str;
-            default = [
-              "chacha20-poly1305@openssh.com"
-              "aes256-gcm@openssh.com"
-              "aes128-gcm@openssh.com"
-              "aes256-ctr"
-              "aes192-ctr"
-              "aes128-ctr"
-            ];
+            type = lib.types.nullOr (lib.types.listOf lib.types.str);
+            default =
+              if cfg.enableRecommendedAlgorithms then
+                [
+                  "chacha20-poly1305@openssh.com"
+                  "aes256-gcm@openssh.com"
+                  "aes128-gcm@openssh.com"
+                  "aes256-ctr"
+                  "aes192-ctr"
+                  "aes128-ctr"
+                ]
+              else
+                null;
             description = ''
               Allowed ciphers
 
@@ -299,22 +430,63 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    services.openssh.sftp.executable = lib.mkDefault "${cfg.package}/libexec/sftp-server";
+    services.openssh.sftpServerExecutable = lib.mkDefault "${cfg.package}/libexec/sftp-server";
     services.openssh.settings = {
-      # TODO: fixup host key generation
-      HostKey = [ "/var/lib/sshd/ssh_host_ed25519_key" ];
+      HostKey = map (key: key.path) cfg.hostKeys;
 
       "Subsystem sftp" =
-        lib.mkIf cfg.sftp.enable "${cfg.sftp.executable} ${lib.concatStringsSep " " cfg.sftp.flags}";
+        lib.mkIf cfg.allowSFTP "${cfg.sftpServerExecutable} ${lib.concatStringsSep " " cfg.sftpFlags}";
+
+      Port = lib.mkDefault cfg.ports;
+
+      ListenAddress = lib.mkDefault (
+        lib.concatMap (
+          la:
+          if la.addr == null then
+            [ ]
+          else if la.port != null then
+            [ "${la.addr}:${toString la.port}" ]
+          else
+            map (port: "${la.addr}:${toString port}") cfg.ports
+        ) cfg.listenAddresses
+      );
+
+      AuthorizedKeysFile = lib.mkDefault (
+        (lib.optional cfg.authorizedKeysInHomedir "%h/.ssh/authorized_keys")
+        ++ [ "/etc/ssh/authorized_keys.d/%u" ]
+        ++ cfg.authorizedKeysFiles
+      );
+
+      AuthorizedKeysCommand = lib.mkIf (cfg.authorizedKeysCommand != "none") cfg.authorizedKeysCommand;
+      AuthorizedKeysCommandUser =
+        lib.mkIf (cfg.authorizedKeysCommand != "none") cfg.authorizedKeysCommandUser;
+
+      AuthorizedPrincipalsFile = lib.mkIf (authPrincipalsFiles != { }) "/etc/ssh/authorized_principals.d/%u";
     };
 
-    dinit.tasks.ssh-keygen = {
+    networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall cfg.ports;
+
+    dinit.tasks.ssh-keygen = lib.mkIf cfg.generateHostKeys {
       description = "generate ssh host keys";
       log = { };
       command = pkgs.writeShellScript "ssh-keygen.sh" ''
-        if ! [ -s "/var/lib/sshd/ssh_host_ed25519_key" ]; then
-          ${cfg.package}/bin/ssh-keygen -t ed25519 -f "/var/lib/sshd/ssh_host_ed25519_key" -N ""
-        fi
+        set -e
+        ${lib.concatMapStrings (key: ''
+          if ! [ -s ${lib.escapeShellArg key.path} ]; then
+            if ! [ -h ${lib.escapeShellArg key.path} ]; then
+              ${pkgs.coreutils}/bin/rm -f ${lib.escapeShellArg key.path}
+            fi
+            key_dir="$(${pkgs.coreutils}/bin/dirname ${lib.escapeShellArg key.path})"
+            ${pkgs.coreutils}/bin/mkdir -p "$key_dir"
+            ${pkgs.coreutils}/bin/chmod 0755 "$key_dir"
+            ${cfg.package}/bin/ssh-keygen \
+              -t ${lib.escapeShellArg key.type} \
+              ${lib.optionalString (key ? bits) "-b ${toString key.bits}"} \
+              ${lib.optionalString (key ? comment) "-C ${lib.escapeShellArg key.comment}"} \
+              ${lib.optionalString (key ? openSSHFormat && key.openSSHFormat) "-o"} \
+              -f ${lib.escapeShellArg key.path} -N ""
+          fi
+        '') cfg.hostKeys}
       '';
     };
 
@@ -326,15 +498,14 @@ in
         "tmpfiles"
         "local-fs"
       ];
-      waits-for = [
-        "ssh-keygen"
-        "syslogd"
-      ];
+      waits-for = lib.optionals cfg.generateHostKeys [ "ssh-keygen" ] ++ [ "syslogd" ];
       restart = true;
       "restart-delay" = 1;
     };
 
-    environment.etc."ssh/sshd_config".source = configFile;
+    environment.etc = {
+      "ssh/sshd_config".source = configFile;
+    } // authKeysFiles // authPrincipalsFiles;
 
     security.pam.services.sshd = lib.mkIf cfg.settings.UsePAM {
       text = ''
@@ -368,11 +539,6 @@ in
       "d /var/lib/sshd 0755 root root -"
       # sshd 的 privilege separation 目录
       "d /run/sshd 0755 root root -"
-    ];
-
-    aohg.persistence.system.directories = [
-      "/etc/ssh"
-      "/var/lib/sshd"
     ];
 
     users.users.sshd = {

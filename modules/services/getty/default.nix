@@ -1,5 +1,6 @@
 {
   config,
+  pkgs,
   lib,
   ...
 }:
@@ -39,6 +40,42 @@ in
       '';
     };
 
+    autologinUser = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Username to automatically log in.";
+    };
+
+    autologinOnce = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Only automatically log in on tty1 once per boot.";
+    };
+
+    loginProgram = lib.mkOption {
+      type = lib.types.path;
+      default = "${config.programs.shadow.package}/bin/login";
+      description = "Login program executed by agetty.";
+    };
+
+    loginOptions = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Login options passed to agetty.";
+    };
+
+    greetingLine = lib.mkOption {
+      type = lib.types.str;
+      default = ''<<< Welcome to NixOS >>>'';
+      description = "Welcome line printed by agetty.";
+    };
+
+    helpLine = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = "Help line printed below the welcome line.";
+    };
+
     ttys = lib.mkOption {
       type = with lib.types; listOf str;
       default = [
@@ -59,7 +96,8 @@ in
     environment.etc.issue = lib.mkDefault {
       text = ''
 
-        ${esc}[1;32m<<< welcome to NixOS >>>${esc}[0m
+        ${esc}[1;32m${cfg.greetingLine}${esc}[0m
+        ${cfg.helpLine}
 
       '';
     };

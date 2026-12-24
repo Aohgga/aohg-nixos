@@ -39,11 +39,15 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package ];
 
+    programs.fuse.enable = true;
+    services.udisks2.enable = true;
+
     services.dbus.packages = [ cfg.package ];
     services.udev.packages = [ pkgs.libmtp.out ];
+
     # needed for unwrapped applications
-    security.pam.environment = {
-      GIO_EXTRA_MODULES.default = "${cfg.package}/lib/gio/modules";
+    environment.sessionVariables = {
+      GIO_EXTRA_MODULES = [ "${cfg.package}/lib/gio/modules" ];
     };
   };
 }

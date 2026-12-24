@@ -16,30 +16,13 @@ in
         Whether to enable [accountsservice](${pkgs.accountsservice.meta.homepage}) as a system service.
       '';
     };
-
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.accountsservice;
-      defaultText = lib.literalExpression "pkgs.accountsservice";
-      description = ''
-        The package to use for `accountsservice`.
-      '';
-    };
-
-    debug = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Whether to enable debug logging.
-      '';
-    };
   };
 
   config = lib.mkIf cfg.enable {
+    environment.systemPackages = [ pkgs.accountsservice ];
     environment.pathsToLink = [ "/share/accountsservice" ];
 
-    services.dbus.packages = [ cfg.package ];
+    services.dbus.packages = [ pkgs.accountsservice ];
 
-    aohg.persistence.system.directories = [ "/var/lib/AccountsService" ];
   };
 }

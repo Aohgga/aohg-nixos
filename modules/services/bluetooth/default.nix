@@ -36,6 +36,12 @@ in
       '';
     };
 
+    disabledPlugins = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Built-in Bluetooth plugins to disable.";
+    };
+
     settings = lib.mkOption {
       inherit (format) type;
       default = { };
@@ -62,11 +68,14 @@ in
 
     services.dbus.packages = [ cfg.package ];
     services.udev.packages = [ cfg.package ];
+    dinit.tmpfiles.rules = [ "d /var/lib/bluetooth 0755 root root -" ];
 
     dinit.services.bluetoothd = {
       type = "process";
       command =
         "${cfg.package}/libexec/bluetooth/bluetoothd -f /etc/bluetooth/main.conf"
+        + lib.optionalString (cfg.disabledPlugins != [ ])
+          " --noplugin=${lib.concatStringsSep "," cfg.disabledPlugins}"
         + lib.optionalString cfg.debug " -d";
       depends-on = [ "dbusd" ];
       restart = true;

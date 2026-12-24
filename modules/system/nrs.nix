@@ -140,6 +140,9 @@ in
 {
   environment.systemPackages = [
     nrs
+    pkgs.nix-output-monitor
+    pkgs.nix-update
+    pkgs.tack
 
     # fish 的 vendor 补全目录在系统 profile 下，放这里就不必再写一份 home 模块。
     (pkgs.writeTextDir "share/fish/vendor_completions.d/nrs.fish" (fishCompletions + "\n"))
@@ -152,7 +155,4 @@ in
 
   # 否则 writeTextDir 里的 share/bash-completion 不会被链接进 system profile。
   environment.pathsToLink = [ "/share/bash-completion" ];
-  aohg.persistence.home.directories = [
-    ".config/aohg-nixos"
-  ];
 }

@@ -138,7 +138,7 @@ in
 
     # without elogind there are no device ACLs - X must run as root
     security.wrappers.X = {
-      enable = !config.services.elogind.enable;
+      enable = !config.services.logind.enable;
       setuid = true;
       owner = "root";
       group = "root";

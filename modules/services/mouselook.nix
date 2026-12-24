@@ -8,6 +8,11 @@
 let
   cfg = config.aohg.services.mouselook;
   start = pkgs.writeShellScript "mouselook-start" ''
+    ${lib.optionalString (cfg.user != null) ''
+      if [ "$(${pkgs.coreutils}/bin/id -un)" != ${lib.escapeShellArg cfg.user} ]; then
+        exec ${pkgs.coreutils}/bin/sleep 2147483647
+      fi
+    ''}
     _i=0
     while [ "$_i" -lt 100 ] && [ ! -S /run/ydotoold/socket ]; do
       ${pkgs.coreutils}/bin/sleep 0.1
@@ -26,6 +31,11 @@ in
       default = pkgs.mouselook;
       description = "mouselook 包。";
     };
+    user = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "只在该用户的 dinit 实例中启动；null 表示所有用户。";
+    };
     dinit-health.enable = lib.mkEnableOption "dinit health check for mouselook";
   };
 
@@ -41,6 +51,7 @@ in
         command = start;
         depends-on = [ "dbus-setenv" ];
         restart = true;
+        "restart-delay" = 1;
       };
     })
   ];

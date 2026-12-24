@@ -12,7 +12,7 @@ let
     dir:
     pkgs.runCommandLocal "dconf-db"
       {
-        nativeBuildInputs = [ (lib.getBin cfg.package) ];
+        nativeBuildInputs = [ (lib.getBin pkgs.dconf) ];
       }
       ''
         dconf compile "$out" "${dir}"
@@ -22,7 +22,7 @@ let
     dir:
     pkgs.runCommandLocal "check-dconf-keyfiles"
       {
-        nativeBuildInputs = [ (lib.getBin cfg.package) ];
+        nativeBuildInputs = [ (lib.getBin pkgs.dconf) ];
       }
       ''
         if [[ -f ${dir} ]]; then
@@ -68,7 +68,7 @@ let
     file:
     pkgs.runCommandLocal "check-dconf-db"
       {
-        nativeBuildInputs = [ (lib.getBin cfg.package) ];
+        nativeBuildInputs = [ (lib.getBin pkgs.dconf) ];
       }
       ''
         if [[ -d ${file} ]]; then
@@ -220,15 +220,6 @@ in
       '';
     };
 
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.dconf;
-      defaultText = lib.literalExpression "pkgs.dconf";
-      description = ''
-        The package to use for `dconf`.
-      '';
-    };
-
     profiles = lib.mkOption {
       type =
         with lib.types;
@@ -275,7 +266,7 @@ in
       source = pkgs.symlinkJoin {
         name = "the framework-dconf-system-config";
         paths = map (package: "${package}/etc/dconf") cfg.packages;
-        nativeBuildInputs = [ (lib.getBin cfg.package) ];
+        nativeBuildInputs = [ (lib.getBin pkgs.dconf) ];
         postBuild = ''
           if test -d $out/db; then
             dconf update $out/db
@@ -284,10 +275,10 @@ in
       };
     };
 
-    services.dbus.packages = [ cfg.package ];
-    environment.systemPackages = [ cfg.package ];
-    security.pam.environment.GIO_EXTRA_MODULES = lib.mkIf cfg.enable {
-      default = [ "${lib.getLib cfg.package}/lib/gio/modules" ];
+    services.dbus.packages = [ pkgs.dconf ];
+    environment.systemPackages = [ pkgs.dconf ];
+    environment.sessionVariables = lib.mkIf cfg.enable {
+      GIO_EXTRA_MODULES = [ "${pkgs.dconf.lib}/lib/gio/modules" ];
     };
   };
 }

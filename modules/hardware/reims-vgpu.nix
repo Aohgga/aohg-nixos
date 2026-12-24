@@ -7,7 +7,7 @@
 }:
 let
   cfg = config.reims-vgpu;
-  user = config.aohg.user.name;
+  user = config.users.users.aohg.name;
   userAttrs = config.users.users.${user};
   home = userAttrs.home;
   group = userAttrs.group;
@@ -33,16 +33,11 @@ in
     environment.systemPackages = [ cfg.package ];
 
     users.groups.kvm = { };
-    aohg.user.extraGroups = [ "kvm" ];
-
-    aohg.persistence.home.directories = [
-      ".config/reims-ctl"
-      ".local/share/reims-ctl"
-    ];
+    users.users.aohg.extraGroups = [ "kvm" ];
 
     # reims-ctl 默认在 data-dir/vms 下创建 VM；把该目录链接到 VMs 子目录。
     # 使用 L（不加 +），已有真实 vms 目录时不会强行替换。
-    aohg.tmpfiles.rules = [
+    systemd.tmpfiles.rules = [
       "d ${vmDir} 0755 ${user} ${group} -"
       "d ${dataDir} 0755 ${user} ${group} -"
       "L ${dataDir}/vms - - - - ${vmDir}"

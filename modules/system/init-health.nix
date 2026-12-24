@@ -15,7 +15,6 @@
         "NetworkManager"
         "nix-daemon"
         "turnstiled"
-        "agenix"
         "crond"
       ]
       ++ lib.optionals ((config.services ? tuned) && config.services.tuned.enable) [

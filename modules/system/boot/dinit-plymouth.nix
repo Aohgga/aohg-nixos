@@ -7,6 +7,7 @@
 # 把显示交给 greetd 时消失（UseEndAnimation=false）。
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -23,7 +24,7 @@ let
     pkgs.runCommand "legion-plymouth-theme" { nativeBuildInputs = [ pkgs.imagemagick ]; }
       ''
             theme=$out/share/plymouth/themes/legion
-            spinner=${config.programs.plymouth.package}/share/plymouth/themes/spinner
+            spinner=${config.boot.plymouth.package}/share/plymouth/themes/spinner
             mkdir -p $theme
             # throbber-*.png / progress-*.png / 对话框素材来自上游 spinner；
             # 上游的结束动画在下面重新生成。
@@ -94,9 +95,9 @@ let
       '';
 in
 {
-  programs.plymouth = {
-    theme = plymouthTheme;
-    settings.Daemon.Theme = "legion";
+  boot.plymouth = {
+    themePackages = [ plymouthTheme ];
+    theme = "legion";
   };
 
   # 在 stage 2 启动 plymouthd，而不是在 initrd 中。脚本化 initrd
@@ -107,5 +108,6 @@ in
   # udev 初始化 i915 显卡，然后在上面绘制；在此之前由 UKI 的 .splash
   # 帧填补时间，而 `plymouth-quit` 仍会在 greetd 之前用
   # --retain-splash 释放 DRM 设备。
-  dinit.initrd.plymouth = false;
+  # 默认在 stage 2 启动 plymouthd；需要从 initrd 启动的主机可覆盖为 true。
+  dinit.initrd.plymouth = lib.mkDefault false;
 }

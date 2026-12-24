@@ -13,7 +13,7 @@ let
   session_rundir =
     if (config.services.sessiond or { enable = false; }).enable then
       "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
-    else if config.services.elogind.enable then
+    else if config.services.logind.enable then
       "session optional ${pkgs.elogind}/lib/security/pam_elogind.so"
     else if config.services.seatd.enable then
       "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so"
@@ -41,10 +41,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # 官方 greetd 模块通过它启用 displayManager 的会话数据汇总。
+    services.displayManager.enable = lib.mkDefault true;
+
     services.greetd.settings = {
       terminal.vt = lib.mkDefault "next";
       default_session = {
-        command = lib.mkDefault "${pkgs.greetd}/bin/agreety";
+        command = lib.mkOptionDefault "${pkgs.greetd}/bin/agreety";
         user = "greeter";
       };
     };
@@ -56,7 +59,7 @@ in
         extraGroups = [
           "video"
         ]
-        ++ lib.optionals config.services.elogind.enable [
+        ++ lib.optionals config.services.logind.enable [
           "render"
         ]
         ++ lib.optionals config.services.seatd.enable [
