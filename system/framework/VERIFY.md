@@ -1,6 +1,6 @@
 # 怎么验证 nixos-dinit
 
-分三层回归验证。Legion、Mech、TB321FU 均使用 dinit；当前 Mech 已在新结构上运行，Legion 与 TB321FU 需在各自设备确认：
+分三层回归验证。Legion、Mech、TB321FU 均使用 dinit；当前 Mech 已在新结构上运行，Legion 与 TB321FU 仍需在各自设备上确认：
 
 1. 自动测试（QEMU，几分钟）
 2. 主机文件系统 + 控制台启动（真机）

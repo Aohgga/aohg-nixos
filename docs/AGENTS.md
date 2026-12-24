@@ -45,7 +45,7 @@
 - 托管在 `pkgs/updatable.txt` 的本地包通过 `nrs update` 或 `nrs bump <pkg>` 更新。包目录可以带 `nix-update.args`。
 - `nrs update` 还会运行 `tack update`；`nrs bump` 只更新指定的本地包。
 - 依赖 nixpkgs 的包随 `.tack` 的 nixpkgs pin 更新。修改 nixpkgs 包的补丁或 override 也要放在 `pkgs/`，不要为了“统一”移进配置层。
-- 当前仍存在历史遗留的包 override/生成脚本在 `config/` 或 `hosts/`，迁移状态记录在 [STATUS.md](./STATUS.md)；不要继续新增此类代码。
+- 当前在 `config/` 或 `hosts/` 中仍存在历史遗留的包 override/生成脚本，其迁移状态记录在 [STATUS.md](./STATUS.md)；不要继续新增此类代码。
 - 本地包版本变化要复查构建和 `nrs check`，不要只改版本号。
 
 ## 模块与配置组合
@@ -92,7 +92,7 @@ nix-instantiate default.nix -A nixosConfigurations.Mech.config.system.build.topl
 nix-instantiate default.nix -A nixosConfigurations.tb321fu.config.system.build.toplevel
 ```
 
-在 x86_64 上，TB321FU 的 `bootFiles` 需要 aarch64 builder 或 qemu-user；只求值不需要。框架改动再跑：
+在 x86_64 上可以求值；构建 TB321FU 的 `bootFiles` 需要 aarch64 builder 或 qemu-user。框架改动再跑：
 
 ```sh
 cd system/framework

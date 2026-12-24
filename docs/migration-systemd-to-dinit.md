@@ -37,7 +37,7 @@
 - 输出：`nixosConfigurations.{Legion,Mech,tb321fu}` 和对应 `packages`。
 - `nrs` 取代 nixos-rebuild：支持 `switch`、`build`、`boot`、`plan`、`rollback`、`list`、`diff`、`check`、`verify`、`update`、`bump`、`gc`、`doctor` 等；`nrs-dinit` 已移除。
 - `nrs switch` 是非原子热切换；内核、initrd、PID 1 和完整用户态切换使用 `nrs boot` + 重启。
-- TB321FU 需要 aarch64 环境构建 `bootFiles`。
+- 构建 TB321FU 的 `bootFiles` 需要 aarch64 环境。
 
 ## 引导
 

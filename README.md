@@ -1,6 +1,6 @@
 # aohg-nixos
 
-Legion、Mech、TB321FU 平板的 dinit NixOS 配置。仓库只保留 dinit 实现。
+Legion、Mech 与 TB321FU 平板的 dinit NixOS 配置。仓库只保留 dinit 实现。
 
 ## 结构
 
@@ -23,7 +23,7 @@ nix-instantiate default.nix -A nixosConfigurations.Mech.config.system.build.topl
 nix-instantiate default.nix -A nixosConfigurations.tb321fu.config.system.build.toplevel
 ```
 
-TB321FU 是 aarch64 主机，在 x86_64 上需要 aarch64 builder 或 qemu-user 环境；只做求值不需要。
+TB321FU 是 aarch64 主机。在 x86_64 上可以求值；构建它的 `bootFiles` 需要 aarch64 builder 或 qemu-user。
 
 ## 维护命令
 

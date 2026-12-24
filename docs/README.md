@@ -56,7 +56,7 @@ nix-instantiate default.nix -A nixosConfigurations.tb321fu.config.system.build.t
 - `packages.x86_64-linux.{legion,mech}`
 - `packages.aarch64-linux.tb321fu`
 
-TB321FU 是 aarch64 主机。在 x86_64 上构建它的 `bootFiles` 需要 aarch64 builder 或 qemu-user；只做求值不需要。
+TB321FU 是 aarch64 主机。在 x86_64 上可以求值；构建它的 `bootFiles` 需要 aarch64 builder 或 qemu-user。
 
 主机入口是 `hosts/<Host>/default.nix`；`nrs` 默认按当前主机选择。TB321FU 的构建需要对应架构环境。
 

@@ -14,7 +14,7 @@
 - 旧 systemd 配置的最后一个 NixOS system profile 世代是 576；从 577 代起是 dinit 配置。
 - `nrs` 的启动项 generation 已改为继承 NixOS system profile 世代号；早期独立编号的条目按安装顺序保留，随后退出保留窗口。该功能需要重建系统后生效。
 - 最近合入的修复包括 Noctalia 的 XDG 数据目录、greetd 启动计时标记、`boottime` 负数时间和用户 dinit 日志目录；部分仍需下次启动后复核。
-- 包版本和密文已有更新，包括 TB321FU 的 Denial/Droidloom、Zen Browser 以及 agenix 接收者重新加密。
+- 更新了 Denial、Droidloom、Zen Browser 等包，并重新加密了 agenix 密文。
 - 文档已改为 `docs/*.md` 单层结构，框架说明保留在 `system/framework/*.md`。
 
 ## 已验证
@@ -28,7 +28,7 @@ nix-instantiate default.nix -A nixosConfigurations.tb321fu.config.system.build.t
 
 以上三台主机当前均求值通过。Mech 已在 dinit 新结构上运行。
 
-TB321FU 是 aarch64 主机；x86_64 上求值可以，但构建 `bootFiles` 需要 aarch64 builder 或 qemu-user。
+TB321FU 是 aarch64 主机；在 x86_64 上可以求值，但构建 `bootFiles` 时需要 aarch64 builder 或 qemu-user。
 
 ## 待处理
 

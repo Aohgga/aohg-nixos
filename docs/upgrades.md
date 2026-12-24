@@ -68,7 +68,7 @@ done
 
 ## 架构相关
 
-- TB321FU 是 aarch64；x86_64 上可以求值，但不能直接构建其 `bootFiles`。需要 aarch64 builder 或 qemu-user。
+- TB321FU 是 aarch64 主机；在 x86_64 上可以求值，但构建其 `bootFiles` 需要 aarch64 builder 或 qemu-user。
 - `nrs update` 后如果补丁因上游改动无法应用，需要更新 `pkgs/` 中的补丁或 override；这属于构建问题，不应通过跳过构建来绕过。
 
 ## 已知上游边界
