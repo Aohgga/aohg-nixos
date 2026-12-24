@@ -11,7 +11,7 @@
 }:
 let
   cfg = config.programs.droidloom;
-  userName = config.aohg.user.name;
+  userName = config.users.users.aohg.name;
   userHome = config.users.users.${userName}.home;
   groupName = config.users.users.${userName}.group;
   package = pkgs.droidloom.override { inherit (cfg) gapps; };
@@ -45,10 +45,10 @@ let
         exit 1
         ;;
     esac
-    if [ "$(${pkgs.coreutils}/bin/id -u)" = "${toString config.aohg.user.uid}" ]; then
+    if [ "$(${pkgs.coreutils}/bin/id -u)" = "${toString config.users.users.aohg.uid}" ]; then
       exec ${pkgs.coreutils}/bin/env \
         HOME=${lib.escapeShellArg userHome} USER=${userName} LOGNAME=${userName} \
-        XDG_RUNTIME_DIR=/run/user/${toString config.aohg.user.uid} \
+        XDG_RUNTIME_DIR=/run/user/${toString config.users.users.aohg.uid} \
         PATH=/usr/bin:/bin:/run/current-system/sw/bin \
         "$@"
     fi
@@ -56,7 +56,7 @@ let
       --reuid=${userName} --regid=${groupName} --init-groups \
       ${pkgs.coreutils}/bin/env \
         HOME=${lib.escapeShellArg userHome} USER=${userName} LOGNAME=${userName} \
-        XDG_RUNTIME_DIR=/run/user/${toString config.aohg.user.uid} \
+        XDG_RUNTIME_DIR=/run/user/${toString config.users.users.aohg.uid} \
         PATH=/usr/bin:/bin:/run/current-system/sw/bin \
         "$@"
   '';
@@ -186,8 +186,8 @@ in
     oifname "dlh1000" ct state established,related accept
   '';
   services.udev.packages = [ package ];
-  aohg.polkit.enable = true;
-  programs.pipewire.enable = lib.mkDefault true;
+  security.polkit.enable = true;
+  services.pipewire.enable = lib.mkDefault true;
   # Droidloom 的 Android cell 会创建自己的 cpuset 子 cgroup。
   dinit.extraCgroupControllers = [ "cpuset" ];
   # cgroupSetup 只对 cfg.cgroups 中的路径启用祖先控制器；这里声明
@@ -195,7 +195,7 @@ in
   dinit.cgroups."system/droidloomd/supervisor" = { };
 
   # Droidloom 期望的 FHS 路径。
-  aohg.tmpfiles.rules = [
+  dinit.tmpfiles.rules = [
     "d /usr/lib/systemd/user 0755 root root -"
     "L+ /usr/lib/systemd/user/droidloom.service - - - - ${package}/share/systemd/user/droidloom.service"
     "L+ /usr/share/droidloom - - - - ${package}/share/droidloom"
@@ -204,11 +204,6 @@ in
     "L+ /usr/bin/droidloom-wayland - - - - ${package}/bin/droidloom-wayland"
     "L+ /usr/bin/droidloomctl - - - - ${package}/bin/droidloomctl"
     "d /run/droidloom 0755 root root -"
-  ];
-
-  aohg.persistence.system.directories = [
-    "/usr/lib/droidloom"
-    "/var/lib/droidloom"
   ];
 
   dinit.services.droidloom-mounts = {

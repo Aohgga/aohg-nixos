@@ -46,15 +46,15 @@ in
 {
   boot.kernelPackages = pkgs.linuxPackagesFor tbKernel;
 
-  services.nix-daemon.settings.substituters = lib.mkAfter [ "file://${tb321fuSrc}/prebuilt/kernel" ];
-  services.nix-daemon.settings.trusted-public-keys = lib.mkAfter [
+  nix.settings.substituters = lib.mkAfter [ "file://${tb321fuSrc}/prebuilt/kernel" ];
+  nix.settings.trusted-public-keys = lib.mkAfter [
     "tb321fu-kernel-1:4X0Yhf5R3jGSruVWJUKydMq3RVMrpCeI6IZTAqh0Ijs="
   ];
   hardware.firmware = [ tbFirmware ];
   hardware.enableRedistributableFirmware = true;
   hardware.graphics.enable = true;
-  aohg.hardware.bluetooth.enable = true;
-  services.bluetooth.settings.General.Name = "tb321fu";
+  hardware.bluetooth.enable = true;
+  hardware.bluetooth.settings.General.Name = "tb321fu";
 
   boot.initrd.availableKernelModules = [ "btrfs" ];
   boot.initrd.kernelModules = [ "btrfs" ];
@@ -126,5 +126,24 @@ in
       "fmask=0077"
       "dmask=0077"
     ];
+  };
+
+  # 镜像里的预置 Nix store 可能没有对应的 Nix 数据库记录；
+  # 在 nix-daemon 启动前，仅在当前系统尚无效时加载注册表。
+  dinit.services.tb321fu-nix-store-registration = {
+    type = "scripted";
+    command = pkgs.writeShellScript "tb321fu-nix-store-registration" ''
+      set -eu
+      current="$(${pkgs.coreutils}/bin/readlink -f /run/current-system || true)"
+      if [ -r /nix/nix-path-registration ] \
+        && [ -n "$current" ] \
+        && ! ${pkgs.nix}/bin/nix-store --check-validity "$current" >/dev/null 2>&1; then
+        ${pkgs.nix}/bin/nix-store --load-db < /nix/nix-path-registration
+      fi
+    '';
+    depends-on = [ "local-fs" ];
+    before = [ "nix-daemon" ];
+    restart = false;
+    "log-type" = "buffer";
   };
 }

@@ -25,9 +25,10 @@ let
   );
 in
 {
-  programs.pipewire = {
+  services.pipewire = {
     enable = true;
     alsa.enable = true;
+    pulse.enable = true;
   };
 
   environment.variables.ALSA_CONFIG_UCM2 = "${ucm}";

@@ -64,7 +64,7 @@ in
 
   # ARM64 平板不支持 32 位图形/音频；与官方 Steam 模块的默认值相反。
   hardware.graphics.enable32Bit = lib.mkForce false;
-  programs.pipewire.alsa.support32Bit = lib.mkForce false;
+  services.pipewire.alsa.support32Bit = lib.mkForce false;
 
   # FEX 注册 x86 二进制，guest root 是 EroFS 镜像。
   boot.kernelModules = [
@@ -83,15 +83,11 @@ in
       done
     '';
     depends-on = [ "local-fs" ];
+    nice = 10;
+    ioprio = "idle";
     restart = true;
     "restart-delay" = 10;
     "log-type" = "buffer";
   };
 
-  # FEX guest root 与 Steam 客户端运行数据。
-  aohg.persistence.system.directories = [
-    "/usr/share/guestos"
-    "/var/lib/denial-fex-guestos"
-  ];
-  aohg.persistence.home.directories = [ ".steam" ];
 }

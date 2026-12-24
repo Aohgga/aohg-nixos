@@ -2,18 +2,16 @@
 {
   imports = [
     ./persistence.nix
-    ./activation.nix
   ];
 
   dinit.enable = true;
   dinit.initrd.enable = true;
   dinit.turnstile.enable = true;
   services.dinit-health.enable = true;
-  programs.plymouth.enable = true;
+  boot.plymouth.enable = true;
 
   # 平板关闭 ppd，只由 tuned-ppd 提供性能档位。
   services.openssh.settings.PasswordAuthentication = lib.mkForce true;
-  boot.loader.enable = true;
   boot.loader.uki.enable = lib.mkForce false;
   boot.loader.timeout = lib.mkForce 5;
 

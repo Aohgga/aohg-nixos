@@ -7,11 +7,7 @@
 }:
 {
   # Noctalia 的加密剪贴板历史需要 Secret Service；PAM 同时在登录时解锁 keyring。
-  aohg.security.gnome-keyring.enable = true;
-
-  environment.systemPackages = [
-    pkgs.wireplumber
-  ];
+  services.gnome.gnome-keyring.enable = true;
 
   # Xwayland（Denial 会话启动时使用）需要这两个目录；dinit 的 tmpfiles
   # 没有替 X11 建它们，/tmp 又是 tmpfs，重启后必须重新创建。

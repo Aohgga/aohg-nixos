@@ -29,7 +29,7 @@ in
     steinerdBridge
   ];
 
-  aohg.tmpfiles.rules = [
+  dinit.tmpfiles.rules = [
     "d /var/cache/braun 0700 braun braun -"
     "L+ /usr/share/braun - - - - ${braun}/share/braun"
   ];
@@ -49,14 +49,29 @@ in
       "local-fs"
       "dbusd"
     ];
-    restart = true;
+    restart = "on-failure";
     "restart-delay" = 2;
+    "stop-timeout" = 5;
+    options = "no-new-privs";
     "log-type" = "buffer";
   };
 
   dinit.services.tb321fu-steinerd = {
     type = "process";
-    command = "${steinerdBridge}/bin/tb321fu-steinerd-bridge";
+    command = pkgs.writeShellScript "tb321fu-steinerd-start" ''
+      set -eu
+      # 等 iio-sensor-proxy 真正拿到 system bus 名称后再连接。
+      for _ in $(${pkgs.coreutils}/bin/seq 1 100); do
+        if ${pkgs.dbus}/bin/dbus-send --system --print-reply \
+          --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+          org.freedesktop.DBus.NameHasOwner string:net.hadess.SensorProxy 2>/dev/null \
+          | ${pkgs.gnugrep}/bin/grep -q 'boolean true'; then
+          break
+        fi
+        ${pkgs.coreutils}/bin/sleep 0.2
+      done
+      exec ${steinerdBridge}/bin/tb321fu-steinerd-bridge
+    '';
     depends-on = [
       "dbusd"
       "iio-sensor-proxy"

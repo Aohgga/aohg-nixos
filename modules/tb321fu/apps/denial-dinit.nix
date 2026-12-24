@@ -89,7 +89,7 @@ in
 
   fonts.packages = [ pkgs.source-han-sans ];
 
-  aohg.polkit.enable = true;
+  security.polkit.enable = true;
   hardware.i2c.enable = lib.mkDefault cfg.ddc.enable;
   programs.dconf.enable = lib.mkDefault true;
 
@@ -109,33 +109,31 @@ in
     ];
     boot = false;
     restart = "on-failure";
-    "restart-delay" = 1;
+    "restart-delay" = 0.25;
     "stop-timeout" = 5;
     "log-type" = "buffer";
   };
 
-  xdg.portal.portals = [
+  xdg.portal.extraPortals = [
     pkgs.xdg-desktop-portal-wlr
     cfg.package
   ];
 
+  xdg.portal.config.denial = {
+    default = [ "gtk" ];
+    "org.freedesktop.impl.portal.Access" = [ "denial" "gtk" ];
+    "org.freedesktop.impl.portal.FileChooser" = [ "luciole" ];
+    "org.freedesktop.impl.portal.Inhibit" = [ "denial" ];
+    "org.freedesktop.impl.portal.RemoteDesktop" = [ "denial" ];
+    "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
+    "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
+    "org.freedesktop.impl.portal.Settings" = [ "denial" "gtk" ];
+  };
+
   environment.etc = {
-    "xdg/xdg-desktop-portal/denial-portals.conf".text = ''
-      [preferred]
-      default=gtk
-      org.freedesktop.impl.portal.Access=denial;gtk
-      org.freedesktop.impl.portal.FileChooser=${config.aohg.portal.fileChooser}
-      org.freedesktop.impl.portal.Inhibit=denial
-      org.freedesktop.impl.portal.RemoteDesktop=denial
-      org.freedesktop.impl.portal.ScreenCast=wlr
-      org.freedesktop.impl.portal.Screenshot=wlr
-      org.freedesktop.impl.portal.Settings=denial;gtk
-    '';
     "xdg/xdg-desktop-portal-wlr/Denial".source =
       "${cfg.package}/etc/xdg/xdg-desktop-portal-wlr/Denial";
   };
 
-  aohg.pam.environment = lib.mkMerge [
-    { DENIAL_POLKIT_AGENT.default = "0"; }
-  ];
+  environment.sessionVariables.DENIAL_POLKIT_AGENT = "0";
 }

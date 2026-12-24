@@ -69,6 +69,7 @@ in
       "local-fs"
       "udev-settle"
     ];
+    restart = false;
   };
 
   dinit.services.tb321fu-mark-boot-successful = {

@@ -8,7 +8,7 @@ let
   cfg = config.tb321fu.desktop.umbriel;
 in
 {
-  imports = [ ../../desktop/noctalia.nix ];
+  imports = [ ../../programs/wayland/noctalia.nix ];
 
   options.tb321fu.desktop.umbriel.enable = lib.mkEnableOption "UMBRIEL/Noctalia 桌面和点文件初始化";
 

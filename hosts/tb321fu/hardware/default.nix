@@ -8,18 +8,18 @@
   ];
 
   aohg.services.hwclock.enable = true;
-  aohg.user.extraGroups = [
+  users.users.aohg.extraGroups = [
     "dialout"
   ];
 
   services.power-profiles-daemon.enable = lib.mkForce false;
-  services.elogind.settings.Login.HandlePowerKey = "ignore";
-  services.zram-swap.enable = true;
-  services.zram-swap.memoryPercent = 100;
+  services.logind.settings.Login.HandlePowerKey = "ignore";
+  zramSwap.enable = true;
+  zramSwap.memoryPercent = 100;
   services.udev.packages = [ pkgs.tb321fu-udev-hide-vendor-partitions ];
 
   services.scx-loader.enable = true;
-  services.scx-loader.defaultSched = "scx_lavd";
+  services.scx-loader.config.default_sched = "scx_lavd";
   services.tuned.enable = true;
   services.tuned.ppdSupport = true;
   services.tuned.ppdSettings.main.default = "performance";

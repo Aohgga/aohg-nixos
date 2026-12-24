@@ -12,7 +12,7 @@
 }:
 let
   umbriel = config.programs.umbriel.package;
-  noctaliaGreeter = config.aohg.greeter.package;
+  noctaliaGreeter = config.services.displayManager.noctalia-greeter.package;
 
   # Minimal greeter UMBRIEL config: keep only the display settings from
   # aohg's ~/.config/umbriel/config.toml, hide the cursor, and skip Xwayland
@@ -139,23 +139,27 @@ let
   '';
 in
 {
-  aohg.greeter = {
+  services.displayManager.noctalia-greeter = {
     enable = true;
-    command = "${greeterStart}";
-    cursor = {
-      theme = "Bibata-Modern-Ice";
-      size = 20;
-      path = pkgs.bibata-cursors;
+    cursorTheme = {
+      name = "Bibata-Modern-Ice";
+      package = pkgs.bibata-cursors;
     };
-    output.refreshRate = "DSI-1:60.000";
-    gettyTtys = [
-      "tty2"
-      "tty3"
-      "tty4"
-      "tty5"
-      "tty6"
-    ];
+    settings = {
+      cursor.size = 20;
+      output.refresh_rate = "DSI-1:60.000";
+    };
   };
+
+  services.greetd.settings.default_session.command = greeterStart;
+
+  services.getty.ttys = [
+    "tty2"
+    "tty3"
+    "tty4"
+    "tty5"
+    "tty6"
+  ];
 
   environment.etc."greetd/umbriel.toml".source = greeterUmbrielConfig;
 
@@ -171,6 +175,4 @@ in
     ];
   };
 
-  programs.umbriel.dinit-health.enable = true;
-  programs.noctalia.dinit-health.enable = true;
 }

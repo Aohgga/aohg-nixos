@@ -19,10 +19,8 @@ let
 
 in
 {
-  imports = [ ../../system/tmpfiles.nix ];
-
   # Expose the repo-local Noctalia plugin at the path Noctalia scans.
-  aohg.tmpfiles.rules = [
+  dinit.tmpfiles.rules = [
     "d /home/aohg/.local 0755 aohg users -"
     "d /home/aohg/.local/share/noctalia 0755 aohg users -"
     "d /home/aohg/.local/share/noctalia/plugins 0755 aohg users -"
