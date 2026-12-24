@@ -5,6 +5,7 @@
 - nixpkgs 和 flake 输入固定在 `.tack/pins.toml` + `.tack/pins.lock.json`，由 `tack update` 更新。
 - Dinit、turnstile、nixpkgs 中的软件版本跟随 nixpkgs pin。
 - 本地维护的包在 `pkgs/`，需要跟上游版本走的包列在 `pkgs/updatable.txt`，可用 `nrs bump <pkg>` 单独更新。
+- 未列入 `pkgs/updatable.txt` 的本地预编译包（例如 TB321FU 的 `denial`、`droidloom`）不会随 `nrs update` 自动更新；需要按上游 release 手动更新版本、各个 tarball URL 和哈希。
 - 补丁和包 override 也属于包定义，应放在 `pkgs/`；Legion 使用带点阵字体补丁的 `pkgs.swayimg-legion`，Mech/TB321FU 使用通用 `pkgs.swayimg`。两者版本跟随 nixpkgs pin，升级后要确认补丁仍适用。
 
 ## 常规流程
@@ -25,6 +26,8 @@ sudo reboot
 ```
 
 重启后复查 `/proc/1/comm`、`dinit-health`、`nrs list` 和关键服务。完整原子性说明见 [atomic-updates.md](./atomic-updates.md)。
+
+新安装的启动项 generation 会跟随 NixOS system profile 的世代号；旧的 `nrs` 独立编号条目会在保留窗口内继续存在，按安装顺序逐步退出。
 
 ## 本地包更新
 

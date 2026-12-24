@@ -8,8 +8,8 @@
 - 主机声明配置在 `hosts/<Host>/`，按 `apps/`、`desktop/`、`system/`、`hardware/` 分类；TB321FU 的入口是 `hosts/tb321fu/default.nix`。
 - 模块定义在 `modules/`；TB321FU 专属模块在 `modules/tb321fu/`。
 - 包定义、补丁和 override 在 `pkgs/`。
-- 构建入口、profiles、framework 在 `system/`；维护脚本在 `scripts/`。
-- 文档统一放在 `docs/` 单层目录。
+- 构建入口、system profile 构建器、framework 在 `system/`；维护脚本在 `scripts/`。
+- 主要文档统一放在 `docs/` 单层目录；框架实现说明在 `system/framework/*.md`。
 
 ## 规则
 

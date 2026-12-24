@@ -9,6 +9,12 @@
 - 目录按 `config/`（共享声明）、`modules/`（模块定义）、`hosts/`（主机声明）、`pkgs/`（包定义）分层。
 - 之前的 systemd 配置保留在 git 历史中，不再作为运行路径。
 
+## 世代编号
+
+- 旧 systemd 配置最后使用的 NixOS `system` profile 世代是 **576**。
+- 从 **577** 代起是 dinit 配置。早期 `nrs` 使用独立计数器（history 第 1 代对应 NixOS 577 代）。
+- 现在的新启动项 generation 使用 NixOS system profile 世代号；旧的独立编号条目按安装顺序保留，并逐步退出保留窗口。
+
 ## init 与运行时
 
 | systemd | 现在 |
@@ -35,14 +41,14 @@
 
 ## 引导
 
-- 启动项由 nrs 生成，使用 systemd-boot 菜单和 generation 约定。
+- 启动项由 nrs 生成，使用 systemd-boot 菜单；新启动项的 generation 与 NixOS system profile 世代号一致。
 - 每次安装保留独立 generation；loader 默认项只在健康检查通过后提交。
 - Plymouth、关机 splash 和 VT guard 在 framework 中实现；关机 hook 负责 splash、VT 和卸载的收尾。
 
 ## 持久化
 
 - 保留 `aohg.persistence.{system,home}.{directories,files}` 接口。
-- 持久化实现使用 bind mount；Mech 的 btrfs wipe 在 initrd 挂载 root 前执行。
+- 持久化实现使用 bind mount；Mech/TB321FU 的 btrfs wipe 在 initrd 挂载 root 前执行。
 - 主机持久化根和策略在 `hosts/<Host>/system/persistence.nix`；持久化目录/文件在 `config/` 或 `hosts/` 中声明，模块只提供实现。
 - `/nix` 和其下的 store 在关机阶段通常只能 remount 只读；完整卸载仍受运行中的 plymouth/dinit helper 限制。
 

@@ -4,8 +4,8 @@ Legion、Mech、TB321FU 平板的 dinit NixOS 配置。仓库只保留 dinit 实
 
 ## 结构
 
-- `system/`：构建入口（`default.nix`、`outputs.nix`、`profiles/`）和 dinit 基座 `framework/`。
-- `hosts/<Host>/`：主机入口与 profiles；声明配置按 `apps/`、`desktop/`、`system/`、`hardware/` 分类。
+- `system/`：构建入口（`default.nix`、`outputs.nix`）、system profile 构建器（`profiles/system.nix`）和 dinit 基座 `framework/`。
+- `hosts/<Host>/`：主机入口（`default.nix`）；声明配置按 `apps/`、`desktop/`、`system/`、`hardware/` 分类。
 - `config/`：共享声明配置，按 `apps/`、`desktop/`、`system/` 分类。
 - `modules/`：共享模块定义；TB321FU 专属模块在 `modules/tb321fu/`。
 - `pkgs/`：本地包定义、包补丁和 overlay；`scripts/`：nrs、检查、验证和包更新脚本。
@@ -43,9 +43,11 @@ nrs bump <pkg>
 
 `nrs switch` 是非原子热切换；完整原子更新使用 `nrs boot` + 重启。nrs 的源码在 `scripts/nrs.sh.in`。
 
+新安装的启动项 generation 使用 NixOS system profile 的世代号；旧的 nrs 独立编号条目会按安装顺序保留并逐步退出。
+
 ## 文档
 
-文档位于 `docs/` 单层目录：
+主要文档位于 `docs/` 单层目录，框架说明在 `system/framework/`：
 
 - [docs/README.md](docs/README.md)：架构、目录职责、构建、nrs 和运行机制。
 - [docs/AGENTS.md](docs/AGENTS.md)：修改规则和边界。
@@ -54,3 +56,6 @@ nrs bump <pkg>
 - [docs/upgrades.md](docs/upgrades.md)：依赖和本地包升级。
 - [docs/migration-systemd-to-dinit.md](docs/migration-systemd-to-dinit.md)：迁移历史。
 - [docs/chimera-comparison.md](docs/chimera-comparison.md)：与 dinit-chimera 的实现对照。
+- [system/framework/DINIT.md](system/framework/DINIT.md)：framework 的 dinit 实现。
+- [system/framework/VERIFY.md](system/framework/VERIFY.md)：框架验证流程。
+- [system/framework/COMPARISON.md](system/framework/COMPARISON.md)：与 Artix、Chimera、KaOS 的服务对照。

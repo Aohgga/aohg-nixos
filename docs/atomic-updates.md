@@ -10,7 +10,7 @@
 ## 已经保证的部分
 
 - **构建**：Nix store 路径不可变；只有构建成功才得到新的 toplevel。
-- **启动产物**：每一代 boot entry 有自己的内核、initrd 和生成的系统文件；旧 generation 保留。
+- **启动产物**：每一代 boot entry 有自己的内核、initrd 和生成的系统文件；新启动项的 generation 使用 NixOS system profile 的世代号，旧 `nrs` 独立编号条目按安装顺序保留，随后退出保留窗口。
 - **系统配置树**：`/etc/static` 和 `/run/current-system` 通过符号链接切换。
 - **启动项提交**：`nrs switch` 先安装新的 boot entry，但只有在 activation、cgroup 同步和 `dinit-health` 通过后才提交 loader 默认项。失败时默认项仍指向旧 generation；`NRS_SKIP_HEALTH=1` 可跳过健康检查。
 - **用户态确认**：`nrs boot` 和 `nrs switch` 会记录上一个 loader 默认项；新 generation 启动后，`nrs-boot-confirm` 在 120 秒后复查健康，失败时把 loader 默认项指回上一代。这是用户态健康门槛，不是 bootloader 级 boot counting。

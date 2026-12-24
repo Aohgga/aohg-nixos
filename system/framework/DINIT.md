@@ -14,6 +14,8 @@ Linux、KaOS、Artix）的写法：
 stage 1、stage 2、core services、桌面会话（turnstile + umbriel）都在 dinit 上，
 系统闭包里没有 systemd 进程。
 
+下文路径如无特别说明，相对 `system/framework/`。
+
 ```
 kernel
   └─ /init                 （modules/dinit/initrd.nix 生成的 shell 脚本）
@@ -51,7 +53,7 @@ greetd/noctalia-greeter
 
 | 文件 | 作用 |
 | --- | --- |
-| `modules/dinit/default.nix` | `dinit.enable`、`dinit.services`；渲染系统服务、生成 `boot` + `boot.d`；stage-2 脚本；`dinit_*` cmdline 参数；`dinit.deviceWaits` |
+| `modules/dinit/default.nix` | `dinit.enable`、`dinit.services`；渲染系统服务、生成 `boot` + `boot.d`；stage-2 脚本；`dinit_*` cmdline 参数；`dinit.deviceWaits`；`boottime` 与 `/run/boot` 启动标记 |
 | `modules/dinit/initrd.nix` | 脚本化 stage 1：挂 root + switch_root；by-uuid 用 blkid 解析 |
 | `modules/dinit/services*.nix` | 原生系统服务（tmpfiles、udev/mdevd、dbus、polkit、seatd、greetd、NM、turnstiled、…）；early/local/login/network/time-sync targets；`single`/`recovery` |
 | `modules/dinit/user.nix` | 用户 dinit 实例：turnstiled、`dinit.userServices`、session dbus、umbriel 服务、PAM、linger |
@@ -67,6 +69,7 @@ greetd/noctalia-greeter
 | `remount-nix-store` | `/nix/store` 只读 bind |
 | `local-fs` | 设备管理器就绪后 `mount -a`（/boot、/data、/run/wrappers 等） |
 | `suid-sgid-wrappers` | 生成 `/run/wrappers` |
+| `boot-timing` | 把服务状态变化写到 `/run/boot/services.log`，供 `boottime` 生成启动耗时 |
 | `udevd` + `udev-trigger` + `udev-settle` | `udevd --ready-notify=4`，`udevadm trigger/settle` |
 | `mdevd` + `mdevd-coldplug` | `mdevd -D 4`，`ready-notification = pipefd:4` |
 | `dbusd` | `dbus-daemon --system --nofork --print-address=4` |
@@ -79,6 +82,8 @@ greetd/noctalia-greeter
 
 设备管理器二选一：`services.mdevd` 或 `services.udev`；同时开会触发 assertion。
 `modprobe` 对 mdevd 是 `waits-for` 软依赖，缺模块不会拖垮设备管理器。
+
+系统服务日志由 `dinit.logDir` 控制，本仓库默认写入 `/var/log/dinit`；用户实例日志由 `dinit.userLogDir` 控制，默认写入 `~/.local/state/dinit`。`boottime` 读取 `/run/boot` 中的启动标记和服务计时。
 
 ### ordering targets
 
@@ -186,15 +191,10 @@ nix-build tests -A dinit-user     # turnstiled → dinit --user → session dbus
   时得额外写 stage-1 脚本。
 - `systemd-tmpfiles` 仍是 systemd 包里的独立工具（KaOS 也保留）；系统里没有
   systemd 进程。
-- `nixos-rebuild switch` 的 dinit 版只做 best-effort 的 `dinitctl reload`；它不是原子更新。
-  完整原子性以一次启动为边界，使用 `nrs boot` + 重启，详见
+- 本仓库以 `nrs` 作为构建/安装入口；`nrs switch` 只做尽力而为的热切换，完整原子性以一次启动为边界，使用 `nrs boot` + 重启，详见
   [atomic-updates.md](../../docs/atomic-updates.md)。
-- `dinit.legacy.services.*` 是 finit 时代字段的兼容选项，dinit 模式不渲染、
-  不生成服务。本仓库保留的服务模块已经不再定义 inert legacy 服务：原生服务在
-  `modules/dinit/services*.nix`（dbus/polkit/seatd/greetd/rtkit/udev/
-  accounts-daemon/mdevd），dhcpcd 已迁移为原生服务，nftables 用
-  `dinit.tasks.nftables`；`dinit.legacy` 只留下给尚未迁移的 programs
-  （cosmic-greeter/regreet）和测试。新服务一律用 `dinit.services.<name>`。
+- 服务直接使用 `dinit.services.<name>`；当前仓库不再提供 `dinit.legacy` 兼容层，
+  新服务不要按 systemd 的 `systemd.services` 语义编写。
 
 ## 重启/关机
 

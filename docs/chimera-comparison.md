@@ -44,7 +44,7 @@
 ## 日志、调试与关机
 
 - 双方都支持通过内核 cmdline 调整 dinit 日志；framework 支持的部分参数见 `system/framework` 实现。
-- framework 有 `dinit-health` 和启动计时工具；CI/装机检查用 `scripts/check.sh`、`scripts/verify.sh`。
+- framework 有 `dinit-health` 和 `boottime` 启动计时工具；CI/装机检查用 `scripts/check.sh`、`scripts/verify.sh`。
 - 关机使用 `/etc/dinit/shutdown-hook`，并且有本仓库定制的 plymouth、VT guard、卸载和日志逻辑。具体行为以 `system/framework` 实现和运行日志为准。
 - recovery/single 服务在 framework 中存在但默认关闭，需要手动启动。
 

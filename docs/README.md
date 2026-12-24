@@ -10,19 +10,22 @@ Legion、Mech、TB321FU 的 NixOS 配置，使用 dinit 作为 PID 1，不使用
 - [upgrades.md](./upgrades.md)：依赖、本地包和框架升级流程。
 - [migration-systemd-to-dinit.md](./migration-systemd-to-dinit.md)：从 systemd 迁移到 dinit 的历史和当前差异。
 - [chimera-comparison.md](./chimera-comparison.md)：与 dinit-chimera 的实现对照。
+- [DINIT.md](../system/framework/DINIT.md)：framework 的 dinit 实现与系统服务。
+- [VERIFY.md](../system/framework/VERIFY.md)：框架和真机验证流程。
+- [COMPARISON.md](../system/framework/COMPARISON.md)：与 Artix、Chimera、KaOS 的服务对照。
 
 ## 目录职责
 
 | 路径 | 职责 |
 | --- | --- |
-| `system/` | 构建入口、host profiles、dinit framework 和系统级实现 |
-| `hosts/<Host>/` | 主机声明配置、`apps/`、`desktop/`、`system/`、`hardware/` 和 `profiles/` |
+| `system/` | 构建入口、system profile 构建器、dinit framework 和系统级实现 |
+| `hosts/<Host>/` | 主机声明配置、`apps/`、`desktop/`、`system/`、`hardware/` |
 | `config/` | 三台主机共享的声明配置，固定为 `apps/`、`desktop/`、`system/` |
 | `modules/` | 模块定义：options、服务实现、dinit 服务封装等；TB321FU 专属模块在 `modules/tb321fu/` |
 | `pkgs/` | 本地包定义、包补丁和 overlay；版本更新入口在 `pkgs/updatable.txt` |
 | `resources/` | 共享主题、补丁等静态数据 |
 | `secrets/` | agenix 密文；`agenix-rules.nix` 定义规则 |
-| `scripts/` | `nrs`、`check.sh`、`verify.sh`、`update-pkgs.nix` |
+| `scripts/` | `nrs`、`check.sh`、`verify.sh`、`update-pkgs.nix`、`systemd-eval.nix` |
 | `.tack/` | nixpkgs、flake 输入等版本 pin |
 
 ### 主机、共享配置与模块
@@ -61,6 +64,8 @@ TB321FU 是 aarch64 主机。在 x86_64 上构建它的 `bootFiles` 需要 aarch
 
 `nrs` 是系统安装后的唯一维护命令，源码在 `scripts/nrs.sh.in`，通过 `modules/system/nrs.nix` 安装。
 
+新安装的启动项和 `/boot/dinit/gen-N` 使用 NixOS system profile 的世代号；历史上用独立编号的 `nrs` 世代会按安装顺序保留，直到退出 `NRS_KEEP` 窗口。
+
 | 命令 | 作用 |
 | --- | --- |
 | `nrs` / `nrs switch` | 构建并立即 activate，重启变化的服务；非原子热切换 |
@@ -97,7 +102,8 @@ TB321FU 是 aarch64 主机。在 x86_64 上构建它的 `bootFiles` 需要 aarch
 
 - boot/early 服务、targets 和用户服务由 framework 生成。
 - dinit 用户会话由 turnstile 管理，PAM 负责会话联动。
-- 日志使用 syslogd；网络/解析、时间、设备等服务由仓库内对应模块提供。
+- 日志使用 syslogd；系统服务日志在 `/var/log/dinit`，用户 dinit 服务日志在 `~/.local/state/dinit`。网络/解析、时间、设备等服务由仓库内对应模块提供。
+- `boottime` 读取 `/run/boot` 中的启动标记和服务计时；greetd 启动时会写入标记。
 - 每个带 `command` 的系统服务默认有 `/system/<name>` cgroup；限制通过 `dinit.cgroups` 声明。
 - user session 没有 cgroup 委托，资源限制作用于系统服务。
 
@@ -109,10 +115,10 @@ TB321FU 是 aarch64 主机。在 x86_64 上构建它的 `bootFiles` 需要 aarch
 
 ### 启动、关机与验证
 
-- `nrs` 生成 systemd-boot 启动项；generation 和 loader 默认项由 nrs 维护。
+- `nrs` 生成 systemd-boot 启动项；新启动项 generation 使用 NixOS system profile 的世代号，loader 默认项由 nrs 维护。
 - 关机路径包含 plymouth 与 VT guard，避免关机时 fbcon 文本覆盖 splash；具体实现和调试入口见 system/framework。
 - 装机后运行 `nrs verify` 或 `scripts/verify.sh`；快速运行态检查用 `scripts/check.sh`。
 
 ## 文档维护
 
-`docs/` 保持单层：文档直接放在 `docs/*.md`，不再使用 `docs/dinit/` 或更深层目录。新增文档时在同层创建文件，并在本文件和相关文档中加链接。
+`docs/` 保持单层：文档直接放在 `docs/*.md`，不再使用 `docs/dinit/` 或更深层目录。框架实现说明放在 `system/framework/*.md`。新增文档时在同层创建文件，并在本文件和相关文档中加链接。

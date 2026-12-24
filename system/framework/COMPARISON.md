@@ -12,7 +12,9 @@
 - Artix dinit：`refs` 中的 Artix/KaOS 服务布局 + Artix wiki
 - Chimera：`refs/dinit-chimera/services`
 - KaOS：`refs/kaos-core/dinit-services`
-- 本系统：`hosts/Legion/`、`framework/modules/dinit/*`
+- 本系统：`hosts/<Host>/`、`system/framework/modules/dinit/*`
+
+`refs/` 是编写对照时使用的外部参考资料，不在本仓库中提交。
 
 ---
 
@@ -32,20 +34,20 @@
 | `system/network/proxy.nix` | ✅ | mihomo + `http_proxy`/`https_proxy`/`all_proxy`/`no_proxy` |
 | `system/persistence/aohg.nix` | 🟡 | stage-2 bind 持久化；不是完整 impermanence |
 | `system/persistence/impermanence.nix` | 🟡 | 同上 |
-| `system/persistence/btrfs-wipe.nix` | ❌ | Legion 不用 btrfs |
+| `system/persistence/btrfs-wipe.nix` | ✅ | Mech 和 TB321FU 在 initrd 挂载 root 前执行 wipe；Legion 不用 btrfs |
 | `system/security/agenix.nix` | ✅ | 原生 dinit agenix（pre-activation + agenix 服务） |
 | `system/security/security.nix` | 🟡 | sudo/polkit；没有完整 NixOS security 选项 |
 | `system/services/dsh.nix` | ✅ | `dsh-web` dinit 服务 |
-| `system/services/hardware-tuning.nix` | 🟡 | scx_bpfland、PPD、upower、smartd；steam-hardware 未接 |
+| `system/services/hardware-tuning.nix` | 🟡 | scx_bpfland、PPD、upower、smartd；steam-hardware 规则由 `modules/hardware/steam-hardware.nix` 提供 |
 | `system/storage/fstrim.nix` | 🟡 | cronie 每周 fstrim，不是 systemd timer |
 | `system/storage/journald.nix` | 🟡 | 每个服务写 `/var/log/dinit/*.log`（/var/log 持久化 + logrotate 轮转）；没有 journald 本身 |
-| `system/tools/nrs.nix` | ✅ | `nrs build`/`boot`/`switch`/`list`/`rollback`；每代独立 `/boot/dinit/gen-N` + 启动项，保留 5 代；`boot` + 重启是原子边界，`switch` 是非原子热切换 |
-| `system/tools/update-notify.nix` | ❌ | 未接 |
+| `system/tools/nrs.nix` | ✅ | `nrs build`/`boot`/`switch`/`list`/`rollback`；每代独立 `/boot/dinit/gen-N` + 启动项，generation 继承 NixOS system profile，按安装顺序保留最近 5 代；`boot` + 重启是原子边界，`switch` 是非原子热切换 |
+| `system/tools/update-notify.nix` | ✅ | 已接（`modules/system/update-notify.nix`，默认由 cron 每周检查） |
 | `desktop/display/display-manager.nix` | ✅ | greetd + noctalia-greeter |
 | `desktop/display/umbriel.nix` | ✅ | umbriel + noctalia，dinit 用户服务 |
 | `desktop/input/default.nix` | ✅ | fcitx5 + rime |
 | `desktop/theme/fonts.nix` | ✅ | 直接 import 你的 Legion fonts 模块 |
-| `desktop/theme/theme.nix` | 🟡 | GTK/图标/光标已接；qtengine 未完整 |
+| `desktop/theme/theme.nix` | ✅ | GTK/图标/光标和 qtengine 主题已接，按主机差异配置 |
 | `apps/Audio/*` | ✅ | musicfox、wiremix |
 | `apps/Video/*` | ✅ | mpv（含脚本）、gpu-screen-recorder、bilibili-tui |
 | `apps/Development/*` | ✅ | gcc、git、neovim、nil、nixd、zed、jq、android-tools |
@@ -100,7 +102,7 @@
 | sysctl | `sysctl` | `early-sysctl` | — | ✅ `sysctl` |
 | boot splash | plymouth | plymouth | plymouth | ✅ i915 在 initrd 里加载（`boot.initrd.kernelModules`），initrd 脚本先 seed `/run/udev/data/c<maj>:<min>` 让 libudev 认为 DRM 设备已初始化，plymouth 从 stage 1 起就在 i915 上画（不碰 simpledrm），跨 switch_root 存活；cmdline `quiet splash loglevel=3` + 成功路径不写 `/dev/console`（改 `/dev/kmsg`）避免 fbcon deferred takeover 重绘文本；`plymouth-quit` 等 greetd 的前置服务就绪后才执行，`--retain-splash` 留最后一帧，主题的 end animation 让转圈淡出消失；自定义 `legion` 主题与 `.splash` 同图（纯黑 + 220px 雪花）|
 | swap/zram | `swap` | `early-swap`/`zram-device` | `swap` | ✅ `zram` |
-| recovery/single | `single`/`recovery` | `recovery`/`single` | `single`/`recovery` | ❌ |
+| recovery/single | `single`/`recovery` | `recovery`/`single` | `single`/`recovery` | 🟡 服务入口存在，默认关闭 |
 | welcome | `welcome` | — | `welcome` | 🟡 `/etc/issue` |
 | syslog | `syslog-ng` | `metalog` | `syslogd` | ✅ `syslogd`（sysklogd 2.8，内核日志内置，logrotate） |
 
@@ -156,16 +158,13 @@
 ## 3. 仍缺的
 
 - journald 语义：已有 `syslogd` + 每服务文件日志，但没有 `journalctl`（结构化/按 unit 过滤/coredump）。
-- `recovery`/`single` target：dinit 有 rescue 参数，但没有完整 target。
-- `update-notify`：已接（`config/system/tools/update-notify.nix`，cron 每周检查）。
+- `recovery`/`single` target：有 rescue 参数和手动服务入口，但没有完整 target。
 - 完整 impermanence（目前是 bind 子集）。
-- qtengine 完整配置（现在只有 darkly 包/环境）。
-- noctalia 5.6.0 的 theme source bug：社区/内置/壁纸模式映射错误，属于上游问题。
 - home 文件由 dinit 树自己的 `aohg.home`（`local/home.nix`）部署，不依赖 hjem。
 - keyring 的 ssh 组件已通过 gnome-keyring PAM 和 `SSH_AUTH_SOCK` 启动。
 - `autoSubIdRange` 已开启（`local/user.nix`），`/etc/subuid`、`/etc/subgid` 会生成。
-- Steam Millennium 未接；qtengine 只有包/环境变量，配置不完整。
-- `nrs switch` 是尽力而为的热切换：核心服务（dbus/elogind/polkit/greetd/NetworkManager）不热重启，内核/initrd 需重启，会话服务需重新登录；且 activation 失败时 boot 默认项已经可能指向新代。完整原子性用 `nrs boot` + 重启，详见 [atomic-updates.md](../../docs/atomic-updates.md)。
+- Steam Millennium 未接；qtengine 已提供带官方选项的 dinit 模块，主题配置在主机/共享配置中，仍需随上游版本复核。
+- `nrs switch` 是尽力而为的热切换：核心服务（dbus/elogind/polkit/greetd/NetworkManager）不热重启，内核/initrd 需重启，会话服务需重新登录；loader 默认项只在 activation 和健康检查通过后提交，失败时仍指向旧代。完整原子性用 `nrs boot` + 重启，详见 [atomic-updates.md](../../docs/atomic-updates.md)。
 
 ## 4. 结论
 

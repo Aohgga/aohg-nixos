@@ -1,9 +1,9 @@
 # 怎么验证 nixos-dinit
 
-分三层回归验证。当前 Mech 与 Legion 日常运行 dinit：
+分三层回归验证。Legion、Mech、TB321FU 均使用 dinit；当前 Mech 已在新结构上运行，Legion 与 TB321FU 需在各自设备确认：
 
 1. 自动测试（QEMU，几分钟）
-2. Legion 文件系统 + 控制台启动（真机）
+2. 主机文件系统 + 控制台启动（真机）
 3. 桌面会话（greetd + turnstile + umbriel）
 
 出问题时可以从 systemd-boot 菜单切到上一代 dinit entry。
@@ -35,15 +35,17 @@ nix-build tests -A boot           # 原测试路径，确认没有回归
 | `dinit-user` | PAM → turnstiled → `dinit --user` → session dbus；`dinitctl --user list`；umbriel 服务文件 |
 | `boot` | classic 启动路径不受影响 |
 
-## 2. Legion 文件系统 + 启动链
+## 2. 主机文件系统 + 启动链
 
-构建 Legion profile：
+构建主机 bootFiles（以 Legion 为例）：
 
 ```sh
 cd system
 nix-build profiles/system.nix -A bootFiles \
   --arg profile ../hosts/Legion/default.nix
 ```
+
+等价的主机命令是 `nrs build`；它使用当前 `hosts/<Host>/default.nix` 构建。
 
 产物：
 
@@ -67,17 +69,17 @@ cat result/loader/entries/dinit.conf
 ls -l result/dinit/uki.efi result/install
 ```
 
-安装到 /boot（保留另一套 entry）：
+安装到 /boot：
 
 ```sh
-./result-sys/sw/bin/nrs boot
+nrs boot
 ls /boot/loader/entries/           # 应该能看到 dinit-gen-N.conf
 ```
 
-`nrs boot` 会构建、安装 UKI/entry、注册 generation；重启后 systemd-boot 菜单选
+`nrs boot` 会构建、安装 UKI/entry、注册 generation；新启动项的 generation 使用 NixOS system profile 世代号。重启后 systemd-boot 菜单选
 **NixOS (dinit)**。
 
-> 构建必须在 Legion 上做，或者把 closure `nix copy` 过去：stage 1 会把
+> 构建必须在目标主机上做，或者把 closure `nix copy` 过去：stage 1 会把
 > `/nix` bind 到 `/persistent/nix`，store 路径必须在那个持久分区里。
 
 启动后应该看到：
@@ -129,16 +131,17 @@ sudo dinitctl status <service>
 完整 profile 的链路：
 
 ```
-greetd (agreety --cmd start-umbriel)
-  └─ PAM → pam_turnstile
-       └─ turnstiled → dinit --user
-            └─ start-umbriel → umbriel + umbriel-session
+greetd
+  └─ noctalia-greeter（默认 greeter；未配置图形 greeter 时回退 agreety）
+       └─ PAM → pam_turnstile
+            └─ turnstiled → dinit --user
+                 └─ start-umbriel → umbriel + umbriel-session
 ```
 
 登录 `aohg` 后检查：
 
 ```sh
-dinitctl --user list                       # dbus、dbus-setenv、pipewire*、umbriel
+dinitctl --user list                       # dbus、dbus-setenv、pipewire*、wireplumber、fcitx5、noctalia、umbriel
 dinitctl --user status umbriel
 dinitctl --user status umbriel-session
 dinitctl --user status pipewire
@@ -147,6 +150,7 @@ echo "$XDG_RUNTIME_DIR"                    # /run/user/1000
 echo "$DBUS_SESSION_BUS_ADDRESS"           # unix:path=/run/user/1000/bus
 pgrep -a umbriel
 pgrep -a greetd
+pgrep -a noctalia-greeter
 pgrep -a turnstiled
 ls -l /dev/dri
 nvidia-smi                                 # 驱动是否真的加载
@@ -156,7 +160,7 @@ greeter 固定在 **tty1**（`terminal.vt = 1`）；"next" 在测试里会挑到
 屏幕上看起来就像“没有 greeter”。tty2 上有一个 fallback getty，greeter 出问题时
 `Ctrl+Alt+F2` 可以登录排查。
 
-注意：这里用的是 agreety（文本 greeter），还不是 noctalia-greeter。登录后
+当前主机配置默认使用 noctalia-greeter；agreety 只作为没有图形 greeter 时的模块回退。登录后
 `start-umbriel` 会通过 `dinitctl --user` 启动 umbriel + umbriel-session；
 dbus 会话总线由用户 dinit 的 `dbus` 服务提供，`dbus-setenv` 把地址写进
 dinit 用户环境，pipewire/wireplumber/pipewire-pulse 也在用户 dinit 的 boot.d 里。
@@ -258,26 +262,23 @@ ls /run/current-system/sw/bin | head
 重启，systemd-boot 菜单选上一代 `dinit-gen-*.conf`。dinit 没有改分区表、没有动
 bootloader 的其他 entry。
 
+新启动项的 generation 与 NixOS `system` profile 世代号一致；旧独立编号条目会在保留窗口内继续存在，随后退出。
+
 ## 5. 当前边界（会影响验证结果）
 
-- **noctalia-greeter 已接**：profile 用 `greeterCommand`（noctalia-greeter）；
-  `agreety --cmd start-umbriel` 只作为图形 greeter 失败后的回退。
-- **NVIDIA**：profile 已开 `hardware.nvidia`（Legion 是 legacy_580/closed，
-  Mech 是 open/latest）；两套都已在真机日常使用，换驱动或换机器后仍需重新核对
-  `nvidia-smi` 和 DRM 设备。
-- **固件/微码**：profile 带了 `linux-firmware` 和 intel-ucode；第一次启动前确认
-  initrd 里真的有 `intel-ucode.img`（`prepend` 已接进脚本 stage-1）。
-- **没有 LUKS/LVM**：按你的要求没做，profile 也不使用。
+- **noctalia-greeter**：当前主机通过 `services.displayManager.noctalia-greeter` 配置 greeter；`agreety` 只作为未配置图形 greeter 时的模块回退。
+- **NVIDIA**：硬件配置按主机开启（Legion 是 legacy_580/closed，Mech 是 open/latest）；换驱动或换机器后仍需重新核对 `nvidia-smi` 和 DRM 设备。
+- **固件/微码**：主机配置提供 `linux-firmware` 和 Intel 微码；第一次启动前确认 initrd 中有对应微码文件。
+- **没有 LUKS/LVM**：当前主机配置不使用。
 - **systemd-tmpfiles** 仍是独立工具，系统里没有 systemd 进程。
-- **`nixos-rebuild switch`** 的 dinit 版只做 best-effort 的 `dinitctl reload`，
-  服务定义变了建议重建/重启。
+- **`nrs switch`** 只做热切换；内核、initrd、PID 1 或完整用户态变化使用 `nrs boot` + 重启，见 [atomic-updates.md](../../docs/atomic-updates.md)。
 
 ## 6. 真机验证通过的标准
 
 - `cat /proc/1/comm` = `dinit`，`pgrep systemd` 为空；
-- `dinitctl list` 没有 FAILED，`local-fs`、`dbusd`、`udevd`、`NetworkManager`、
-  `polkitd`、`seatd`、`turnstiled`、`greetd` 都是 STARTED；
-- `/`、`/home` 是 tmpfs，`/persistent` 是 xfs，`/nix` 是 bind，`/boot`、`/data` 挂上；
-- 登录后 `dinitctl --user list` 能看到 `dbus` 和 `umbriel`；
+- `dinitctl list` 没有 FAILED，`local-fs`、`dbusd`、`udevd`、`NetworkManager`、`polkitd`、`turnstiled`、`greetd` 以及配置启用的 `logind`/`seatd` 都是 STARTED；
+- 按主机的 filesystem 配置核对挂载；Mech 使用 btrfs 根和 wipe，Legion 使用 tmpfs 根 `/`、`/home` 与 xfs `/persistent`，`/boot`、`/data` 等按主机配置，`/nix` 使用 bind 或独立 btrfs 子卷；
+- 登录后 `dinitctl --user list` 能看到 `dbus`、`umbriel` 及用户会话服务；
 - `umbriel` 进程在跑，能开一个 Wayland 客户端（例如 kitty / noctalia）；
+- `nrs list` 中新启动项的 generation 与 NixOS `system` profile 世代号一致；
 - 重启回上一代 dinit entry 一切正常。
