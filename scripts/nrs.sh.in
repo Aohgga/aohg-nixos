@@ -570,6 +570,25 @@ max_gen() {
   fi
 }
 
+# 读取 NixOS system profile 的当前世代号。nrs 安装的启动项使用同一个编号。
+system_profile_gen() {
+  local name target
+  name=$(basename "$system_profile")
+  target=$(readlink "$system_profile" 2>/dev/null || true)
+  target=${target##*/}
+  case "$target" in
+    "$name"-*-link)
+      target=${target#"$name"-}
+      target=${target%-link}
+      case "$target" in
+        ''|*[!0-9]*) echo 0 ;;
+        *) echo "$target" ;;
+      esac
+      ;;
+    *) echo 0 ;;
+  esac
+}
+
 set_loader_default() {
   local gen=$1
   local entry="${2:-dinit-gen-$gen.conf}"
@@ -601,11 +620,12 @@ clear_boot_pending() {
 }
 
 prune() {
-  local max=$1 keep_from old
-  keep_from=$((max - keep + 1))
+  local old
   # 只清理 nrs 自己管理的旧代际，不触碰其他启动项。
   [ -f "$history" ] || return 0
-  old=$(awk -F'|' -v k="$keep_from" 'NF >= 4 && ($2 + 0) < k { print $2 }' "$history" | sort -n -u)
+  # 按安装时间保留最近 keep 代；旧 NRS 世代号与 NixOS 世代号不同，不能用
+  # 世代号差直接计算保留范围。
+  old=$(awk -F'|' -v k="$keep" 'NF >= 4 { n++; gens[n] = $2 } END { for (i = 1; i <= n - k; i++) print gens[i] }' "$history" | sort -n -u)
   for old_gen in $old; do
     # 删除该 generation 的 entry 与内核/initrd 目录
     sudo rm -f "$entry_dir/dinit-gen-$old_gen.conf"
@@ -614,7 +634,7 @@ prune() {
 }
 
 install_boot() {
-  local tl gen last last_gen last_tl last_bf reused=0
+  local tl gen last last_gen last_tl last_bf reused=0 nixos_gen current_tl
   local commit_default="${1:-1}"
   local prev_default=""
   bootfiles="${bootfiles_path:-$(readlink -f "$dir/result")}"
@@ -622,6 +642,8 @@ install_boot() {
   [ -f "$bootfiles/loader/entries/dinit.conf" ] || die "result 里没有 loader/entries/dinit.conf"
   tl=$(toplevel_of)
   [ -n "$tl" ] || die "无法从启动项里读出 toplevel"
+  nixos_gen=$(system_profile_gen)
+  current_tl=$(readlink -f "$system_profile" 2>/dev/null || true)
   if [ "$commit_default" = 1 ]; then
     prev_default=$(loader_default)
   fi
@@ -633,7 +655,8 @@ install_boot() {
     last=$(tail -n1 "$history")
     IFS='|' read -r _last_ts last_gen last_tl last_bf <<<"$last"
     if [ "${last_tl:-}" = "$tl" ] && [ "${last_bf:-}" = "$bootfiles" ] &&
-       sudo test -f "$entry_dir/dinit-gen-$last_gen.conf"; then
+       sudo test -f "$entry_dir/dinit-gen-$last_gen.conf" &&
+       [ "$current_tl" = "$tl" ] && [ "$last_gen" = "$nixos_gen" ]; then
       if [ "$commit_default" = 1 ]; then
         set_loader_default "$last_gen"
         write_boot_pending "$tl" "$prev_default"
@@ -652,7 +675,13 @@ install_boot() {
     return 0
   fi
 
-  gen=$(( $(max_gen) + 1 ))
+  # 启动项编号继承 NixOS system profile：配置已对应当前世代时补建当前
+  # 世代的启动项（旧 nrs 世代号迁移），否则使用当前世代的下一世代号。
+  if [ "$current_tl" = "$tl" ] && [ "$nixos_gen" -gt 0 ]; then
+    gen=$nixos_gen
+  else
+    gen=$(( nixos_gen + 1 ))
+  fi
   sudo env NRS_TIMEOUT="$timeout" NRS_CONSOLE_MODE="$console_mode" \
     "$bootfiles/install" "$gen" "$base" "$entry_dir" "$loader_conf" \
     "$(cat /etc/machine-id 2>/dev/null || true)" "$commit_default"
@@ -662,6 +691,11 @@ install_boot() {
     write_boot_pending "$tl" "$prev_default"
   fi
   sudo nix-env -p "$system_profile" --set "$tl"
+  local actual_gen
+  actual_gen=$(system_profile_gen)
+  if [ "$actual_gen" != "$gen" ]; then
+    echo "nrs: 警告：NixOS system profile 世代为 $actual_gen，但启动项为 generation $gen" >&2
+  fi
   sudo mkdir -p /nix/var/nix/nrs
   sudo ln -sfn "$bootfiles" /nix/var/nix/gcroots/nrs-bootfiles
   echo "$(date +%s)|$gen|$tl|$bootfiles" | sudo tee -a "$history" >/dev/null
