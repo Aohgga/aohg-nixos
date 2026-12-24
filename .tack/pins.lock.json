@@ -36,9 +36,9 @@
     "type": "github",
     "owner": "Aohgga",
     "repo": "tb321fu-nixos",
-    "rev": "a467be9d3f3d9c7876721ed05c4600c4ba2c0ee2",
-    "narHash": "sha256-7XMBgacGOnfGkUei5DP638rYoCS2z0axIJi8gqYKBOg=",
-    "lastModified": 1798032384,
+    "rev": "a36be2eb501afa36eb20115549144a266fe9ae58",
+    "narHash": "sha256-3bSd/78AE4MH139zfri/vZRuqc0X8nkd2f9BJvEunjE=",
+    "lastModified": 1798130815,
     "public": true
   }
 }

@@ -44,20 +44,11 @@ let
   userdata = "/dev/disk/by-partlabel/userdata";
 in
 {
-  # 本机实际使用 tb321fu flake 输入里的内核，本地的 pkgs/tb321fu/kernel
-  # 不参与构建；把补丁作为额外内核补丁注入该输入的内核。
-  boot.kernelPatches = [
-    {
-      name = "usb-typec-host-priority";
-      patch = ../../../pkgs/tb321fu/kernel/patches-7.3.9/0005a-usb-typec-host-priority.patch;
-    }
-  ];
-
   boot.kernelPackages = pkgs.linuxPackagesFor tbKernel;
 
   nix.settings.substituters = lib.mkAfter [ "file://${tb321fuSrc}/prebuilt/kernel" ];
   nix.settings.trusted-public-keys = lib.mkAfter [
-    "tb321fu-kernel-1:4X0Yhf5R3jGSruVWJUKydMq3RVMrpCeI6IZTAqh0Ijs="
+    "tb321fu-kernel-1:IarXsz0HPXJrVIwVODwgs8L4TruJfsTNGEDwWnQQ2rg="
   ];
   hardware.firmware = [ tbFirmware ];
   hardware.enableRedistributableFirmware = true;
