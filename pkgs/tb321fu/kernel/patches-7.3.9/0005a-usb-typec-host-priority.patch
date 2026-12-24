@@ -1,0 +1,38 @@
+--- a/drivers/usb/typec/ucsi/ucsi_glink.c
++++ b/drivers/usb/typec/ucsi/ucsi_glink.c
+@@ -69,6 +69,7 @@
+ 	struct gpio_desc *c2_select;
+ 	struct gpio_desc *secondary_audio_detect;
+ 	bool connector_connected[PMIC_GLINK_MAX_PORTS];
++	bool connector_host[PMIC_GLINK_MAX_PORTS];
+ 	bool audio_accessory_connected[PMIC_GLINK_MAX_PORTS];
+ 	u64 last_command;
+ 
+@@ -342,18 +343,23 @@
+ 	data = pmic_glink_ucsi_data_partner(con);
+ 	if (con->num <= PMIC_GLINK_MAX_PORTS && data >= 0)
+ 		ucsi->connector_connected[con->num - 1] = data;
++	if (con->num <= PMIC_GLINK_MAX_PORTS)
++		ucsi->connector_host[con->num - 1] =
++			connected && !UCSI_CONSTAT(con, PWR_DIR);
+ 
+ 	/*
+ 	 * One USB controller for both ports: the data lanes go to the port
+-	 * whose partner exchanges USB data, C1 when both do, and stay put
+-	 * when neither does (Lenovo's policy). A charger on C1 then leaves
+-	 * them to a controller dock on C2, whatever connects first.
++	 * whose partner exchanges USB data, preferring the port where we
++	 * are USB host when both do, with C1 as tie-breaker. This keeps a
++	 * controller or gamepad working while the other port is used for
++	 * charging or a PC link. When neither exchanges data, stay put.
+ 	 */
+ 	if (ucsi->c2_select) {
+ 		c1_data = ucsi->connector_connected[0];
+ 		c2_data = ucsi->connector_connected[1];
+ 
+-		if (c1_data)
++		if (c1_data && (!c2_data || ucsi->connector_host[0] ||
++				!ucsi->connector_host[1]))
+ 			gpiod_set_value_cansleep(ucsi->c2_select, 0);
+ 		else if (c2_data)
+ 			gpiod_set_value_cansleep(ucsi->c2_select, 1);
