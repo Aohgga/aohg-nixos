@@ -39,7 +39,7 @@ pkgs.stdenvNoCC.mkDerivation {
 
   # Upstream currently publishes the NixOS flake only for x86_64, while the
   # Arch Linux ARM packages are available for aarch64. Repackage that set for
-  # NixOS. The base package is 0.1.0-49 for aarch64; image/runtime are -69.
+  # NixOS. The base package is 0.1.0-49 for aarch64; image/runtime are -71.
   nativeBuildInputs = with pkgs; [
     libarchive
     autoPatchelfHook
