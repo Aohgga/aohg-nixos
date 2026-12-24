@@ -259,13 +259,11 @@ in
         "noctalia/templates/umbriel-palette/umbriel.toml".source = ../../../resources/themes/umbriel-palette/umbriel.toml;
 
         # Darkly（qtengine 的 Qt 风格引擎）的圆角跟随 umbriel 的实际配置：
-        # Legion 在 host 层把 corner_radius 覆盖成 1，Mech 用共享的 13。
+        # Legion 在 host 层把 corner_radius 覆盖成 1，Mech/TB321FU 用共享的 13。
         "darklyrc".text = ''
           [Common]
           ButtonHeight=1
-          CornerRadius=${
-            toString (lib.attrByPath [ "programs" "umbriel" "settings" "appearance" "corner_radius" ] 13 config)
-          }
+          CornerRadius=${toString config.aohg.home.users.${config.aohg.home.primaryUser}.programs.umbriel.settings.appearance.corner_radius}
 
           [Style]
           NoOutline=true
