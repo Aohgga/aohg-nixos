@@ -28,7 +28,11 @@
         "scx-loader"
         "syslogd"
         "bluetoothd"
+      ]
+      ++ lib.optionals ((config.services ? smartd) && config.services.smartd.enable) [
         "smartd"
+      ]
+      ++ [
         "udisks2"
         "chronyd"
         "nftables"
