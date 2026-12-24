@@ -39,9 +39,14 @@ in
     dinit.services.ydotoold = {
       type = "process";
       command = pkgs.writeShellScript "ydotoold-start" ''
+        gid="$(${pkgs.getent}/bin/getent group ${lib.escapeShellArg cfg.group} | ${pkgs.coreutils}/bin/cut -d: -f3)"
+        if [ -z "$gid" ]; then
+          echo "ydotoold: group ${cfg.group} not found" >&2
+          exit 1
+        fi
         exec ${pkgs.util-linux}/bin/setpriv \
           --reuid=0 \
-          --regid="$(${pkgs.coreutils}/bin/id -g ${lib.escapeShellArg cfg.group})" \
+          --regid="$gid" \
           --clear-groups \
           ${lib.getExe' pkgs.ydotool "ydotoold"} \
           --socket-path=${lib.escapeShellArg config.environment.variables.YDOTOOL_SOCKET} \
