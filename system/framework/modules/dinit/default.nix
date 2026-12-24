@@ -475,7 +475,7 @@ let
   bootTimePkg = pkgs.writeShellScriptBin "boottime" ''
     boot=/run/boot
     mark() {
-      if [ -r "$boot/$1" ]; then ${pkgs.coreutils}/bin/cat "$boot/$1"; else echo 0; fi
+      if [ -s "$boot/$1" ]; then ${pkgs.coreutils}/bin/cat "$boot/$1"; else echo 0; fi
     }
 
     initrd=$(mark initrd)
@@ -488,20 +488,20 @@ let
     greetd=$(mark greetd)
     greeter=$(mark greeter)
 
-    # Boots from an old initrd may lack switchroot; don't show a negative
-    # switch_root interval.  The next reboot with the fixed initrd fills it.
+    # 旧 initrd 可能缺少 switchroot 标记；不要显示负的 switch_root 间隔。
     if [ "$switchroot" = "0" ]; then
-      echo "  switch_root          (marker missing; reboot with the new initrd)"
+      echo "  switch_root          (标记缺失；用新 initrd 重启后生成)"
       switchroot=$initrd_root
     fi
 
+    # greeter 标记由 greeter 启动包装器写入；没有标记时退回当前 uptime，
+    # 避免把空值当成时间戳。
     if [ "$greeter" = "0" ]; then
       greeter=$(${pkgs.coreutils}/bin/cut -d' ' -f1 /proc/uptime)
     fi
 
-    # Firmware/bootloader times come from the EFI variables systemd-boot and
-    # the systemd UKI stub write (microseconds since power-on, stored as
-    # UTF-16 text after a 4-byte attribute header).
+    # 固件/启动加载器时间来自 systemd-boot 和 systemd UKI stub 写入的 EFI
+    # 变量（单位微秒，存于 4 字节属性头之后的 UTF-16 文本）。
     efi_usec() {
       _f=
       for _c in /sys/firmware/efi/efivars/"$1"-*; do
@@ -756,7 +756,7 @@ in
     # `kill(-1, SIGTERM/SIGKILL)` kills the splash that plymouth-shutdown's
     # stop-command started at the beginning of the rollback, so this hook is
     # where the final splash lives until the syscall.
-    environment.etc."dinit/shutdown-hook" = lib.mkIf (config.programs.plymouth.enable or false) {
+    environment.etc."dinit/shutdown-hook" = lib.mkIf (config.boot.plymouth.enable or false) {
       mode = "0755";
       text = ''
         #!/bin/sh
@@ -796,7 +796,7 @@ in
         if [ -e /run/plymouth/pid ] && ${pkgs.procps}/bin/kill -0 "$(${pkgs.coreutils}/bin/cat /run/plymouth/pid)" 2>/dev/null; then
           # should be rare (the helper kills every process first), but the
           # daemon may have been restarted somehow
-          ${config.programs.plymouth.package}/bin/plymouth --show-splash >/dev/null 2>&1 || true
+          ${config.boot.plymouth.package}/bin/plymouth --show-splash >/dev/null 2>&1 || true
           _logline "hook: splash already up"
           # splash 会一直留到 poweroff，这里只等它画完，不用长睡
           ${pkgs.coreutils}/bin/sleep 0.5
@@ -810,8 +810,8 @@ in
         printf '\033c' > /dev/tty0 2>/dev/null || true
 
         ${pkgs.coreutils}/bin/mkdir -p /run/plymouth
-        ${config.programs.plymouth.package}/bin/plymouthd --mode="$_mode" --pid-file=/run/plymouth/pid || exit 1
-        ${config.programs.plymouth.package}/bin/plymouth --show-splash || true
+        ${config.boot.plymouth.package}/bin/plymouthd --mode="$_mode" --pid-file=/run/plymouth/pid || exit 1
+        ${config.boot.plymouth.package}/bin/plymouth --show-splash || true
         _logline "hook: splash started"
 
         # The splash stays on screen after this hook returns: the helper only

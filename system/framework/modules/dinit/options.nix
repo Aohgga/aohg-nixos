@@ -29,7 +29,7 @@ in
           the whole boot, not just stage 2.  The daemon is carried across
           switch_root through a moved /run and is quit in stage 2 right before
           the display manager takes the DRM device.  Requires
-          `programs.plymouth.enable`.
+          `boot.plymouth.enable`.
         '';
       };
 

@@ -36,6 +36,7 @@ in
   default = {
     imports = [
       ./boot
+      ./config/qt.nix
       ./dinit
       ./environment
       ./filesystems
@@ -54,6 +55,7 @@ in
       ./programs/shadow
       ./security
       ./services/dbus
+      ./services/display-managers
       ./services/elogind
       ./services/mdevd
       ./services/seatd

@@ -12,7 +12,7 @@
       services.mdevd.enable = true;
       services.udev.enable = false;
       services.dbus.enable = true;
-      services.polkit.enable = true;
+      security.polkit.enable = true;
       services.seatd.enable = true;
       services.accounts-daemon.enable = true;
       services.greetd.enable = true;

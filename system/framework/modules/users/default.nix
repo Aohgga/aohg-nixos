@@ -37,10 +37,10 @@ let
         ;
 
       hashedPassword = opts.password;
-      hashedPasswordFile = opts.passwordFile;
+      hashedPasswordFile = opts.hashedPasswordFile;
       isNormal = opts.isNormalUser;
       shell = toShellPath opts.shell;
-      inherit (opts) autoSubIdRange;
+      inherit (opts) autoSubUidGidRange;
     }) (lib.filterAttrs (_: u: u.enable) cfg.users);
   };
 in

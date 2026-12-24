@@ -20,6 +20,7 @@ let
     ]
     ++ map (p: "tcp dport ${toString p} accept") cfg.allowedTCPPorts
     ++ map (p: "udp dport ${toString p} accept") cfg.allowedUDPPorts
+    ++ map (r: "udp dport ${toString r.from}-${toString r.to} accept") cfg.allowedUDPPortRanges
     ++ [ cfg.extraInputRules ]
   );
 in
@@ -39,6 +40,19 @@ in
       description = "UDP ports to accept on the input chain.";
     };
 
+    allowedUDPPortRanges = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            from = lib.mkOption { type = lib.types.port; };
+            to = lib.mkOption { type = lib.types.port; };
+          };
+        }
+      );
+      default = [ ];
+      description = "UDP port ranges to accept on the input chain.";
+    };
+
     extraInputRules = lib.mkOption {
       type = lib.types.lines;
       default = "";
@@ -53,6 +67,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    environment.systemPackages = [ pkgs.nftables ];
+
     dinit.services.nftables = {
       type = "scripted";
       command = pkgs.writeShellScript "nftables-rules" ''

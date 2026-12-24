@@ -209,7 +209,7 @@ in
         # greeter compositor draws over the splash instead of over console
         # text, so there is no text or black flash before the greeter.
         #
-        # With greetd disabled (console profile) it runs from boot.d and must
+        # With greetd disabled it runs from boot.d and must
         # restore the text console, otherwise the splash would sit on tty1
         # forever.
         plymouth-quit = {

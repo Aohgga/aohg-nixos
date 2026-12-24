@@ -16,7 +16,7 @@ let
   session_rundir =
     if (config.services.sessiond or { enable = false; }).enable then
       "session optional ${config.services.sessiond.package}/lib/security/pam_sessiond.so"
-    else if config.services.elogind.enable then
+    else if config.services.logind.enable then
       "session optional ${pkgs.elogind}/lib/security/pam_elogind.so"
     else if config.services.seatd.enable then
       "session optional ${pkgs.pam_rundir}/lib/security/pam_rundir.so"
@@ -166,7 +166,7 @@ in
 
         # Authentication management.
         auth optional pam_unix.so likeauth nullok # unix-early (order 11500)
-        ${lib.optionalString config.programs.gnome-keyring.enable ''
+        ${lib.optionalString config.services.gnome.gnome-keyring.enable ''
           # needs PAM_AUTHTOK, which the sufficient pam_unix below would skip
           auth optional ${pkgs.gnome-keyring}/lib/security/pam_gnome_keyring.so use_authtok # gnome-keyring (order 11600)
         ''}

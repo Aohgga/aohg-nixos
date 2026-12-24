@@ -29,8 +29,8 @@ let
         ../../../modules/programs/gnome-keyring
         ../../../modules/programs/ifupdown-ng
         ../../../modules/programs/pipewire
-        ../../../modules/programs/plymouth
-        ../../../modules/programs/sudo
+        ../../../modules/system/boot/plymouth.nix
+        ../../../modules/security/sudo.nix
         ../../../modules/programs/virtualbox
         ../../../modules/programs/xinit
         ../../../modules/programs/xorg

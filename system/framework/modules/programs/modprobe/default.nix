@@ -1,83 +1,73 @@
+# 官方 boot.modprobeConfig / boot.blacklistedKernelModules /
+# boot.extraModprobeConfig 模块的 dinit 版。
 {
   config,
-  pkgs,
   lib,
+  pkgs,
   ...
 }:
 let
-  cfg = config.programs.modprobe;
+  attrNamesToTrue = lib.types.coercedTo (lib.types.listOf lib.types.str) (
+    enabledList: lib.genAttrs enabledList (_attrName: true)
+  ) (lib.types.attrsOf lib.types.bool);
 in
 {
-  imports = [
-    (lib.mkRenamedOptionModule
-      [ "boot" "blacklistedKernelModules" ]
-      [ "programs" "modprobe" "blacklist" ]
-    )
-    (lib.mkRenamedOptionModule [ "boot" "extraModprobeConfig" ] [ "programs" "modprobe" "extraConfig" ])
-    (lib.mkRenamedOptionModule [ "boot" "modprobeConfig" "enable" ] [ "programs" "modprobe" "enable" ])
-  ];
-
-  options.programs.modprobe = {
-    enable = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = ''
-        Whether to enable [modprobe](${pkgs.kmod.meta.homepage}).
-
-        ::: {.note}
-        This is useful for systems like containers which do not require a kernel.
-        :::
-      '';
-    };
-
-    blacklist = lib.mkOption {
-      type =
-        with lib.types;
-        coercedTo (listOf str) (enabledList: lib.genAttrs enabledList (_attrName: true)) (attrsOf bool);
-      default = { };
-      example = [
-        "cirrusfb"
-        "i2c_piix4"
-      ];
-      description = ''
-        Set of names of kernel modules that should not be loaded
-        automatically by the hardware probing code. This can either be
-        a list of modules or an attrset. In an attrset, names that are
-        set to `true` represent modules that will be blacklisted.
-      '';
-      apply = modules: lib.attrNames (lib.filterAttrs (_: v: v) modules);
-    };
-
-    extraConfig = lib.mkOption {
-      type = lib.types.lines;
-      default = "";
-      example = ''
-        options parport_pc io=0x378 irq=7 dma=1
-      '';
-      description = ''
-        Any additional configuration to be appended to the generated
-        {file}`modprobe.conf`.  This is typically used to
-        specify module options.  See
-        {manpage}`modprobe.d(5)` for details.
-      '';
-    };
+  options.boot.modprobeConfig.enable = lib.mkEnableOption "modprobe config" // {
+    default = true;
   };
 
-  config = lib.mkIf cfg.enable {
-    environment.etc."modprobe.d/ubuntu.conf".source = "${pkgs.kmod-blacklist-ubuntu}/modprobe.conf";
-    environment.etc."modprobe.d/debian.conf".source = pkgs.kmod-debian-aliases;
+  options.boot.modprobeConfig.useUbuntuModuleBlacklist =
+    lib.mkEnableOption "Ubuntu distro's module blacklist" // {
+      default = true;
+    };
 
-    environment.etc."modprobe.d/00-nixos.conf".text = ''
-      ${lib.flip lib.concatMapStrings cfg.blacklist (name: ''
+  options.boot.blacklistedKernelModules = lib.mkOption {
+    type = attrNamesToTrue;
+    default = { };
+    example = [
+      "cirrusfb"
+      "i2c_piix4"
+    ];
+    description = ''
+      Set of names of kernel modules that should not be loaded
+      automatically by the hardware probing code.
+    '';
+    apply = mods: lib.attrNames (lib.filterAttrs (_: v: v) mods);
+  };
+
+  options.boot.extraModprobeConfig = lib.mkOption {
+    default = "";
+    example = ''
+      options parport_pc io=0x378 irq=7 dma=1
+    '';
+    description = ''
+      Any additional configuration to be appended to the generated
+      modprobe.conf.
+    '';
+    type = lib.types.lines;
+  };
+
+  config = lib.mkIf config.boot.modprobeConfig.enable {
+    environment.etc."modprobe.d/ubuntu.conf" = lib.mkIf config.boot.modprobeConfig.useUbuntuModuleBlacklist {
+      source = "${pkgs.kmod-blacklist-ubuntu}/modprobe.conf";
+    };
+
+    environment.etc."modprobe.d/nixos.conf".text = ''
+      ${lib.flip lib.concatMapStrings config.boot.blacklistedKernelModules (name: ''
         blacklist ${name}
       '')}
-
-      ${cfg.extraConfig}
+      ${config.boot.extraModprobeConfig}
     '';
+    environment.etc."modprobe.d/debian.conf".source = pkgs.kmod-debian-aliases;
+    environment.etc."modprobe.d/systemd.conf".source =
+      "${pkgs.systemd}/lib/modprobe.d/systemd.conf";
 
-    environment.systemPackages = [
-      pkgs.kmod
-    ];
+    environment.systemPackages = [ pkgs.kmod ];
+
+    system.activation.scripts.modprobe = ''
+      # Allow the kernel to find our wrapped modprobe.
+      echo ${pkgs.kmod}/bin/modprobe > /proc/sys/kernel/modprobe
+    '';
 
     dinit.tasks.modprobe = {
       command = pkgs.writeShellScript "load-kernel-modules" ''
@@ -86,14 +76,5 @@ in
       runlevel = "S12345789";
       remain-after-exit = true;
     };
-
-    # TODO: can this be folded into the early boot tasks?
-    system.activation.scripts.modprobe = ''
-      # Allow the kernel to find our wrapped modprobe (which searches
-      # in the right location in the Nix store for kernel modules).
-      # We need this when the kernel (or some module) auto-loads a
-      # module.
-      echo ${lib.getExe' pkgs.kmod "modprobe"} > /proc/sys/kernel/modprobe
-    '';
   };
 }

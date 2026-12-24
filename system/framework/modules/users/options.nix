@@ -81,7 +81,7 @@ in
                 '';
               };
 
-              autoSubIdRange = lib.mkOption {
+              autoSubUidGidRange = lib.mkOption {
                 type = lib.types.bool;
                 default = false;
                 description = ''
@@ -142,7 +142,7 @@ in
                 '';
               };
 
-              passwordFile = lib.mkOption {
+              hashedPasswordFile = lib.mkOption {
                 type = with lib.types; nullOr str;
                 default = null;
                 description = ''
@@ -176,6 +176,28 @@ in
                   `programs` if necessary,
                   like `programs.zsh.enable = true;`.
                 '';
+              };
+
+              openssh = {
+                authorizedKeys = {
+                  keys = lib.mkOption {
+                    type = lib.types.listOf lib.types.singleLineStr;
+                    default = [ ];
+                    description = "OpenSSH public keys added to the user's authorized_keys file.";
+                  };
+
+                  keyFiles = lib.mkOption {
+                    type = lib.types.listOf lib.types.path;
+                    default = [ ];
+                    description = "Files containing OpenSSH public keys to add to the user's authorized_keys file.";
+                  };
+                };
+
+                authorizedPrincipals = lib.mkOption {
+                  type = lib.types.listOf lib.types.singleLineStr;
+                  default = [ ];
+                  description = "Authorized principals for the user.";
+                };
               };
 
             };

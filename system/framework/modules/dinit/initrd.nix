@@ -44,25 +44,34 @@ let
   # kept alive across switch_root (its /run is moved into the new root); stage
   # 2's plymouth-quit then asks it to exit before greetd claims DRM.
   plymouthSettings =
-    if config.programs ? plymouth then
-      config.programs.plymouth
+    if config.boot ? plymouth then
+      config.boot.plymouth
     else
       {
         enable = false;
         package = null;
         theme = null;
+        themePackages = [ ];
+        showDelay = 0;
+        extraConfig = "";
         font = null;
-        settings = {
-          Daemon.Theme = "spinner";
-        };
       };
+  plymouthThemes =
+    if plymouthSettings.package != null then
+      pkgs.buildEnv {
+        name = "plymouth-initrd-themes";
+        paths = [ plymouthSettings.package ] ++ plymouthSettings.themePackages;
+      }
+    else
+      null;
   plymouthEnabled = (cfg.initrd.plymouth or false) && (plymouthSettings.enable or false);
   plymouthConf = pkgs.writeText "plymouthd-initrd.conf" ''
     [Daemon]
-    Theme=${plymouthSettings.settings.Daemon.Theme}
-    ThemeDir=${plymouthSettings.theme}/share/plymouth/themes
-    ShowDelay=0
+    Theme=${plymouthSettings.theme}
+    ThemeDir=${plymouthThemes}/share/plymouth/themes
+    ShowDelay=${toString plymouthSettings.showDelay}
     DeviceTimeout=8
+    ${plymouthSettings.extraConfig}
   '';
   plymouthFontsConf = pkgs.writeText "plymouth-fonts.conf" ''
     <?xml version="1.0"?>
@@ -446,7 +455,7 @@ let
       }
       {
         target = "/plymouth-theme";
-        source = plymouthSettings.theme;
+        source = plymouthThemes;
       }
       {
         target = "/etc/plymouth/plymouthd.conf";

@@ -13,14 +13,14 @@ let
   udev = config.services.udev;
   dbus = config.services.dbus;
   getty = config.services.getty or { enable = false; };
-  polkit = config.services.polkit or { enable = false; };
+  polkit = config.security.polkit or { enable = false; };
   seatd = config.services.seatd or { enable = false; };
-  elogind = config.services.elogind or { enable = false; };
+  elogind = config.services.logind or { enable = false; };
   greetd = config.services.greetd or { enable = false; };
   accounts = config.services.accounts-daemon or { enable = false; };
-  nm = config.services.networkmanager or { enable = false; };
-  rtkit = config.services.rtkit or { enable = false; };
-  plymouth = config.programs.plymouth or { enable = false; };
+  nm = config.networking.networkmanager or { enable = false; };
+  rtkit = config.security.rtkit or { enable = false; };
+  plymouth = config.boot.plymouth or { enable = false; };
 
   # 关机时把 VT 钉在 KD_GRAPHICS 的守护进程。dinit 的 shutdown helper 在
   # 最后阶段会先 kill(-1, SIGTERM)，plymouthd 收到 SIGTERM 会调用
@@ -101,7 +101,29 @@ let
         exit 0
   '';
 
-  greetdConfig = (pkgs.formats.toml { }).generate "greetd.toml" greetd.settings;
+  greetdConfig =
+    let
+      # 由 greeter 会话启动时写入一次时间；/run/boot/greeter 由 stage 2 预先
+      # 创建为可写文件。写入失败不能影响 greeter 启动。
+      markGreeter =
+        pkgs.writeShellScript "greetd-default-session" ''
+          if [ -w /run/boot/greeter ] && [ ! -s /run/boot/greeter ]; then
+            read -r _boot_uptime _ < /proc/uptime 2>/dev/null \
+              && echo "$_boot_uptime" > /run/boot/greeter || true
+          fi
+          exec ${greetd.settings.default_session.command}
+        '';
+      settings =
+        if greetd.settings ? default_session
+        && greetd.settings.default_session ? command
+        && builtins.isString greetd.settings.default_session.command then
+          lib.recursiveUpdate greetd.settings {
+            default_session.command = "${markGreeter}";
+          }
+        else
+          greetd.settings;
+    in
+    (pkgs.formats.toml { }).generate "greetd.toml" settings;
 
   # Timestamp one service status change for `boottime` (systemd-analyze style).
   # Runs once per dinit-monitor event, so keep it to one shell and no extra
@@ -120,7 +142,7 @@ let
     # dinit 系统没有 systemd-homed / tcb，accounts-daemon 会反复报
     # "couldn't list homed users" 和 "Unable to open /etc/tcb"；这些探测
     # 失败是预期行为，过滤掉以免刷屏，其他错误照常输出。
-    exec ${accounts.package}/libexec/accounts-daemon${lib.optionalString accounts.debug " --debug"} \
+    exec ${pkgs.accountsservice}/libexec/accounts-daemon \
       2> >(${pkgs.gnugrep}/bin/grep -v -E "couldn't list homed users|Unable to open /etc/tcb" >&2)
   '';
 
@@ -181,14 +203,44 @@ let
     "hostname"
   ];
 
+  gettyExe =
+    if getty.package != null then
+      lib.getExe getty.package
+    else
+      "${pkgs.util-linux}/bin/agetty";
+
+  gettyBaseArgs = [
+    "--login-program"
+    "${getty.loginProgram}"
+    "--issue-file"
+    "/etc/issue:/etc/issue.d:/run/issue:/run/issue.d"
+  ]
+  ++ lib.optional (getty.autologinUser != null && !getty.autologinOnce) [
+    "--autologin"
+    getty.autologinUser
+  ]
+  ++ lib.optional (getty.loginOptions != null) [
+    "--login-options"
+    getty.loginOptions
+  ]
+  ++ getty.extraArgs;
+
+  gettyCommandFor = extraArgs: tty: "${gettyExe} --noclear --keep-baud ${lib.escapeShellArgs (gettyBaseArgs ++ extraArgs)} ${tty}${lib.optionalString (lib.hasPrefix "ttyS" tty) " 115200"}";
+
   # Serial consoles must keep the 115200 baud used by the kernel console,
   # otherwise agetty would re-configure the UART and break the console.
-  gettyCommand =
-    tty:
-    if getty.package != null then
-      "${lib.getExe getty.package} ${lib.escapeShellArgs getty.extraArgs} ${tty}"
+  gettyCommand = tty:
+    if getty.autologinUser != null && getty.autologinOnce && tty == "tty1" then
+      pkgs.writeShellScript "getty-autologin-once" ''
+        autologged="/run/agetty.autologged"
+        if [ ! -e "$autologged" ]; then
+          ${pkgs.coreutils}/bin/touch "$autologged"
+          exec ${gettyCommandFor [ "--autologin" getty.autologinUser ] tty}
+        fi
+        exec ${gettyCommandFor [ ] tty}
+      ''
     else
-      "${pkgs.util-linux}/bin/agetty --noclear --login-program ${config.programs.shadow.package}/bin/login ${lib.escapeShellArgs getty.extraArgs} ${tty}${lib.optionalString (lib.hasPrefix "ttyS" tty) " 115200"}";
+      gettyCommandFor [ ] tty;
 
   # Aggressive getty restart matches KaOS/Chimera behaviour for a managed tty.
   gettyService = tty: {

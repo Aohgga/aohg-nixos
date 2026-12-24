@@ -55,9 +55,10 @@ let
         nativeBuildInputs = [ pkgs.imagemagick ];
       }
       ''
-        # 括号隔离：-resize 只作用于雪花，否则 ImageMagick 会把 1280x720
-        # 的黑色画布也缩到 220x220（输出 220x124，雪花上下被裁）。
-        convert -size 1280x720 xc:black \
+        # 括号隔离：-resize 只作用于雪花，否则 ImageMagick 会把
+        # ${toString uki.splashWidth}x${toString uki.splashHeight}
+        # 的黑色画布也缩到 220x220（雪花上下被裁）。
+        convert -size ${toString uki.splashWidth}x${toString uki.splashHeight} xc:black \
           \( ${pkgs.nixos-icons}/share/icons/hicolor/1024x1024/apps/nix-snowflake-white.png \
           -resize 220x220 \) -gravity center -composite "$out"
       '';
@@ -235,6 +236,18 @@ in
         description = "BMP splash image embedded into the UKI (.splash section).";
       };
 
+      splashWidth = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 1280;
+        description = "Width of the generated default UKI splash BMP.";
+      };
+
+      splashHeight = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 720;
+        description = "Height of the generated default UKI splash BMP.";
+      };
+
       cmdline = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
@@ -248,7 +261,7 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
-      boot.loader.uki.splash = ukiSplash;
+      boot.loader.uki.splash = lib.mkDefault ukiSplash;
       environment.etc."nrs/bootloader.conf".text = ''
         max_generations=${toString cfg.maxGenerations}
         install_base=${cfg.installBase}

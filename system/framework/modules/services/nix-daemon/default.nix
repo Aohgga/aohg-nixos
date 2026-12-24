@@ -5,7 +5,7 @@
   ...
 }:
 let
-  cfg = config.services.nix-daemon;
+  cfg = config.nix;
 
   configType =
     let
@@ -25,48 +25,14 @@ let
     in
     lib.types.attrsOf (lib.types.either confAtom (lib.types.listOf confAtom));
 
-  configFile =
-    let
-      mkValueString =
-        v:
-        if v == null then
-          ""
-        else if lib.isInt v then
-          toString v
-        else if lib.isBool v then
-          lib.boolToString v
-        else if lib.isFloat v then
-          lib.floatToString v
-        else if lib.isList v then
-          toString v
-        else if lib.isDerivation v then
-          toString v
-        else if builtins.isPath v then
-          toString v
-        else if lib.isString v then
-          v
-        else if lib.strings.isConvertibleWithToString v then
-          toString v
-        else
-          abort "The nix conf value: ${lib.toPretty { } v} can not be encoded";
-
-      mkKeyValue = k: v: "${lib.escape [ "=" ] k} = ${mkValueString v}";
-
-      mkKeyValuePairs = attrs: lib.concatStringsSep "\n" (lib.mapAttrsToList mkKeyValue attrs);
-
-      isExtra = key: lib.hasPrefix "extra-" key;
-
-    in
-    # workaround for https://github.com/NixOS/nix/issues/9487
-    # extra-* settings must come after their non-extra counterpart
-    pkgs.writeText "nix.conf" ''
-      ${mkKeyValuePairs (lib.filterAttrs (key: value: !(isExtra key)) cfg.settings)}
-      ${mkKeyValuePairs (lib.filterAttrs (key: value: isExtra key) cfg.settings)}
-      ${cfg.extraOptions}
-    '';
+  configFile = (pkgs.formats.nixConf {
+    package = cfg.package;
+    version = cfg.package.version;
+    inherit (cfg) checkAllErrors checkConfig extraOptions;
+  }).generate "nix.conf" cfg.settings;
 in
 {
-  options.services.nix-daemon = {
+  options.nix = {
     enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -285,10 +251,102 @@ in
         runtime (for example an agenix secret holding access tokens).
       '';
     };
+
+    checkConfig = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether to validate that Nix can parse the generated nix.conf.";
+    };
+
+    checkAllErrors = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether to treat all nix.conf parsing errors as validation failures.";
+    };
+
+    registry = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule (
+          let
+            referenceAttrs = lib.types.attrsOf (
+              lib.types.oneOf [
+                lib.types.str
+                lib.types.int
+                lib.types.bool
+                lib.types.path
+                lib.types.package
+              ]
+            );
+          in
+          { config, name, ... }:
+          {
+            options = {
+              from = lib.mkOption {
+                type = referenceAttrs;
+                example = {
+                  type = "indirect";
+                  id = "nixpkgs";
+                };
+                description = "The flake reference to be rewritten.";
+              };
+
+              to = lib.mkOption {
+                type = referenceAttrs;
+                example = {
+                  type = "github";
+                  owner = "my-org";
+                  repo = "my-nixpkgs";
+                };
+                description = "The flake reference the input is rewritten to.";
+              };
+
+              flake = lib.mkOption {
+                type = lib.types.nullOr lib.types.attrs;
+                default = null;
+                example = lib.literalExpression "nixpkgs";
+                description = "Flake input used to derive the target.";
+              };
+
+              exact = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = "Whether the from reference must match exactly.";
+              };
+            };
+
+            config = {
+              from = lib.mkDefault {
+                type = "indirect";
+                id = name;
+              };
+              to = lib.mkIf (config.flake != null) (
+                lib.mkDefault (
+                  {
+                    type = "path";
+                    path = config.flake.outPath;
+                  }
+                  // lib.filterAttrs (
+                    n: _: n == "lastModified" || n == "rev" || n == "narHash"
+                  ) config.flake
+                )
+              );
+            };
+          }
+        )
+      );
+      default = { };
+      description = "A system-wide flake registry.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
     environment.etc."nix/nix.conf".source = configFile;
+    environment.etc."nix/registry.json".text = builtins.toJSON {
+      version = 2;
+      flakes = lib.mapAttrsToList (n: v: {
+        inherit (v) from to exact;
+      }) cfg.registry;
+    };
 
     dinit.services.nix-daemon = {
       type = "process";
@@ -368,7 +426,7 @@ in
       nixbld.gid = config.ids.gids.nixbld;
     };
 
-    services.nix-daemon.settings = {
+    nix.settings = {
       trusted-public-keys = [ "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=" ];
       trusted-users = [ "root" ];
       substituters = lib.mkAfter [ "https://cache.nixos.org/" ];

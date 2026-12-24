@@ -76,7 +76,7 @@ in
           # during boot and makes one of them exit 1.  --replace lets dinit's
           # instance take the bus name from any activated duplicate; the
           # polkit module service does the same.
-          command = "${polkit.package.out}/lib/polkit-1/polkitd --no-debug --replace${lib.optionalString polkit.debug " --log-level=debug"}";
+          command = "${lib.getLib polkit.package}/lib/polkit-1/polkitd ${lib.escapeShellArgs polkit.extraArgs} --replace";
           depends-on = dbusUnit;
           "smooth-recovery" = true;
           "log-type" = "buffer";
@@ -111,7 +111,14 @@ in
           depends-on = dbusUnit ++ [ "network.target" ];
           # Wi-Fi 后端（wpa_supplicant）起来之前 NM 会把无线标成 unavailable；
           # 等它一下，避免开机后要等 NM 重新探测 D-Bus 名称。
-          waits-for = polkitDeps ++ lib.optional (config.dinit.services ? wpa_supplicant) "wpa_supplicant";
+          waits-for =
+            polkitDeps
+            ++ lib.optional
+              (config.networking.networkmanager.wifi.backend == "wpa_supplicant" && config.dinit.services ? wpa_supplicant)
+              "wpa_supplicant"
+            ++ lib.optional
+              (config.networking.networkmanager.wifi.backend == "iwd" && config.dinit.services ? iwd)
+              "iwd";
           restart = true;
           "restart-delay" = 1;
           "log-type" = "buffer";
@@ -121,7 +128,7 @@ in
       (lib.mkIf rtkit.enable {
         rtkit-daemon = {
           type = "process";
-          command = "${rtkit.package}/libexec/rtkit-daemon" + lib.optionalString rtkit.debug " --debug";
+          command = "${rtkit.package}/libexec/rtkit-daemon ${lib.escapeShellArgs rtkit.args}";
           depends-on = dbusUnit;
           waits-for = polkitDeps;
           "smooth-recovery" = true;

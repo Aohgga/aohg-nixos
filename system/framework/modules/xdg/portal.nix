@@ -1,3 +1,4 @@
+# 官方 xdg.portal 模块的 dinit 版；服务本身由 D-Bus 激活。
 {
   config,
   pkgs,
@@ -5,48 +6,96 @@
   ...
 }:
 let
+  inherit (lib)
+    mkEnableOption
+    mkIf
+    mkOption
+    types
+    ;
+
+  associationOptions =
+    with types;
+    attrsOf (coercedTo (either (listOf str) str) (x: lib.concatStringsSep ";" (lib.toList x)) str);
+
   cfg = config.xdg.portal;
+  packages = [
+    pkgs.xdg-desktop-portal
+    pkgs.xdg-utils
+  ]
+  ++ cfg.extraPortals;
 in
 {
   options.xdg.portal = {
-    enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Whether to enable XDG desktop portals.
-      '';
-    };
+    enable =
+      mkEnableOption "[xdg desktop integration](https://github.com/flatpak/xdg-desktop-portal)"
+      // {
+        default = false;
+      };
 
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.xdg-desktop-portal;
-      defaultText = lib.literalExpression "pkgs.xdg-desktop-portal";
-      description = ''
-        The package to use for `xdg-desktop-portal`.
-      '';
-    };
-
-    portals = lib.mkOption {
-      type = with lib.types; listOf package;
+    extraPortals = mkOption {
+      type = types.listOf types.package;
       default = [ ];
       description = ''
-        List of XDG desktop portal packages to install.
+        List of additional portals to add to the path.
       '';
+    };
+
+    xdgOpenUsePortal = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Whether xdg-open should use the portal.";
+    };
+
+    config = mkOption {
+      type = types.attrsOf associationOptions;
+      default = { };
+      description = ''
+        Per-desktop portal backend preferences; "common" becomes portals.conf.
+      '';
+    };
+
+    configPackages = mkOption {
+      type = types.listOf types.package;
+      default = [ ];
+      description = "Packages providing XDG portal configuration.";
     };
   };
 
-  config = lib.mkIf cfg.enable {
-    services.dbus.packages = [ cfg.package ] ++ cfg.portals;
-    environment.systemPackages = [ cfg.package ] ++ cfg.portals;
+  config = mkIf cfg.enable {
+    warnings = lib.optional (cfg.configPackages == [ ] && cfg.config == { }) ''
+      xdg-desktop-portal 1.17 requires xdg.portal.config or xdg.portal.configPackages
+      to select portal backends.
+    '';
 
-    environment.pathsToLink = [
-      # Portal definitions and upstream desktop environment portal configurations.
-      "/share/xdg-desktop-portal"
-
-      # .desktop files to register fallback icon and app name.
-      "/share/applications"
+    assertions = [
+      {
+        assertion = cfg.extraPortals != [ ];
+        message = "Setting xdg.portal.enable to true requires a portal implementation in xdg.portal.extraPortals.";
+      }
     ];
 
-    # TODO: environment.sessionVariables.NIX_XDG_DESKTOP_PORTAL_DIR = "/run/current-system/sw/share/xdg-desktop-portal/portals";
+    services.dbus.packages = packages;
+
+    environment = {
+      systemPackages = packages ++ cfg.configPackages;
+
+      pathsToLink = [
+        "/share/xdg-desktop-portal"
+        "/share/applications"
+      ];
+
+      sessionVariables = {
+        NIXOS_XDG_OPEN_USE_PORTAL = lib.mkIf cfg.xdgOpenUsePortal "1";
+      };
+
+      etc = lib.concatMapAttrs (
+        desktop: conf:
+        lib.optionalAttrs (conf != { }) {
+          "xdg/xdg-desktop-portal/${
+            lib.optionalString (desktop != "common") "${desktop}-"
+          }portals.conf".text = lib.generators.toINI { } { preferred = conf; };
+        }
+      ) cfg.config;
+    };
   };
 }

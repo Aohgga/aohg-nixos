@@ -73,42 +73,6 @@ let
       --address="unix:path=$XDG_RUNTIME_DIR/bus" --print-address=4
   '';
 
-  pipewireEnabled = (config.programs ? pipewire) && config.programs.pipewire.enable;
-
-  pipewireServices = lib.optionalAttrs pipewireEnabled {
-    pipewire = {
-      type = "process";
-      command = "${config.programs.pipewire.package}/bin/pipewire";
-      # 与 wireplumber/pipewire-pulse 一样，等 dbus-setenv 设置好会话环境。
-      depends-on = [ "dbus-setenv" ];
-      restart = true;
-      "restart-delay" = 1;
-      "log-type" = "buffer";
-      boot = false;
-    };
-
-    pipewire-pulse = {
-      type = "process";
-      command = "${config.programs.pipewire.package}/bin/pipewire-pulse";
-      depends-on = [ "pipewire" ];
-      restart = true;
-      "restart-delay" = 1;
-      "log-type" = "buffer";
-      boot = false;
-    };
-
-    wireplumber = {
-      type = "process";
-      command = "${pkgs.wireplumber}/bin/wireplumber";
-      depends-on = [ "pipewire" ];
-      waits-for = [ "dbus-setenv" ];
-      restart = true;
-      "restart-delay" = 1;
-      "log-type" = "buffer";
-      boot = false;
-    };
-  };
-
   dbusSetenv = {
     dbus-setenv = {
       type = "scripted";
@@ -156,8 +120,6 @@ let
       command = "${sessionBusCommand}";
       "ready-notification" = "pipefd:4";
       "smooth-recovery" = true;
-      "log-type" = "file";
-      logfile = "$HOME/.dbus-dinit.log";
     };
   };
 
@@ -334,7 +296,6 @@ in
         userDirsService
         sessionBus
         dbusSetenv
-        pipewireServices
       ];
 
       environment.etc."dinit/user".source = userDir;
@@ -362,7 +323,7 @@ in
         debug_stderr = no
         linger = maybe
         rundir_path = /run/user/%u
-        manage_rundir = ${if (config.services.elogind.enable or false) then "no" else "yes"}
+        manage_rundir = ${if (config.services.logind.enable or false) then "no" else "yes"}
         export_dbus_address = yes
         login_timeout = 60
         root_session = no

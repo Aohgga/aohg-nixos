@@ -215,12 +215,13 @@ else
 fi
 
 echo "== 7b. 系统服务与调度器"
-[[ -d /etc/cron.d ]] && ok "/etc/cron.d" || bad "缺失 /etc/cron.d（crond 会每分钟报错）"
-if [[ -d /var/spool/cron && ! -e /var/spool/cron/crontabs ]]; then
-  ok "cronie spool 正确"
+if pgrep -x cron >/dev/null 2>&1 || pgrep -x crond >/dev/null 2>&1; then
+  ok "cron 正在运行"
 else
-  warn "cron spool 可能不对（存在 /var/spool/cron/crontabs）"
+  bad "cron 未运行"
 fi
+[[ -e /etc/crontab ]] && ok "/etc/crontab" || bad "缺失 /etc/crontab"
+[[ -d /var/cron ]] && ok "/var/cron" || warn "缺失 /var/cron"
 if mountpoint -q /sys/kernel/debug; then
   ok "debugfs 已挂载（scx 调度器）"
 else
@@ -237,7 +238,7 @@ if [[ -e /etc/dinit.d/boot.d/sshd ]]; then
 else
   warn "sshd 未启用（services.openssh.enable？）"
 fi
-[[ -e /var/lib/sshd/ssh_host_ed25519_key ]] && ok "SSH 主机密钥存在" || warn "没有 SSH 主机密钥"
+[[ -e /etc/ssh/ssh_host_ed25519_key ]] && ok "SSH 主机密钥存在" || warn "没有 SSH 主机密钥"
 command -v nft >/dev/null 2>&1 && ok "nft CLI" || warn "没有 nft CLI"
 
 echo "== 8. noctalia 渲染产物"

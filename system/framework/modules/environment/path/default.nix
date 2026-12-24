@@ -48,6 +48,24 @@
 
       gawk
       gnugrep
+
+      bashInteractive
+      curl
+      diffutils
+      gnused
+      bzip2
+      cpio
+      gnutar
+      gzip
+      gnupatch
+      mkpasswd
+      netcat
+      perl
+      rsync
+      strace
+      xz
+      zstd
+      stdenv.cc.libc
     ];
 
     environment.pathsToLink = [

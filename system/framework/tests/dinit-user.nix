@@ -11,7 +11,7 @@
       dinit.turnstile.enable = true;
 
       services.dbus.enable = true;
-      services.polkit.enable = true;
+      security.polkit.enable = true;
       services.seatd.enable = true;
 
       users.users.aohg = {

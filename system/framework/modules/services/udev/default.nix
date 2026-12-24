@@ -19,6 +19,12 @@ let
     ignoreCollisions = true;
   };
 
+  extraUdevRules = pkgs.writeTextFile {
+    name = "extra-udev-rules";
+    text = cfg.extraRules;
+    destination = "/etc/udev/rules.d/99-local.rules";
+  };
+
   # Perform substitutions in all udev rules files.
   udevRulesFor =
     {
@@ -209,6 +215,14 @@ in
         automatically included.
       '';
     };
+
+    extraRules = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = ''
+        Extra udev rules appended as `99-local.rules`.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -231,7 +245,7 @@ in
     environment.etc."udev/hwdb.bin" = lib.mkIf (cfg.packages != [ ]) { source = hwdbBin; };
     environment.etc."udev/rules.d".source = udevRulesFor {
       name = "udev-rules";
-      udevPackages = [ cfg.package ] ++ cfg.packages;
+      udevPackages = [ cfg.package extraUdevRules ] ++ cfg.packages;
       binPackages = [ cfg.package ] ++ cfg.packages;
       udev = cfg.package;
 

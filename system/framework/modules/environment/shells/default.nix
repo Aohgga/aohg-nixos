@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   utils,
   ...
 }:
@@ -18,11 +19,48 @@ let
       lib.filterAttrs (_: value: value != null) config.environment.variables
     )
   );
+
+  setEnvironmentVars = lib.concatStringsSep "\n" (
+    lib.mapAttrsToList (name: value: "export ${name}=${lib.escapeShellArg value}") (
+      lib.filterAttrs (_: value: value != null) (
+        config.environment.variables // config.environment.sessionVariables
+      )
+    )
+  );
+
+  profileRelativeVars = lib.flip lib.mapAttrs config.environment.profileRelativeSessionVariables (
+    envVar: suffixes:
+    lib.concatMap (profile: map (suffix: "${profile}${suffix}") suffixes) config.environment.profiles
+  );
 in
 {
   options.environment.shells = lib.mkOption {
     type = with lib.types; listOf (either shellPackage path);
     default = [ ];
+  };
+
+  options.environment.shellAliases = lib.mkOption {
+    type = with lib.types; attrsOf (nullOr (either str path));
+    default = { };
+    description = "Aliases added to all users' shells.";
+  };
+
+  options.environment.shellInit = lib.mkOption {
+    type = lib.types.lines;
+    default = "";
+    description = "Shell script code called during shell initialization.";
+  };
+
+  options.environment.loginShellInit = lib.mkOption {
+    type = lib.types.lines;
+    default = "";
+    description = "Shell script code called during login shell initialization.";
+  };
+
+  options.environment.interactiveShellInit = lib.mkOption {
+    type = lib.types.lines;
+    default = "";
+    description = "Shell script code called during interactive shell initialization.";
   };
 
   options.environment.variables = lib.mkOption {
@@ -54,7 +92,54 @@ in
     };
   };
 
+  options.environment.sessionVariables = lib.mkOption {
+    type = lib.types.attrsOf (
+      lib.types.nullOr (lib.types.coercedTo atom lib.singleton (lib.types.listOf atom))
+    );
+    default = { };
+    apply = lib.mapAttrs (
+      _: value: if value == null then null else lib.concatMapStringsSep ":" toStr value
+    );
+    description = ''
+      Environment variables applied to the whole user session through pam_env.
+      Values are strings or lists of strings joined with `:`.
+    '';
+  };
+
+  options.environment.profiles = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [
+      "/nix/var/nix/profiles/default"
+      "/run/current-system/sw"
+    ];
+    description = "Profiles used to build the global environment.";
+  };
+
+  options.environment.profileRelativeSessionVariables = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+    default = { };
+    description = "Session variables assembled from environment.profiles and relative paths.";
+  };
+
   config = {
+    environment.variables = lib.mkMerge [
+      (lib.mapAttrs (name: value: lib.mkDefault value) (
+        lib.filterAttrs (_: value: value != [ ]) profileRelativeVars
+      ))
+    ];
+
+    environment.sessionVariables = lib.mkMerge [
+      (lib.mapAttrs (name: value: lib.mkDefault value) (
+        lib.filterAttrs (_: value: value != [ ]) profileRelativeVars
+      ))
+    ];
+
+    system.build.setEnvironment = pkgs.writeText "set-environment" ''
+      # DO NOT EDIT -- this file has been generated automatically.
+      export __NIXOS_SET_ENVIRONMENT_DONE=1
+      ${setEnvironmentVars}
+    '';
+
     environment.etc.shells.text = ''
       ${lib.concatStringsSep "\n" (map utils.toShellPath config.environment.shells)}
       /bin/sh
@@ -81,6 +166,8 @@ in
     # greetd did not inherit any of them.
     security.pam.environment = lib.mapAttrs (_: v: {
       default = lib.mkDefault v;
-    }) (lib.filterAttrs (_: v: v != null) config.environment.variables);
+    }) (lib.filterAttrs (_: v: v != null) (
+      config.environment.variables // config.environment.sessionVariables
+    ));
   };
 }
