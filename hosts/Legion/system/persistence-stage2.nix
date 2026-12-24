@@ -13,22 +13,6 @@
   imports = [ ./persistence.nix ];
 
   dinit.stage2PreActivation = ''
-    mkdir -p /run/agenix
-    _password_fallback=/persistent/secrets/user-password
-    if [ -r /persistent/etc/ssh/ssh_host_ed25519_key ]; then
-      if ! ${pkgs.age}/bin/age -d -i /persistent/etc/ssh/ssh_host_ed25519_key \
-        ${config.aohg.secretsPath}/user-password.age > /run/agenix/user-password 2>/run/agenix/user-password.err; then
-        cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
-      fi
-    else
-      cp "$_password_fallback" /run/agenix/user-password 2>/dev/null
-    fi
-    if [ -s /run/agenix/user-password ]; then
-      chmod 0400 /run/agenix/user-password
-    else
-      echo "dinit-stage2: user-password 解密失败，且没有 $_password_fallback" > /dev/console
-    fi
-
     # userborn 从 /var/lib/nixos 读取它的 uid/gid 映射表。这个绑定
     # 必须在 activation 运行前完成，否则 userborn 会从空状态
     # 启动，并在每次启动时重新创建所有系统用户。
@@ -37,7 +21,7 @@
   '';
 
   dinit.stage2Commands = ''
-    home=${config.users.users.${config.aohg.user.name}.home}
+    home=${config.users.users.${config.users.users.aohg.name}.home}
     if [ -f ${config.aohg.persistence.home.root}/.gitconfig ] && [ ! -e "$home/.gitconfig" ]; then
       ln -s ${config.aohg.persistence.home.root}/.gitconfig "$home/.gitconfig"
     fi

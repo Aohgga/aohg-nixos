@@ -5,12 +5,10 @@ sources:
 let
   mkSystem = profile: import ./profiles/system.nix { inherit profile; };
 
-  dsh = mkSystem ../hosts/Legion/profiles/desktop.nix;
-  console = mkSystem ../hosts/Legion/profiles/console.nix;
-  mech = mkSystem ../hosts/Mech/profiles/desktop.nix;
-  mech-console = mkSystem ../hosts/Mech/profiles/console.nix;
+  dsh = mkSystem ../hosts/Legion/default.nix;
+  mech = mkSystem ../hosts/Mech/default.nix;
   tablet = import ./profiles/system.nix {
-    profile = ../hosts/tb321fu/profiles/desktop.nix;
+    profile = ../hosts/tb321fu/default.nix;
     system = "aarch64-linux";
   };
 in
@@ -25,8 +23,6 @@ in
 
   packages.x86_64-linux = {
     legion = dsh.bootFiles;
-    legion-console = console.bootFiles;
     mech = mech.bootFiles;
-    mech-console = mech-console.bootFiles;
   };
 }

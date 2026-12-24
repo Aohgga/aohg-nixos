@@ -20,7 +20,7 @@
   ];
 
   # dinit 延后加载 NVIDIA；该主机专属黑名单仍由 dinit 启动配置声明。
-  aohg.hardware.modprobe.blacklist = [
+  boot.blacklistedKernelModules = [
     "nvidia"
     "nvidia_modeset"
     "nvidia_drm"
@@ -61,13 +61,6 @@
 
   # UKI 的 .splash 用 Legion 原生 1920x1080；共享默认是 1280x720，
   # 在这块屏上会被拉宽发糊。
-  boot.loader.uki.splash = lib.mkForce (
-    pkgs.runCommand "legion-uki-splash.bmp" {
-      nativeBuildInputs = [ pkgs.imagemagick ];
-    } ''
-      convert -size 1920x1080 xc:black \
-        \( ${pkgs.nixos-icons}/share/icons/hicolor/1024x1024/apps/nix-snowflake-white.png \
-        -resize 220x220 \) -gravity center -composite "$out"
-    ''
-  );
+  boot.loader.uki.splashWidth = 1920;
+  boot.loader.uki.splashHeight = 1080;
 }

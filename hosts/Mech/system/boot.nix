@@ -22,10 +22,8 @@
   ];
   hardware.cpu.intel.updateMicrocode = true;
 
-  aohg.hardware.modprobe = {
-    blacklist = [ "kvm_amd" ];
-    extraConfig = ''
-      install kvm_amd ${pkgs.coreutils}/bin/true
-    '';
-  };
+  boot.blacklistedKernelModules = [ "kvm_amd" ];
+  boot.extraModprobeConfig = ''
+    install kvm_amd ${pkgs.coreutils}/bin/true
+  '';
 }

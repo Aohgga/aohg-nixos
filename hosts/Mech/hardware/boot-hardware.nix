@@ -25,19 +25,12 @@
   # i915 进 initrd 后 UKI .splash 会短暂被接管，所以 plymouth 也从
   # initrd 启动（KMS 设备），整段启动保持同一画面；stage 2 的
   # plymouth-start 检测到 daemon 已在运行，直接 show-splash。
-  dinit.initrd.plymouth = lib.mkForce true;
+  dinit.initrd.plymouth = true;
 
   # UKI 的 .splash 用 eDP 原生分辨率（2560x1440），雪花 220px 居中；
   # 共享 loader 的默认图是 1280x720，在这块屏上只占中间一小块。
-  boot.loader.uki.splash = lib.mkForce (
-    pkgs.runCommand "mech-uki-splash.bmp" {
-      nativeBuildInputs = [ pkgs.imagemagick ];
-    } ''
-      convert -size 2560x1440 xc:black \
-        \( ${pkgs.nixos-icons}/share/icons/hicolor/1024x1024/apps/nix-snowflake-white.png \
-        -resize 220x220 \) -gravity center -composite "$out"
-    ''
-  );
+  boot.loader.uki.splashWidth = 2560;
+  boot.loader.uki.splashHeight = 1440;
 
   # dinit 没有 systemd 的 DefaultLimitNOFILE；pam_limits 只读
   # /etc/security/limits.conf 和 limits.d。不设的话登录会话只有 4096，
@@ -48,11 +41,7 @@
   '';
 
   # dinit 自身从内核继承的 hard nofile 只有 4096，pam_limits 会被这个
-  # hard 上限卡住提不上去。turnstiled 是用户会话的父进程，在这里把
-  # rlimit 提上去，dinit --user 和 Steam 会继承。
-  dinit.services.turnstiled = {
-    "rlimit-nofile" = 524288;
-  };
+  # hard 上限卡住提不上去。
   dinit.services.greetd = lib.mkIf config.services.greetd.enable {
     "rlimit-nofile" = 524288;
   };

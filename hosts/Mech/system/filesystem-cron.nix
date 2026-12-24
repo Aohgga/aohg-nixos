@@ -3,7 +3,7 @@
 {
   imports = [ ./filesystem.nix ];
 
-  environment.etc."crontab".text = lib.mkAfter ''
-    0 5 1 * * root ${pkgs.btrfs-progs}/bin/btrfs scrub start -B -c 3 / /home
-  '';
+  services.cron.systemCronJobs = lib.mkAfter [
+    "0 5 1 * * root ${pkgs.btrfs-progs}/bin/btrfs scrub start -B -c 3 / /home"
+  ];
 }

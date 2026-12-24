@@ -12,5 +12,5 @@
   dinit.initrd.enable = true;
   dinit.turnstile.enable = true;
   services.dinit-health.enable = true;
-  programs.plymouth.enable = true;
+  boot.plymouth.enable = true;
 }

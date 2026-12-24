@@ -14,6 +14,14 @@ else
   dir="$HOME/.config/aohg-nixos/system"
 fi
 
+# `dir` 通常是 system 子目录；本地包的 pkgs/ 和 scripts/ 在仓库根。
+repo_root="$dir"
+if [ -f "$dir/../scripts/update-pkgs.nix" ] && [ -d "$dir/../pkgs" ]; then
+  repo_root="$(cd "$dir/.." && pwd)"
+elif [ -f "$dir/scripts/update-pkgs.nix" ] && [ -d "$dir/pkgs" ]; then
+  repo_root="$(cd "$dir" && pwd)"
+fi
+
 # /proc/sys/kernel/hostname 一定有；这台 dinit 系统没有装 hostname(1)。
 host="${NRS_HOST:-$(cat /proc/sys/kernel/hostname)}"
 # bootloader 参数由 boot.loader 选项生成到 /etc/nrs/bootloader.conf；
@@ -40,15 +48,12 @@ history="${NRS_HISTORY:-$history_path}"
 pending="${NRS_PENDING:-$pending_path}"
 system_profile="${NRS_SYSTEM_PROFILE:-$system_profile_path}"
 
-# profile 选择：PROFILE/NRS_PROFILE > hosts/<主机>/profiles/<kind>.nix
-# > Legion 的 desktop profile。kind 可以用 NRS_VARIANT 换成 console。
+# profile 选择：PROFILE/NRS_PROFILE > hosts/<主机>/default.nix。
 profile="${PROFILE:-${NRS_PROFILE:-}}"
 if [ -z "$profile" ]; then
-  kind="${NRS_VARIANT:-desktop}"
-  if [ -f "$dir/../hosts/$host/profiles/$kind.nix" ]; then
-    profile="$dir/../hosts/$host/profiles/$kind.nix"
-  else
-    echo "nrs: 找不到 $dir/../hosts/$host/profiles/$kind.nix（可用 PROFILE 或 NRS_PROFILE 指定）" >&2
+  profile="$dir/../hosts/$host/default.nix"
+  if [ ! -f "$profile" ]; then
+    echo "nrs: 找不到 $profile（可用 PROFILE 或 NRS_PROFILE 指定）" >&2
     exit 1
   fi
 fi
@@ -88,8 +93,7 @@ usage() {
   NRS_HOST         主机名，默认当前 hostname（决定 ../hosts/<主机> 与
                    profile）
   PROFILE          传给 profiles/system.nix 的 --arg profile；
-  NRS_PROFILE      不设时用 ../hosts/<主机>/profiles/<NRS_VARIANT>.nix
-  NRS_VARIANT      desktop（默认）或 console
+  NRS_PROFILE      不设时用 ../hosts/<主机>/default.nix
   NRS_NOM=0        关闭 nom 的输出渲染
   NRS_KEEP         覆盖 boot.loader.maxGenerations（默认读 /etc/nrs/bootloader.conf）
   NRS_GC_AGE       nrs gc 传给 nix-collect-garbage 的年龄，默认 14d
@@ -915,7 +919,7 @@ do_gc() {
 # ---- 本地包 ----------------------------------------------------------
 
 load_updatable_pkgs() {
-  local f="$dir/../pkgs/updatable.txt"
+  local f="$repo_root/pkgs/updatable.txt"
   if [ ! -r "$f" ]; then
     echo "nrs: 读不到 $f" >&2
     return 1
@@ -937,7 +941,7 @@ bump_pkgs() {
   fi
   for p in "$@"; do
     extra=()
-    if pos=$(cd "$dir" && nix eval --raw --file scripts/update-pkgs.nix \
+    if pos=$(cd "$repo_root" && nix eval --raw --file scripts/update-pkgs.nix \
         --argstr system x86_64-linux "$p.meta.position" 2>/dev/null); then
       pkgdir=$(dirname "${pos%:*}")
       if [ -r "$pkgdir/nix-update.args" ]; then
@@ -945,12 +949,12 @@ bump_pkgs() {
       fi
     fi
     snap=$(mktemp -d)
-    cp -a "$dir/../pkgs/." "$snap/"
-    trap 'cp -a "$snap/." "$dir/../pkgs/"; rm -rf "$snap"; exit 130' INT
-    trap 'cp -a "$snap/." "$dir/../pkgs/"; rm -rf "$snap"; exit 143' TERM
-    if ! out=$(cd "$dir" && nix-update --quiet "${extra[@]}" \
+    cp -a "$repo_root/pkgs/." "$snap/"
+    trap 'cp -a "$snap/." "$repo_root/pkgs/"; rm -rf "$snap"; exit 130' INT
+    trap 'cp -a "$snap/." "$repo_root/pkgs/"; rm -rf "$snap"; exit 143' TERM
+    if ! out=$(cd "$repo_root" && nix-update --quiet "${extra[@]}" \
         -f scripts/update-pkgs.nix "$p" 2>&1); then
-      cp -a "$snap/." "$dir/../pkgs/"
+      cp -a "$snap/." "$repo_root/pkgs/"
       trap - INT TERM
       rm -rf "$snap"
       echo "[✗] $p 更新失败" >&2
@@ -980,7 +984,7 @@ bump_pkgs() {
   if [ "${#updated[@]}" -gt 0 ]; then
     echo "── 依赖检测（只求值，不构建）──"
     for p in "${updated[@]}"; do
-      if out=$(cd "$dir" && nix eval --raw --file scripts/update-pkgs.nix \
+      if out=$(cd "$repo_root" && nix eval --raw --file scripts/update-pkgs.nix \
           --argstr system x86_64-linux "$p.drvPath" 2>&1); then
         echo "[✓] $p 依赖可解析"
       else
@@ -993,9 +997,9 @@ bump_pkgs() {
   if [ "$changed" = 1 ]; then
     BUMP_CHANGED=1
     if [ "${NRS_DIFF:-0}" = 1 ]; then
-      (cd "$dir" && git --no-pager diff)
+      (cd "$repo_root" && git --no-pager diff)
     else
-      (cd "$dir" && git --no-pager diff --stat)
+      (cd "$repo_root" && git --no-pager diff --stat)
     fi
   fi
   return "$fail"

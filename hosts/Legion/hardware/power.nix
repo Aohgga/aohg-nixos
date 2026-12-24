@@ -1,16 +1,14 @@
 # Legion 的电源管理配置（共享）。
 { ... }:
 {
-  aohg.hardware.power = {
-    scx = {
-      enable = true;
-      defaultSched = "scx_bpfland";
-    };
-    zram = {
-      enable = true;
-      memoryPercent = 50;
-      algorithm = "lz4";
-      priority = 5;
-    };
+  services.scx-loader = {
+    enable = true;
+    config.default_sched = "scx_bpfland";
+  };
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50;
+    algorithm = "lz4";
+    priority = 5;
   };
 }

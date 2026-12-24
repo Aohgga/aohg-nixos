@@ -10,8 +10,8 @@ let
   '';
 in
 {
-  aohg.hardware.virtualbox.enable = true;
-  aohg.hardware.virtualbox.dinit-health.enable = true;
+  virtualisation.virtualbox.host.enable = true;
+  virtualisation.virtualbox.host.enableExtensionPack = true;
 
   aohg.persistence.home.directories = [ ".config/VirtualBox" ];
 

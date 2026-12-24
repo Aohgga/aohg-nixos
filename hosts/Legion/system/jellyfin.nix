@@ -1,10 +1,9 @@
 # Legion：Jellyfin 媒体服务器（数据在 /data）。
-{ config, ... }:
+{ ... }:
 {
-  aohg.services.jellyfin = {
-    dinit-health.enable = true;
+  services.jellyfin = {
     enable = true;
-    user = config.aohg.user.name;
+    user = "aohg";
     dataDir = "/data/jellyfin";
     cacheDir = "/data/jellyfin/cache";
     openFirewall = true;

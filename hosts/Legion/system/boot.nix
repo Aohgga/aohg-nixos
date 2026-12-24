@@ -24,15 +24,13 @@
   ];
   hardware.cpu.intel.updateMicrocode = true;
 
-  aohg.hardware.modprobe = {
-    blacklist = [
-      "ideapad_laptop"
-      "kvm_amd"
-      "nouveau"
-    ];
-    extraConfig = ''
-      install ideapad_laptop ${pkgs.coreutils}/bin/true
-      install kvm_amd ${pkgs.coreutils}/bin/true
-    '';
-  };
+  boot.blacklistedKernelModules = [
+    "ideapad_laptop"
+    "kvm_amd"
+    "nouveau"
+  ];
+  boot.extraModprobeConfig = ''
+    install ideapad_laptop ${pkgs.coreutils}/bin/true
+    install kvm_amd ${pkgs.coreutils}/bin/true
+  '';
 }

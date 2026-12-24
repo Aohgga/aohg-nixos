@@ -3,7 +3,7 @@
 {
   aohg.services.xdg-data-dirs = {
     enable = true;
-    user = config.aohg.user.name;
+    user = config.users.users.aohg.name;
     dataDir = "/data";
   };
 }
