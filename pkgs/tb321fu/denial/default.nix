@@ -22,17 +22,17 @@ let
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "denial";
-  version = "0.7.7";
+  version = "0.7.10";
   dontUnpack = true;
   dontStrip = true;
   srcs = [
     (pkgs.fetchurl {
-      url = "https://github.com/denialwm/denial/releases/download/v0.7.7/denial-0.7.7-1-aarch64.pkg.tar.zst";
-      hash = "sha256-nJyvOKXhV3JaTWVn2iTH5wJ1KdPkTfIwSCzt3xOspTk=";
+      url = "https://github.com/denialwm/denial/releases/download/v0.7.10/denial-0.7.10-1-aarch64.pkg.tar.zst";
+      hash = "sha256-UKr5/Li1bxlgqM8nmKcSajnUKD3o4APcEeI2Wnm1RdE=";
     })
     (pkgs.fetchurl {
-      url = "https://github.com/denialwm/denial/releases/download/v0.7.7/denial-flutter-engine-1.0.7.7-1-aarch64.pkg.tar.zst";
-      hash = "sha256-EFEXEQO5ViksHUE4fPo/B6COsjrfW5DrtsfDtUIbuKg=";
+      url = "https://github.com/denialwm/denial/releases/download/v0.7.10/denial-flutter-engine-1.0.7.10-1-aarch64.pkg.tar.zst";
+      hash = "sha256-kIdzztm69R+1VdXxvNiUWIyZ3p+h8fZBWlDNaTGtBf8=";
     })
   ];
 

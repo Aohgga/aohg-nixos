@@ -9,9 +9,9 @@
     "type": "github",
     "owner": "moraxyc",
     "repo": "deepseek-harness.nix",
-    "rev": "ca428ba0689fa1fc491308ac9d0986fbe4d65f99",
-    "narHash": "sha256-h8VQ7H7u3U5Xj2JxFLPaH43Xb/Q9iwM/IVBnaaMs7oI=",
-    "lastModified": 1797934161,
+    "rev": "aac0ab537dd77f65083a04636c437227d50961d8",
+    "narHash": "sha256-NB3veYB2Nayk6Co6vtQV1vte/T8PiEjqqniIzqmpET0=",
+    "lastModified": 1798021237,
     "public": true
   },
   "nixkits": {
@@ -36,9 +36,9 @@
     "type": "github",
     "owner": "Aohgga",
     "repo": "tb321fu-nixos",
-    "rev": "1915b1eb423e67cdfcc5c5c2d02646f488451cf1",
-    "narHash": "sha256-rAZxVXtEMJxF7KW0OUutlgICsi4Ta5IK4y1fKQRssRU=",
-    "lastModified": 1797958822,
+    "rev": "a467be9d3f3d9c7876721ed05c4600c4ba2c0ee2",
+    "narHash": "sha256-7XMBgacGOnfGkUei5DP638rYoCS2z0axIJi8gqYKBOg=",
+    "lastModified": 1798032384,
     "public": true
   }
 }
