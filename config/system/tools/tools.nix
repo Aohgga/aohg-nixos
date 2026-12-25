@@ -15,6 +15,9 @@
     _7zz
   ];
 
-  aohg.persistence.home.directories = [ ".config/aohg-nixos" ];
+  aohg.persistence.home.directories = [
+    ".config/aohg-nixos"
+    ".config/fastfetch"
+  ];
 
 }
