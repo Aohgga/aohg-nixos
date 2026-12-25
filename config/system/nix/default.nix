@@ -17,8 +17,8 @@
       # <nixpkgs> 指向系统使用的 nixpkgs（NixOS 下由 channel/registry 提供；
       # 这里显式设置，保证 nix-shell -p / nix-build NIX_PATH 可用）。
       nix-path = "nixpkgs=${pkgs.path}";
+      # 输入由 npins 管理，不需要 flakes；nrs 仍使用 nix-command。
       experimental-features = [
-        "flakes"
         "nix-command"
       ];
       trusted-users = [
