@@ -19,7 +19,7 @@
 
   programs.ydotool.enable = true;
   hardware.uinput.enable = true;
-  users.users.aohg.extraGroups = [ "ydotool" ];
+  aohg.user.extraGroups = [ "ydotool" ];
 
   environment.systemPackages = [ pkgs.tb321fu-default-cursor ];
 }

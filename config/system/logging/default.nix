@@ -1,8 +1,8 @@
 # 共享：system/logging.nix（syslogd 日志轮转 + cron 任务）
 { config, lib, pkgs, ... }:
 let
-  user = config.users.users.aohg.name;
-  group = config.users.users.${user}.group;
+  user = config.aohg.user.name;
+  group = config.aohg.user.group;
 in
 {
   services.cron = {

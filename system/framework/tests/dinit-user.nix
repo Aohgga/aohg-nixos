@@ -14,11 +14,11 @@
       security.polkit.enable = true;
       services.seatd.enable = true;
 
-      users.users.aohg = {
+      users.users.tester = {
         isNormalUser = true;
         uid = 1000;
         group = "users";
-        home = "/home/aohg";
+        home = "/home/tester";
         shell = "/bin/sh";
         extraGroups = [
           "wheel"

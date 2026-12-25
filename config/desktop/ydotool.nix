@@ -3,5 +3,5 @@
 {
   programs.ydotool.enable = true;
   hardware.uinput.enable = true;
-  users.users.aohg.extraGroups = [ "ydotool" ];
+  aohg.user.extraGroups = [ "ydotool" ];
 }

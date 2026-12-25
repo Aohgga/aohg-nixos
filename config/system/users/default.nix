@@ -8,7 +8,7 @@
 {
   aohg.home.enable = true;
 
-  users.users.aohg = {
+  aohg.user = {
     isNormalUser = true;
     autoSubUidGidRange = true;
     uid = 1000;

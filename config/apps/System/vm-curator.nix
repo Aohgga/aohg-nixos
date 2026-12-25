@@ -1,7 +1,7 @@
 # 用户模块：vm-curator（包 + 设置）。
 { config, pkgs, ... }:
 let
-  home = config.users.users.${config.users.users.aohg.name}.home;
+  home = config.aohg.user.home;
 in
 {
   environment.systemPackages = [

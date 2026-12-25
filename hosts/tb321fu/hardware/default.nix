@@ -8,7 +8,7 @@
   ];
 
   aohg.services.hwclock.enable = true;
-  users.users.aohg.extraGroups = [
+  aohg.user.extraGroups = [
     "dialout"
   ];
 

@@ -46,7 +46,7 @@ in
   config =
     {
       services.cron.systemCronJobs = lib.mkAfter [
-        "0 9 * * 1 ${config.users.users.aohg.name} ${check}/bin/nixos-update-check"
+        "0 9 * * 1 ${config.aohg.user.name} ${check}/bin/nixos-update-check"
       ];
     };
 }

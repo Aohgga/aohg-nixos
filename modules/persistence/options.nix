@@ -1,7 +1,7 @@
 # 共享持久化接口：以 dinit 的写法为准。
 { config, lib, ... }:
 let
-  userName = config.users.users.aohg.name;
+  userName = config.aohg.user.name;
 in
 {
   options.aohg.persistence = {

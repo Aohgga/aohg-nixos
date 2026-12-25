@@ -2,5 +2,5 @@
 { config, ... }:
 {
   aohg.persistence.system.root = "/persistent";
-  aohg.persistence.home.root = "/persistent/home/${config.users.users.aohg.name}";
+  aohg.persistence.home.root = "/persistent/home/${config.aohg.user.name}";
 }

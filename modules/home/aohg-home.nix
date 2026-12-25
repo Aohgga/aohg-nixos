@@ -200,7 +200,7 @@ in
 
   config = lib.mkMerge [
     {
-      aohg.home.primaryUser = lib.mkDefault config.users.users.aohg.name;
+      aohg.home.primaryUser = lib.mkDefault config.aohg.user.name;
     }
     (lib.mkIf cfg.enable {
       assertions = lib.mapAttrsToList (user: u: {

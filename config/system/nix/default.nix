@@ -23,7 +23,7 @@
       ];
       trusted-users = [
         "root"
-        config.users.users.aohg.name
+        config.aohg.user.name
       ];
       auto-optimise-store = true;
       max-jobs = 4;

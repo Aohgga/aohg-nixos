@@ -159,7 +159,7 @@ in
     users.groups = {
       vboxusers.gid = config.ids.gids.vboxusers;
     };
-    users.users.aohg.extraGroups = [ "vboxusers" ];
+    aohg.user.extraGroups = [ "vboxusers" ];
 
     security.wrappers =
       let

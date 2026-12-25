@@ -30,7 +30,7 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.sessionVariables.SSH_AUTH_SOCK =
-      "/run/user/${toString config.users.users.aohg.uid}/gcr/ssh";
+      "/run/user/${toString config.aohg.user.uid}/gcr/ssh";
 
     dinit.userServices.ssh-agent = {
       type = "process";

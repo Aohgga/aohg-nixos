@@ -10,7 +10,7 @@ with subtest("turnstiled"):
 
 with subtest("login spawns a user dinit instance"):
     # opening a PAM session must make turnstiled start dinit --user
-    machine.succeed("su - aohg -c 'sleep 20' >/tmp/su.log 2>&1 &")
+    machine.succeed("su - tester -c 'sleep 20' >/tmp/su.log 2>&1 &")
     machine.wait_until_succeeds("test -S /run/user/1000/dinitctl", timeout=30)
     print(machine.succeed("dinitctl --socket-path /run/user/1000/dinitctl list"))
     machine.wait_until_succeeds("test -S /run/user/1000/bus", timeout=30)

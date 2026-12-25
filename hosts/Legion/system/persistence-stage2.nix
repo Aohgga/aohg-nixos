@@ -21,7 +21,7 @@
   '';
 
   dinit.stage2Commands = ''
-    home=${config.users.users.${config.users.users.aohg.name}.home}
+    home=${config.aohg.user.home}
     if [ -f ${config.aohg.persistence.home.root}/.gitconfig ] && [ ! -e "$home/.gitconfig" ]; then
       ln -s ${config.aohg.persistence.home.root}/.gitconfig "$home/.gitconfig"
     fi

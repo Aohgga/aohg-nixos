@@ -16,6 +16,7 @@
     ./system/network.nix
     ./system/update-notify.nix
     ./system/nrs.nix
+    ./users/aohg-user.nix
     ./home/aohg-home.nix
     ./age.nix
     ./services/misc/jellyfin.nix

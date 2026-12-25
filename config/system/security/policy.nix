@@ -1,7 +1,7 @@
 # 共享安全策略：polkit 规则、agenix secret 声明、PAM 环境、密钥环持久化。
 { config, lib, pkgs, ... }:
 let
-  user = config.users.users.aohg.name;
+  user = config.aohg.user.name;
 in
 {
   security.polkit.enable = true;

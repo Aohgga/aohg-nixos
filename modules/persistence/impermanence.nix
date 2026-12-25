@@ -7,7 +7,7 @@
 }:
 let
   cfg = config.aohg.persistence;
-  user = config.users.users.${config.users.users.aohg.name};
+  user = config.aohg.user;
   home = user.home;
   uid = toString user.uid;
   gid = toString (config.users.groups.${user.group}.gid);

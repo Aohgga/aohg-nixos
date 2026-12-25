@@ -228,7 +228,7 @@ wrappers → dbus → NM/polkit 全部拖死。
   session bus。
 
 登录密码：现在由 `dinit.stage2PreActivation` 从 agenix 密文解到
-`/run/agenix/user-password`（`users.users.aohg.passwordFile` 指向它）。
+`/run/agenix/user-password`（`aohg.user.hashedPasswordFile` 指向它）。
 `/persistent/secrets/user-password` 只剩离线回退，正常启动不依赖它。
 
 需要 root shell 调试时，在 boot entry 的 `options` 里加 `dinit.rescue`，stage-2

@@ -11,9 +11,9 @@
 }:
 let
   cfg = config.programs.droidloom;
-  userName = config.users.users.aohg.name;
-  userHome = config.users.users.${userName}.home;
-  groupName = config.users.users.${userName}.group;
+  userName = config.aohg.user.name;
+  userHome = config.aohg.user.home;
+  groupName = config.aohg.user.group;
   package = pkgs.droidloom.override { inherit (cfg) gapps; };
   dinitctl = "${config.dinit.package}/bin/dinitctl";
 
@@ -45,10 +45,10 @@ let
         exit 1
         ;;
     esac
-    if [ "$(${pkgs.coreutils}/bin/id -u)" = "${toString config.users.users.aohg.uid}" ]; then
+    if [ "$(${pkgs.coreutils}/bin/id -u)" = "${toString config.aohg.user.uid}" ]; then
       exec ${pkgs.coreutils}/bin/env \
         HOME=${lib.escapeShellArg userHome} USER=${userName} LOGNAME=${userName} \
-        XDG_RUNTIME_DIR=/run/user/${toString config.users.users.aohg.uid} \
+        XDG_RUNTIME_DIR=/run/user/${toString config.aohg.user.uid} \
         PATH=/usr/bin:/bin:/run/current-system/sw/bin \
         "$@"
     fi
@@ -56,7 +56,7 @@ let
       --reuid=${userName} --regid=${groupName} --init-groups \
       ${pkgs.coreutils}/bin/env \
         HOME=${lib.escapeShellArg userHome} USER=${userName} LOGNAME=${userName} \
-        XDG_RUNTIME_DIR=/run/user/${toString config.users.users.aohg.uid} \
+        XDG_RUNTIME_DIR=/run/user/${toString config.aohg.user.uid} \
         PATH=/usr/bin:/bin:/run/current-system/sw/bin \
         "$@"
   '';
