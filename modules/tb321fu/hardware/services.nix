@@ -2,15 +2,12 @@
 {
   lib,
   pkgs,
-  tb321fuSrc,
   ...
 }:
 let
-  sensors = import "${tb321fuSrc}/modules/hardware/tb321fu-sensors-package" { inherit pkgs; };
-  haptics = import "${tb321fuSrc}/modules/hardware/tb321fu-haptics-package" { inherit pkgs; };
-  sensorRules = pkgs.writeTextDir "lib/udev/rules.d/80-tb321fu-sensors.rules" (
-    builtins.readFile "${tb321fuSrc}/resources/hardware/udev/80-tb321fu-sensors.rules"
-  );
+  haptics = pkgs.tb321fu-haptics;
+  iioSensorProxy = pkgs.qcom-sns-iio-sensor-proxy;
+  qcomSnsInit = pkgs.tb321fu-sns-init;
 
   markBootSuccessful = pkgs.writeShellScript "tb321fu-mark-boot-successful" ''
     export PATH=${
@@ -39,15 +36,19 @@ let
 in
 {
   environment.systemPackages = [
-    sensors
+    pkgs.qcom-sns-libssc
+    pkgs.qcom-sns-hexagonrpc
+    iioSensorProxy
     haptics
   ];
 
-  services.dbus.packages = [ sensors ];
+  hardware.firmware = [ haptics ];
+
+  services.dbus.packages = [ iioSensorProxy ];
   services.udev.packages = [
-    sensors
+    pkgs.tb321fu-sensor-data
+    iioSensorProxy
     haptics
-    sensorRules
   ];
 
   dinit.services.tb321fu-gpu-devfreq = {
@@ -81,7 +82,7 @@ in
 
   dinit.services.qcom-sns-init = {
     type = "scripted";
-    command = "${sensors}/libexec/qcom-sns/qcom-sns-init";
+    command = "${qcomSnsInit}/bin/qcom-sns-init";
     depends-on = [
       "local-fs"
       "dbusd"
@@ -91,7 +92,7 @@ in
 
   dinit.services.iio-sensor-proxy = {
     type = "process";
-    command = "${sensors}/libexec/iio-sensor-proxy";
+    command = "${iioSensorProxy}/libexec/iio-sensor-proxy";
     depends-on = [
       "qcom-sns-init"
       "dbusd"

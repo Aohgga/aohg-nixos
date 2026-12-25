@@ -19,14 +19,12 @@
     ../../../config/apps/Terminal/fish.nix
     ../../../config/apps/System/luciole.nix
     ../../../config/apps/Terminal/yazi.nix
-    ../../../modules/tb321fu/apps/denial-apps.nix
     ../../../modules/tb321fu/apps/denial.nix
     ../../../modules/tb321fu/apps/droidloom.nix
     ../../../modules/tb321fu/apps/tb321fu-steam.nix
   ];
 
   programs.antimicrox.enable = true;
-  tb321fu.apps.denialApps.enable = true;
   programs.denial.enable = true;
   programs.droidloom.enable = true;
   programs.droidloom.gapps = true;

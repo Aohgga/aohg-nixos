@@ -41,10 +41,30 @@ let
     tb321fu-udev-hide-vendor-partitions = final.callPackage ./tb321fu/udev-hide-vendor-partitions { };
     denial = final.callPackage ./tb321fu/denial { pkgs = final; };
     droidloom = final.callPackage ./tb321fu/droidloom { pkgs = final; };
-    denial-apps = final.callPackage ./tb321fu/denial-apps-package { pkgs = final; };
-    braun = final.callPackage ./tb321fu/denial-apps-package/braun { pkgs = final; };
-    steinerd-bridge = import ./tb321fu/denial-apps-package/steinerd-bridge { pkgs = final; };
     tb321fu-steam = final.callPackage ./tb321fu/tb321fu-steam-package { };
+    # GUF296 的 TB321FU libcamera 0.7.1 源码快照；NixOS 0.8.0 缺少对焦与自定义 IPA。
+    libcamera = prev.libcamera.overrideAttrs (old: {
+      version = "0.7.1+tb321fu";
+      src = prev.fetchurl {
+        url = "https://raw.githubusercontent.com/GUF296/ubuntu-y700-build-ci/4cd7c263107d3ddb2f42e3776abf8b4b7a6d8d71/source/tb321fu-camera-rootfs-overlay/source/libcamera-producer/libcamera-source.tar.xz";
+        hash = "sha256-UynBxCQfO4TMgmWNQS9lj37It4Ty2mPmdC9iiAOXzT0=";
+      };
+      postPatch = (old.postPatch or "") + ''
+        sed -i '/#include <array>/a #include <climits>' src/libcamera/pipeline/simple/simple.cpp
+      '';
+    });
+    pipewire = prev.pipewire.override { libcamera = final.libcamera; };
+    qcom-sns-libssc = final.callPackage ./tb321fu/sensors/libssc.nix { };
+    qcom-sns-hexagonrpc = final.callPackage ./tb321fu/sensors/hexagonrpc.nix { };
+    qcom-sns-iio-sensor-proxy = final.callPackage ./tb321fu/sensors/iio-sensor-proxy.nix {
+      libssc = final.qcom-sns-libssc;
+    };
+    tb321fu-sensor-data = final.callPackage ./tb321fu/sensors/sensor-data.nix { };
+    tb321fu-sns-init = final.callPackage ./tb321fu/sensors/sns-init.nix {
+      hexagonrpc = final.qcom-sns-hexagonrpc;
+      sensorData = final.tb321fu-sensor-data;
+    };
+    tb321fu-haptics = final.callPackage ./tb321fu/haptics { };
   };
 in
 {
