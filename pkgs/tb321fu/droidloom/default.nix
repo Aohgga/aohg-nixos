@@ -13,16 +13,20 @@ let
     hash = "sha256-QHEqbrG8xFHIxL3SylspUfhF0EHEdGpLsqB7Mlm0lHM=";
   };
   runtimeArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-71-aarch64.pkg.tar.zst";
-    hash = "sha256-tGrn75MHQqm3cmxN7uH+y+vx8BmDAU+aDH/1jfRrFew=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-73-aarch64.pkg.tar.zst";
+    hash = "sha256-s+XbRGV4bEBKlPZ9ZgbkeikYo+EziHK53SuA8xR8D7Y=";
   };
   imageArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-71-aarch64.pkg.tar.zst";
-    hash = "sha256-BHnCKDdDKgAUBic9NzC9ZyegCvxBrmbdAmcySlepW88=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-73-aarch64.pkg.tar.zst";
+    hash = "sha256-lDowooyLqz8jP8MxvD2t7ftiJ7CMwM26geYpt4CrkXw=";
+  };
+  guiArchive = pkgs.fetchurl {
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gui-0.1.0-73-aarch64.pkg.tar.zst";
+    hash = "sha256-AHhJFQ+FM5SRcQR5xU86Azb8NUKRr+Ox4vKuz6XJ8Oc=";
   };
 
   # AArch64 Google apps package from the same upstream release (base/gapps
-  # stay at the 49 generation; runtime and image are 71).
+  # stay at the 49 generation; runtime, image and gui are 73).
   gappsArchive = pkgs.fetchurl {
     url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
     hash = "sha256-bGltF2d2358Ocm2gh9J4aeUsZ0jUN9z8JkUqkerw1og=";
@@ -30,7 +34,7 @@ let
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "droidloom";
-  version = "0.1.0-71";
+  version = "0.1.0-73";
   dontUnpack = true;
   dontStrip = true;
   dontPatchELF = true;
@@ -39,13 +43,15 @@ pkgs.stdenvNoCC.mkDerivation {
 
   # Upstream currently publishes the NixOS flake only for x86_64, while the
   # Arch Linux ARM packages are available for aarch64. Repackage that set for
-  # NixOS. The base package is 0.1.0-49 for aarch64; image/runtime are -71.
+  # NixOS. The base package is 0.1.0-49 for aarch64; image/runtime/gui are -73.
   nativeBuildInputs = with pkgs; [
     libarchive
     autoPatchelfHook
+    makeWrapper
   ];
 
   buildInputs = with pkgs; [
+    fontconfig
     glib
     libdrm
     libgbm
@@ -59,6 +65,7 @@ pkgs.stdenvNoCC.mkDerivation {
     wayland
   ];
   runtimeDependencies = with pkgs; [
+    fontconfig
     vulkan-loader
     wayland
   ];
@@ -67,7 +74,7 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preInstall
 
     mkdir -p $out
-    for archive in ${baseArchive} ${runtimeArchive} ${imageArchive} ${lib.optionalString gapps "${gappsArchive}"}; do
+    for archive in ${baseArchive} ${runtimeArchive} ${imageArchive} ${guiArchive} ${lib.optionalString gapps "${gappsArchive}"}; do
       ${pkgs.libarchive}/bin/bsdtar -xf "$archive" -C $out --strip-components=1 usr
     done
     chmod -R u+w $out
@@ -87,7 +94,8 @@ pkgs.stdenvNoCC.mkDerivation {
   '';
 
   postFixup = ''
-    autoPatchelf $out/bin $out/lib/droidloom/droidloom-package-helper
+    autoPatchelf $out/bin $out/lib/droidloom/droidloom-package-helper $out/bin/droidloom-gui
+    wrapProgram $out/bin/droidloom-gui --prefix PATH : "$out/bin"
   '';
 
   preFixup = ''
