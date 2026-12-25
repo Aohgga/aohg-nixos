@@ -1,4 +1,4 @@
-# 每周检查根 .tack 的 pin 漂移并发桌面通知；由 cron 调度。
+# 每周检查 npins 的 pin 漂移并发桌面通知；由 cron 调度。
 {
   config,
   lib,
@@ -10,10 +10,10 @@ let
     name = "nixos-update-check";
     runtimeInputs = with pkgs; [
       coreutils
-      git
-      gnugrep
+      jq
       libnotify
-      tack
+      nix
+      npins
     ];
     text = ''
       # cron 拉起时没有图形会话环境，手动补上（通知要走会话总线）。
@@ -28,13 +28,21 @@ let
 
       cd "''${REPO:-''${NRS_REPO:-$HOME/.config/aohg-nixos}}" || exit 0
 
-      if ! out=$(tack look 2>&1); then
+      lock=npins/sources.json
+      [ -f "$lock" ] || exit 0
+      tmp=$(mktemp)
+      trap 'rm -f "$tmp"' EXIT
+      cp "$lock" "$tmp"
+      if ! out=$(npins --lock-file "$tmp" update 2>&1); then
         notify-send -u critical "NixOS 更新检查失败" "$out" || true
         exit 0
       fi
-
-      # tack look 的未变化行是 "unchanged"，只匹配真正漂移的 pin。
-      drift=$(printf '%s\n' "$out" | grep -E '\(ahead\)|\(behind\)|: changed' || true)
+      drift=$(jq -r --slurpfile new "$tmp" '
+        .pins as $old |
+        $new[0].pins as $newpins |
+        (($old | keys) + ($newpins | keys) | unique)[] |
+        select(($old[.] // null) != ($newpins[.] // null))
+      ' "$lock" 2>/dev/null) || drift=""
       if [ -n "$drift" ]; then
         printf 'update available:\n%s\n' "$drift"
         notify-send "NixOS 有更新" "$drift" || true

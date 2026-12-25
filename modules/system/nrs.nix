@@ -77,7 +77,7 @@ let
     }
     {
       name = "update";
-      desc = "tack update + 更新本地包";
+      desc = "npins update + 更新本地包";
     }
     {
       name = "bump";
@@ -142,7 +142,7 @@ in
     nrs
     pkgs.nix-output-monitor
     pkgs.nix-update
-    pkgs.tack
+    pkgs.npins
 
     # fish 的 vendor 补全目录在系统 profile 下，放这里就不必再写一份 home 模块。
     (pkgs.writeTextDir "share/fish/vendor_completions.d/nrs.fish" (fishCompletions + "\n"))

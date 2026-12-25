@@ -116,7 +116,7 @@ usage() {
   nrs rollback           # 回滚到上一代
   nrs generations
   nrs diff               # 预览包变化
-  nrs update             # tack update + 本地包
+  nrs update             # npins update + 本地包
   nrs bump helium        # 只更新一个本地包
   nrs verify             # 装机后自检
   nrs gc                 # 清理旧代际
@@ -1057,11 +1057,8 @@ do_bump() {
 
 do_update() {
   local rc=0
-  # 用系统里的 tack（运行时依赖），TACK_NIX_CONF_TOKENS=1 复用
-  # nix.conf 里的 GitHub token（agenix 解出来的 /run/agenix/github-token）。
-  # tack 的 HTTP 库没启用 socks，all_proxy=socks5 会让它回退直连 codeload；
-  # 去掉 all_proxy 才会走 https_proxy（mihomo 的 HTTP 代理）。
-  ( cd "$dir/.." && unset all_proxy ALL_PROXY && TACK_NIX_CONF_TOKENS=1 tack update ) || rc=1
+  # npins 的 HTTP 客户端未启用 SOCKS 代理；去掉 all_proxy，改走 HTTPS_PROXY。
+  ( cd "$dir/.." && unset all_proxy ALL_PROXY && npins update ) || rc=1
   if load_updatable_pkgs; then
     BUMP_SHOW_HEADER=1
     bump_pkgs "${local_pkgs[@]}" || rc=1
@@ -1112,7 +1109,7 @@ do_doctor() {
   else
     echo "[✓] git 工作区干净"
   fi
-  for c in nix-build nix-instantiate tack; do
+  for c in nix-build nix-instantiate npins; do
     if command -v "$c" >/dev/null 2>&1; then echo "[✓] $c"; else echo "[✗] 缺少 $c" >&2; fail=1; fi
   done
   if command -v nom >/dev/null 2>&1; then echo "[✓] nom"; else echo "[!] 没有 nom（NRS_NOM=0 一样能用）"; fi

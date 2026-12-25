@@ -26,7 +26,7 @@ Legion、Mech、TB321FU 的 NixOS 配置，使用 dinit 作为 PID 1，不使用
 | `resources/` | 共享主题、补丁等静态数据 |
 | `secrets/` | agenix 密文；`agenix-rules.nix` 定义规则 |
 | `scripts/` | `nrs`、`check.sh`、`verify.sh`、`update-pkgs.nix`、`systemd-eval.nix` |
-| `.tack/` | nixpkgs、flake 输入等版本 pin |
+| `npins/` | nixpkgs、flake 输入等版本 pin |
 
 ### 主机、共享配置与模块
 
@@ -78,7 +78,7 @@ TB321FU 是 aarch64 主机。在 x86_64 上可以求值；构建它的 `bootFile
 | `nrs diff` | 比较当前系统和构建结果 |
 | `nrs check` | 只求值配置 |
 | `nrs verify` | 在当前系统上执行装机后自检 |
-| `nrs update` | 更新 `.tack` pin 和 `pkgs/updatable.txt` 中的本地包 |
+| `nrs update` | 更新 `npins` pin 和 `pkgs/updatable.txt` 中的本地包 |
 | `nrs bump [pkg…]` | 只更新指定的本地包 |
 | `nrs gc` | 清理旧 generation、`/boot` 和兼容的旧 store 路径 |
 | `nrs doctor` | 检查 `/boot`、挂载、secrets、代理和 PID 1 |

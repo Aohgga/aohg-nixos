@@ -6,7 +6,7 @@
   system ? builtins.currentSystem,
 }:
 let
-  inputs = import ../.tack;
+  inputs = import ../npins;
   pkgsFor = system: import inputs.nixpkgs.outPath {
     inherit system;
     config.allowUnfree = true;

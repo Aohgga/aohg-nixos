@@ -4,8 +4,8 @@
   outputs =
     { self }:
     let
-      sources = import ../../.tack;
-      lib = sources.nixpkgs.lib;
+      sources = import ../../npins;
+      lib = (import sources.nixpkgs.outPath { }).lib;
 
       systems = [
         "x86_64-linux"

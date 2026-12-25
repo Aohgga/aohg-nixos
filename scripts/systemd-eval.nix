@@ -1,7 +1,7 @@
 # 标准 NixOS 对当前已迁移配置的求值检查（不使用 dinit framework）。
 # 只覆盖不依赖 dinit/上游不存在选项的配置；aohg.home / aohg.persistence 是允许的例外。
 let
-  inputs = import ../.tack;
+  inputs = import ../npins;
   eval = import "${inputs.nixpkgs.outPath}/nixos/lib/eval-config.nix";
 
   allowedExceptions = { lib, ... }: {

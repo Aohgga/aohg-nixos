@@ -1,7 +1,7 @@
 { pkgs }:
 let
   dshPkgs = pkgs.extend (
-    import ((import ../../.tack).deepseek-harness.outPath + "/overlays/default.nix")
+    import ((import ../../npins).deepseek-harness.outPath + "/overlays/default.nix")
   );
 in
 dshPkgs.dsh.dsh.withProfiles {

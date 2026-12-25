@@ -2,7 +2,7 @@
 
 ## 版本来源
 
-- nixpkgs 和 flake 输入固定在 `.tack/pins.toml` + `.tack/pins.lock.json`，由 `tack update` 更新。
+- nixpkgs 和 flake 输入固定在 `npins/sources.json`，由 `npins update` 更新。
 - Dinit、turnstile、nixpkgs 中的软件版本跟随 nixpkgs pin。
 - 本地维护的包在 `pkgs/`，需要跟上游版本走的包列在 `pkgs/updatable.txt`，可用 `nrs bump <pkg>` 单独更新。
 - 未列入 `pkgs/updatable.txt` 的本地预编译包（例如 TB321FU 的 `denial`、`droidloom`）不会随 `nrs update` 自动更新；需要按上游 release 手动更新版本、各个 tarball URL 和哈希。
@@ -11,7 +11,7 @@
 ## 常规流程
 
 ```sh
-nrs update          # tack update + 更新 pkgs/updatable.txt 中的本地包 + 求值
+nrs update          # npins update + 更新 pkgs/updatable.txt 中的本地包 + 求值
 nrs check           # 只求值，不构建
 nrs plan            # 构建并预览 switch 会启停/重启哪些服务
 nrs build           # 构建启动文件

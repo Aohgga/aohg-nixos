@@ -1,6 +1,6 @@
 { pkgs }:
 let
-  inputs = import ../../.tack;
+  inputs = import ../../npins;
   dshSrc = inputs.deepseek-harness.outPath;
   nixkitsSrc = inputs.nixkits.outPath;
 

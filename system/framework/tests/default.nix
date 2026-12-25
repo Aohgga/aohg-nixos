@@ -14,7 +14,7 @@
 {
   pkgs ?
     let
-      sources = import ../../../.tack;
+      sources = import ../../../npins;
     in
     import sources.nixpkgs.outPath { },
 

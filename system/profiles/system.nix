@@ -10,7 +10,7 @@
   system ? builtins.currentSystem,
 }:
 let
-  sources = import ../../.tack;
+  sources = import ../../npins;
   # libbpf-sys 在 aarch64 上用 GCC 16 编译 vendored C 失败；与平板 host 的
   # systemd 配置使用同一套 LLVM 工具链修正。
   aarch64ScxOverlay = final: prev: {

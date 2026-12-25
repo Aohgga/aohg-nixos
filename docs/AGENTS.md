@@ -16,7 +16,7 @@
 | 共享主题、补丁等静态资源 | `resources/` |
 | agenix 密文 | `secrets/` |
 | 维护、检查和更新脚本 | `scripts/` |
-| 版本 pin | `.tack/` |
+| 版本 pin | `npins/` |
 
 `hosts/<Host>/` 固定按 `apps/`、`desktop/`、`system/`、`hardware/` 分类，入口是 `default.nix`。根 `config/` 只按 `apps/`、`desktop/`、`system/` 分类，没有 `hardware/`。`modules/tb321fu/` 存放 TB321FU 专属模块定义。
 
@@ -43,8 +43,8 @@
 
 - 包定义、`overrideAttrs`、补丁和生成包必须放在 `pkgs/`；不要写进 `hosts/` 或 `config/`。配置层只接受 `environment.systemPackages` 或 `pkgs.<name>` 这类包使用声明。
 - 托管在 `pkgs/updatable.txt` 的本地包通过 `nrs update` 或 `nrs bump <pkg>` 更新。包目录可以带 `nix-update.args`。
-- `nrs update` 还会运行 `tack update`；`nrs bump` 只更新指定的本地包。
-- 依赖 nixpkgs 的包随 `.tack` 的 nixpkgs pin 更新。修改 nixpkgs 包的补丁或 override 也要放在 `pkgs/`，不要为了“统一”移进配置层。
+- `nrs update` 还会运行 `npins update`；`nrs bump` 只更新指定的本地包。
+- 依赖 nixpkgs 的包随 `npins` 的 nixpkgs pin 更新。修改 nixpkgs 包的补丁或 override 也要放在 `pkgs/`，不要为了“统一”移进配置层。
 - 当前在 `config/` 或 `hosts/` 中仍存在历史遗留的包 override/生成脚本，其迁移状态记录在 [STATUS.md](./STATUS.md)；不要继续新增此类代码。
 - 本地包版本变化要复查构建和 `nrs check`，不要只改版本号。
 
