@@ -1,0 +1,127 @@
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -63,6 +63,7 @@
+  * get scored. This is frame/statistics based, not a wall-clock sleep.
+  */
+ static constexpr unsigned int kAfSettleStatsFrames = 2;
++static constexpr unsigned int kAfContinuousRescanFrames = 60;
+ 
+ static unsigned int y700PathPriority(const std::string &sensor,
+ 				     const std::string &entity)
+@@ -425,6 +426,7 @@
+ 	std::unique_ptr<SoftwareIsp> swIsp_;
+ 	float lensPosition_;
+ 	bool afAutoMode_;
++	bool afContinuousMode_;
+ 	int32_t afState_;
+ 	enum class AfScanPhase {
+ 		Idle,
+@@ -437,6 +439,7 @@
+ 	unsigned int afSettleFrames_;
+ 	int32_t afBestPosition_;
+ 	int32_t afBestFoM_;
++	unsigned int afRescanFrames_;
+ 	std::vector<CameraFlash *> flashes_;
+ 	int32_t flashMode_;
+ 	int32_t flashState_;
+@@ -567,10 +570,10 @@
+ 				   unsigned int numStreams,
+ 				   MediaEntity *sensor)
+ 	: Camera::Private(pipe), streams_(numStreams), rawStream_(nullptr)
+-	  , lensPosition_(0.0f), afAutoMode_(false),
++	  , lensPosition_(0.0f), afAutoMode_(false), afContinuousMode_(false),
+ 	  afState_(controls::AfStateIdle), afScanPhase_(AfScanPhase::Idle),
+ 	  afScanIndex_(0), afSettleFrames_(0), afBestPosition_(0),
+-	  afBestFoM_(-1), flashMode_(controls::draft::FlashModeOff),
++	  afBestFoM_(-1), afRescanFrames_(0), flashMode_(controls::draft::FlashModeOff),
+ 	  flashState_(controls::draft::FlashStateOff), flashIntensity_(0),
+ 		  flashTorchIntensity_(0), flashTimeout_(0)
+ 	{
+@@ -1211,8 +1214,10 @@
+ 
+ 	ControlList frameMetadata(metadata);
+ 	if (sensor_->focusLens()) {
+-		frameMetadata.set(controls::AfMode, afAutoMode_ ?
+-				  controls::AfModeAuto : controls::AfModeManual);
++		frameMetadata.set(controls::AfMode,
++				  afContinuousMode_ ? controls::AfModeContinuous :
++				  afAutoMode_ ? controls::AfModeAuto :
++				  controls::AfModeManual);
+ 		frameMetadata.set(controls::AfState, afState_);
+ 		frameMetadata.set(controls::LensPosition, lensPosition_);
+ 		advanceAfScan(metadata);
+@@ -1513,9 +1518,21 @@
+ 
+ 	const auto &afMode = requestControls.get(controls::AfMode);
+ 	if (afMode.has_value()) {
+-		afAutoMode_ = afMode.value() == controls::AfModeAuto;
+-		if (!afAutoMode_)
++		const bool continuous = afMode.value() == controls::AfModeContinuous;
++		const bool autoMode = afMode.value() == controls::AfModeAuto || continuous;
++
++		if (autoMode != afAutoMode_ || continuous != afContinuousMode_) {
++			afAutoMode_ = autoMode;
++			afContinuousMode_ = continuous;
++
++			/*
++			 * Current PipeWire libcamera sources select Continuous mode
++			 * without sending an explicit trigger.
++			 */
+ 			cancelAfScan();
++			if (continuous)
++				startAfScan();
++		}
+ 	}
+ 
+ 	const auto &afTrigger = requestControls.get(controls::AfTrigger);
+@@ -1532,6 +1549,7 @@
+ 
+ 	cancelAfScan();
+ 	afAutoMode_ = false;
++	afContinuousMode_ = false;
+ 	afState_ = controls::AfStateIdle;
+ 	setLensPosition(static_cast<int32_t>(lensPosition.value() + 0.5f));
+ }
+@@ -1577,6 +1595,7 @@
+ 	afBestPosition_ = static_cast<int32_t>(lensPosition_ + 0.5f);
+ 	afScanPhase_ = AfScanPhase::Coarse;
+ 	afState_ = controls::AfStateScanning;
++	afRescanFrames_ = 0;
+ 	setLensPosition(afScanPositions_[afScanIndex_]);
+ }
+ 
+@@ -1585,6 +1604,7 @@
+ 	afScanPositions_.clear();
+ 	afScanIndex_ = 0;
+ 	afSettleFrames_ = 0;
++	afRescanFrames_ = 0;
+ 	afScanPhase_ = AfScanPhase::Idle;
+ 	if (afState_ == controls::AfStateScanning)
+ 		afState_ = controls::AfStateIdle;
+@@ -1592,8 +1612,17 @@
+ 
+ void SimpleCameraData::advanceAfScan(const ControlList &metadata)
+ {
+-	if (afScanPhase_ == AfScanPhase::Idle)
++	if (afScanPhase_ == AfScanPhase::Idle) {
++		if (afContinuousMode_ &&
++		    (afState_ == controls::AfStateFocused ||
++		     afState_ == controls::AfStateFailed)) {
++			if (afRescanFrames_)
++				afRescanFrames_--;
++			if (!afRescanFrames_)
++				startAfScan();
++		}
+ 		return;
++	}
+ 
+ 	const auto &focusFoM = metadata.get(controls::FocusFoM);
+ 	if (!focusFoM.has_value())
+@@ -1643,6 +1672,7 @@
+ 	afScanPositions_.clear();
+ 	afScanIndex_ = 0;
+ 	afSettleFrames_ = 0;
++	afRescanFrames_ = kAfContinuousRescanFrames;
+ }
+ 
+ /* Retrieve all source pads connected to a sink pad through active routes. */

@@ -50,6 +50,9 @@ let
         url = "https://raw.githubusercontent.com/GUF296/ubuntu-y700-build-ci/4cd7c263107d3ddb2f42e3776abf8b4b7a6d8d71/source/tb321fu-camera-rootfs-overlay/source/libcamera-producer/libcamera-source.tar.xz";
         hash = "sha256-UynBxCQfO4TMgmWNQS9lj37It4Ty2mPmdC9iiAOXzT0=";
       };
+      patches = (old.patches or [ ]) ++ [
+        ./tb321fu/camera/0001-simple-support-continuous-autofocus.patch
+      ];
       postPatch = (old.postPatch or "") + ''
         sed -i '/#include <array>/a #include <climits>' src/libcamera/pipeline/simple/simple.cpp
       '';
