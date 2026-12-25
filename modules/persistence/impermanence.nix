@@ -47,7 +47,33 @@ let
         mode = p.mode;
       }
   ) (lib.unique cfg.home.directories);
-  homeFiles = map (p: { path = p; }) (lib.unique cfg.home.files);
+  homeDirPaths = map (e: e.path) homeDirs;
+  homeFiles = map (p: { path = p.file; method = p.method; }) (lib.unique cfg.home.files);
+  homeFilePaths = map (e: e.path) homeFiles;
+  boundHomeFiles = lib.filter (e: e.method == "bind") homeFiles;
+  symlinkHomeFiles = lib.filter (e: e.method == "symlink") homeFiles;
+
+  # A persisted directory and any path below it cannot both be declared:
+  # the child would be either redundant or, for a symlinked file, a
+  # self-reference through the directory's bind mount.
+  homePathAssertions = lib.concatMap (
+    parent:
+    lib.concatMap (
+      child:
+      lib.optional (child != parent && lib.hasPrefix "${parent}/" child) {
+        assertion = false;
+        message = "aohg.persistence.home: `${parent}` 已持久化，不能再持久化其子路径 `${child}`。";
+      }
+    ) (homeFilePaths ++ homeDirPaths)
+  ) homeDirPaths;
+
+  homeFileMethodConflicts = lib.concatMap (
+    entries:
+    lib.optional (lib.length entries > 1) {
+      assertion = false;
+      message = "aohg.persistence.home: 同一文件被多次持久化：`${(builtins.head entries).path}`。";
+    }
+  ) (lib.attrValues (lib.groupBy (e: e.path) homeFiles));
 
   systemBinds = map (e: {
     name = e.path;
@@ -70,8 +96,7 @@ let
       source = homeRoot + "/" + e.path;
       target = home + "/" + e.path;
     };
-  }) homeFiles;
-
+  }) boundHomeFiles;
   parentPrefixes =
     root: rel:
     let
@@ -131,6 +156,22 @@ let
     fi
   '') homeFiles;
 
+  homeFileLinks = lib.concatMapStrings (e: let
+      linkPath = home + "/" + e.path;
+      sourcePath = homeRoot + "/" + e.path;
+    in ''
+      if [ -L ${lib.escapeShellArg linkPath} ] &&
+         [ "$(readlink -f ${lib.escapeShellArg linkPath})" = ${lib.escapeShellArg sourcePath} ]; then
+        :
+      elif [ -e ${lib.escapeShellArg linkPath} ] || [ -L ${lib.escapeShellArg linkPath} ]; then
+        echo "dinit-persistence: ${linkPath} already exists; skipping symlink" >/dev/console
+      else
+        ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname ${lib.escapeShellArg linkPath})"
+        ${pkgs.coreutils}/bin/ln -s ${lib.escapeShellArg sourcePath} ${lib.escapeShellArg linkPath}
+        ${pkgs.coreutils}/bin/chown -h ${userOwner} ${lib.escapeShellArg linkPath} 2>/dev/null || true
+      fi
+    '') symlinkHomeFiles;
+
   persistenceSetup = pkgs.writeShellScript "dinit-persistence-setup" ''
     set -eu
     export PATH=${lib.makeBinPath [ pkgs.coreutils ]}
@@ -147,6 +188,7 @@ let
     ${installDirs uid gid "0755" [ home ]}
     ${homeDirsByMode}
     ${homeFileSetup}
+    ${homeFileLinks}
   '';
 
   dinitConfig = {
@@ -155,12 +197,16 @@ let
       (lib.listToAttrs (homeBinds ++ homeFileBinds))
     ];
 
-    # File binds need their type known before the source exists; otherwise the
-    # initrd's generic bind handler creates a directory for e.g. .gitconfig.
-    dinit.initrd.bindFiles = map (e: home + "/" + e.path) homeFiles;
+    # File bind mounts need their type known before the source exists;
+    # otherwise the initrd's generic bind handler creates a directory for e.g.
+    # .gitconfig.  Symlinked files are created in persistenceSetup below.
+    dinit.initrd.bindFiles = map (e: home + "/" + e.path) boundHomeFiles;
 
-    # Create persistent sources and target parents before dinit/tmpfiles run,
-    # matching nix-community/impermanence's activation-time directory setup.
+    assertions = homePathAssertions ++ homeFileMethodConflicts;
+
+    # Create persistent sources, target parents and file symlinks before
+    # dinit/tmpfiles run, matching nix-community/impermanence's
+    # activation-time directory setup.
     dinit.stage2PreActivation = ''
       if ! ${persistenceSetup} >/run/persistence-setup.log 2>&1; then
         ${pkgs.coreutils}/bin/touch /run/boot/persistence-setup.failed

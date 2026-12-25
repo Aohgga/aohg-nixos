@@ -13,5 +13,7 @@
     ".local/share/nvim"
     ".local/state/nvim"
   ];
-  aohg.persistence.home.files = [ ".gitconfig" ];
+  aohg.persistence.home.files = [
+    { file = ".gitconfig"; method = "symlink"; }
+  ];
 }

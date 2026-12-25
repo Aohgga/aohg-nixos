@@ -32,7 +32,7 @@
 | `system/locale/i18n.nix` | ✅ | `zh_CN.UTF-8` |
 | `system/network/networking.nix` | ✅ | NetworkManager、nftables、openresolv（替代 systemd-resolved） |
 | `system/network/proxy.nix` | ✅ | mihomo + `http_proxy`/`https_proxy`/`all_proxy`/`no_proxy` |
-| `system/persistence/aohg.nix` | 🟡 | stage-2 bind 持久化；不是完整 impermanence |
+| `system/persistence/aohg.nix` | 🟡 | stage-2 持久化（目录 bind，单文件 bind/symlink）；不是完整 impermanence |
 | `system/persistence/impermanence.nix` | 🟡 | 同上 |
 | `system/persistence/btrfs-wipe.nix` | ✅ | Mech 和 TB321FU 在 initrd 挂载 root 前执行 wipe；Legion 不用 btrfs |
 | `system/security/agenix.nix` | ✅ | 原生 dinit agenix（pre-activation + agenix 服务） |
@@ -159,7 +159,7 @@
 
 - journald 语义：已有 `syslogd` + 每服务文件日志，但没有 `journalctl`（结构化/按 unit 过滤/coredump）。
 - `recovery`/`single` target：有 rescue 参数和手动服务入口，但没有完整 target。
-- 完整 impermanence（目前是 bind 子集）。
+- 完整 impermanence（目前是目录 bind、单文件 bind/symlink 子集）。
 - home 文件由 dinit 树自己的 `aohg.home`（`local/home.nix`）部署，不依赖 hjem。
 - keyring 的 ssh 组件已通过 gnome-keyring PAM 和 `SSH_AUTH_SOCK` 启动。
 - `autoSubIdRange` 已开启（`local/user.nix`），`/etc/subuid`、`/etc/subgid` 会生成。

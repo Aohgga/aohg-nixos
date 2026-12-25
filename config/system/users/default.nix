@@ -81,9 +81,6 @@
     "Music"
     "Pictures"
     "Videos"
-    ".config"
-    ".local/share"
-    ".local/state"
   ];
 
   aohg.persistence.system.directories = [

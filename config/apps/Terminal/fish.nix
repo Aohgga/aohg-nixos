@@ -7,9 +7,9 @@
   };
 
   aohg.persistence.home.files = [
-    ".bash_history"
-    ".bashrc"
-    ".bash_profile"
+    { file = ".bash_history"; method = "symlink"; }
+    { file = ".bashrc"; method = "symlink"; }
+    { file = ".bash_profile"; method = "symlink"; }
   ];
   aohg.home.xdg.config.files."fish/config.fish".text = ''
     function fish_greeting

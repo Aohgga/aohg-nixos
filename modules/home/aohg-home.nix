@@ -207,7 +207,9 @@ in
         assertion =
           let
             deployed = builtins.attrNames (userFiles u);
-            persistedFiles = config.aohg.persistence.home.files;
+            persistedFiles = map (
+              p: if builtins.isString p then p else p.file
+            ) config.aohg.persistence.home.files;
             persistedDirs = map (
               p: if builtins.isString p then p else p.directory
             ) config.aohg.persistence.home.directories;

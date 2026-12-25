@@ -48,7 +48,7 @@
 ## 持久化
 
 - 保留 `aohg.persistence.{system,home}.{directories,files}` 接口。
-- 持久化实现使用 bind mount；Mech/TB321FU 的 btrfs wipe 在 initrd 挂载 root 前执行。
+- 持久化目录使用 bind mount，单文件可选 bind mount 或 symlink；父目录与其子路径不能同时声明。Mech/TB321FU 的 btrfs wipe 在 initrd 挂载 root 前执行。
 - 主机持久化根和策略在 `hosts/<Host>/system/persistence.nix`；持久化目录/文件在 `config/` 或 `hosts/` 中声明，模块只提供实现。
 - `/nix` 和其下的 store 在关机阶段通常只能 remount 只读；完整卸载仍受运行中的 plymouth/dinit helper 限制。
 

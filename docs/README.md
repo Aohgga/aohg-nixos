@@ -109,7 +109,7 @@ TB321FU 是 aarch64 主机。在 x86_64 上可以求值；构建它的 `bootFile
 
 ### 持久化与 home
 
-持久化目录和文件通过 `aohg.persistence.{home,system}` 在 `config/` 或 `hosts/` 中声明；实现使用 bind mount 和 btrfs wipe，模块只提供实现和选项。主机自己的持久化根、系统路径及持久化策略在 `hosts/<Host>/system/persistence.nix` 声明。
+持久化目录和文件通过 `aohg.persistence.{home,system}` 在 `config/` 或 `hosts/` 中声明；目录使用 bind mount，单文件可选 bind mount 或 symlink（通过 `method` 指定）。同一目录与其子路径不能同时声明，求值时会由断言拒绝。实现配合 btrfs wipe，模块只提供实现和选项。主机自己的持久化根、系统路径及持久化策略在 `hosts/<Host>/system/persistence.nix` 声明。
 
 用户 home 文件由 `aohg.home` 部署。应用自己的 home 配置登记在应用模块中；主机只在必要处声明主机级路径。
 

@@ -74,8 +74,8 @@ in
     ".local/share/fonts"
   ];
   aohg.persistence.home.files = [
-    ".config/mimeapps.list"
-    ".local/share/recently-used.xbel"
+    { file = ".config/mimeapps.list"; method = "symlink"; }
+    { file = ".local/share/recently-used.xbel"; method = "symlink"; }
   ];
 
 

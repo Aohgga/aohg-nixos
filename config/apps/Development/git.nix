@@ -1,5 +1,7 @@
 { pkgs, ... }:
 {
   environment.systemPackages = with pkgs; [ git ];
-  aohg.persistence.home.files = [ ".gitconfig" ];
+  aohg.persistence.home.files = [
+    { file = ".gitconfig"; method = "symlink"; }
+  ];
 }

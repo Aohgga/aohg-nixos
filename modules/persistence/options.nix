@@ -38,9 +38,30 @@ in
       description = "持久化的 home 相对目录（可带 mode）。";
     };
     home.files = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
+      type = lib.types.listOf (
+        lib.types.coercedTo lib.types.str (f: { file = f; }) (
+          lib.types.submodule {
+            options = {
+              file = lib.mkOption {
+                type = lib.types.str;
+                description = "持久化的 home 相对文件。";
+              };
+              method = lib.mkOption {
+                type = lib.types.enum [ "bind" "symlink" ];
+                default = "bind";
+                description = "单文件持久化方式：bind mount 或 symlink。";
+              };
+            };
+          }
+        )
+      );
       default = [ ];
-      description = "持久化的 home 相对文件。";
+      description = ''
+        Persisted home-relative files.  An entry may be a path string or
+        `{ file = "..."; method = "bind" | "symlink"; }`; strings default to
+        `bind`.  A persisted directory and a path below it may not both be
+        declared.
+      '';
     };
     btrfs.wipe = lib.mkOption {
       type = lib.types.listOf (
