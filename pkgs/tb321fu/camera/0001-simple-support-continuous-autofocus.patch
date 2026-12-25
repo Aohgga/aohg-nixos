@@ -1,16 +1,17 @@
 --- a/src/libcamera/pipeline/simple/simple.cpp
 +++ b/src/libcamera/pipeline/simple/simple.cpp
-@@ -63,6 +63,9 @@
+@@ -63,6 +63,10 @@
   * get scored. This is frame/statistics based, not a wall-clock sleep.
   */
  static constexpr unsigned int kAfSettleStatsFrames = 2;
 +static constexpr unsigned int kAfLowFoMFrames = 3;
 +static constexpr unsigned int kAfFocusSettleStatsFrames = 2;
 +static constexpr unsigned int kAfFailedRetryFrames = 30;
++static constexpr unsigned int kAfTriggerDelayFrames = 15;
  
  static unsigned int y700PathPriority(const std::string &sensor,
  				     const std::string &entity)
-@@ -425,6 +428,7 @@
+@@ -425,6 +429,7 @@
  	std::unique_ptr<SoftwareIsp> swIsp_;
  	float lensPosition_;
  	bool afAutoMode_;
@@ -18,17 +19,19 @@
  	int32_t afState_;
  	enum class AfScanPhase {
  		Idle,
-@@ -437,6 +441,9 @@
+@@ -437,6 +442,11 @@
  	unsigned int afSettleFrames_;
  	int32_t afBestPosition_;
  	int32_t afBestFoM_;
 +	unsigned int afLowFoMFrames_;
 +	unsigned int afFocusSettleFrames_;
 +	unsigned int afRetryFrames_;
++	bool afTriggerPending_;
++	unsigned int afTriggerDelayFrames_;
  	std::vector<CameraFlash *> flashes_;
  	int32_t flashMode_;
  	int32_t flashState_;
-@@ -567,10 +574,11 @@
+@@ -567,10 +577,12 @@
  				   unsigned int numStreams,
  				   MediaEntity *sensor)
  	: Camera::Private(pipe), streams_(numStreams), rawStream_(nullptr)
@@ -38,11 +41,12 @@
  	  afScanIndex_(0), afSettleFrames_(0), afBestPosition_(0),
 -	  afBestFoM_(-1), flashMode_(controls::draft::FlashModeOff),
 +	  afBestFoM_(-1), afLowFoMFrames_(0), afFocusSettleFrames_(0),
-+	  afRetryFrames_(0), flashMode_(controls::draft::FlashModeOff),
++	  afRetryFrames_(0), afTriggerPending_(false), afTriggerDelayFrames_(0),
++	  flashMode_(controls::draft::FlashModeOff),
  	  flashState_(controls::draft::FlashStateOff), flashIntensity_(0),
  		  flashTorchIntensity_(0), flashTimeout_(0)
  	{
-@@ -1211,8 +1219,10 @@
+@@ -1211,8 +1223,10 @@
  
  	ControlList frameMetadata(metadata);
  	if (sensor_->focusLens()) {
@@ -55,7 +59,7 @@
  		frameMetadata.set(controls::AfState, afState_);
  		frameMetadata.set(controls::LensPosition, lensPosition_);
  		advanceAfScan(metadata);
-@@ -1513,9 +1523,21 @@
+@@ -1513,17 +1527,32 @@
  
  	const auto &afMode = requestControls.get(controls::AfMode);
  	if (afMode.has_value()) {
@@ -79,7 +83,21 @@
  	}
  
  	const auto &afTrigger = requestControls.get(controls::AfTrigger);
-@@ -1532,6 +1554,7 @@
+ 	if (afTrigger.has_value()) {
+-		if (afTrigger.value() == controls::AfTriggerStart && afAutoMode_)
+-			startAfScan();
+-		else if (afTrigger.value() == controls::AfTriggerCancel)
++		if (afTrigger.value() == controls::AfTriggerStart && afAutoMode_) {
++			cancelAfScan();
++			afTriggerPending_ = true;
++			afTriggerDelayFrames_ = kAfTriggerDelayFrames;
++		} else if (afTrigger.value() == controls::AfTriggerCancel) {
+ 			cancelAfScan();
++		}
+ 	}
+ 
+ 	const auto &lensPosition = requestControls.get(controls::LensPosition);
+@@ -1532,6 +1561,7 @@
  
  	cancelAfScan();
  	afAutoMode_ = false;
@@ -87,31 +105,43 @@
  	afState_ = controls::AfStateIdle;
  	setLensPosition(static_cast<int32_t>(lensPosition.value() + 0.5f));
  }
-@@ -1577,6 +1600,9 @@
+@@ -1577,6 +1607,11 @@
  	afBestPosition_ = static_cast<int32_t>(lensPosition_ + 0.5f);
  	afScanPhase_ = AfScanPhase::Coarse;
  	afState_ = controls::AfStateScanning;
 +	afLowFoMFrames_ = 0;
 +	afFocusSettleFrames_ = 0;
 +	afRetryFrames_ = 0;
++	afTriggerPending_ = false;
++	afTriggerDelayFrames_ = 0;
  	setLensPosition(afScanPositions_[afScanIndex_]);
  }
  
-@@ -1585,6 +1611,9 @@
+@@ -1585,6 +1620,11 @@
  	afScanPositions_.clear();
  	afScanIndex_ = 0;
  	afSettleFrames_ = 0;
 +	afLowFoMFrames_ = 0;
 +	afFocusSettleFrames_ = 0;
 +	afRetryFrames_ = 0;
++	afTriggerPending_ = false;
++	afTriggerDelayFrames_ = 0;
  	afScanPhase_ = AfScanPhase::Idle;
  	if (afState_ == controls::AfStateScanning)
  		afState_ = controls::AfStateIdle;
-@@ -1592,8 +1621,30 @@
+@@ -1592,8 +1632,38 @@
  
  void SimpleCameraData::advanceAfScan(const ControlList &metadata)
  {
 -	if (afScanPhase_ == AfScanPhase::Idle)
++	if (afTriggerPending_) {
++		if (afTriggerDelayFrames_ > 0)
++			afTriggerDelayFrames_--;
++		if (afTriggerDelayFrames_ == 0)
++			startAfScan();
+ 		return;
++	}
++
 +	if (afScanPhase_ == AfScanPhase::Idle) {
 +		if (afContinuousMode_ &&
 +		    afState_ == controls::AfStateFocused) {
@@ -134,12 +164,12 @@
 +			if (++afRetryFrames_ >= kAfFailedRetryFrames)
 +				startAfScan();
 +		}
- 		return;
++		return;
 +	}
  
  	const auto &focusFoM = metadata.get(controls::FocusFoM);
  	if (!focusFoM.has_value())
-@@ -1643,6 +1694,9 @@
+@@ -1643,6 +1713,9 @@
  	afScanPositions_.clear();
  	afScanIndex_ = 0;
  	afSettleFrames_ = 0;

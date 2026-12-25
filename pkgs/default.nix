@@ -52,12 +52,17 @@ let
       };
       patches = (old.patches or [ ]) ++ [
         ./tb321fu/camera/0001-simple-support-continuous-autofocus.patch
+        ./tb321fu/camera/0002-increase-af-stats-rate.patch
       ];
       postPatch = (old.postPatch or "") + ''
         sed -i '/#include <array>/a #include <climits>' src/libcamera/pipeline/simple/simple.cpp
       '';
     });
-    tb321fu-pipewire = prev.pipewire.override { libcamera = final.tb321fu-libcamera; };
+    tb321fu-pipewire = (prev.pipewire.override { libcamera = final.tb321fu-libcamera; }).overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        ./tb321fu/camera/0003-pipewire-auto-af-trigger.patch
+      ];
+    });
     tb321fu-wireplumber = prev.wireplumber.override {
       pipewire = final.tb321fu-pipewire;
       enableDocs = false;

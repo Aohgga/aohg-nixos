@@ -1,0 +1,29 @@
+--- a/spa/plugins/libcamera/libcamera-source.cpp
++++ b/spa/plugins/libcamera/libcamera-source.cpp
+@@ -211,18 +211,20 @@
+ void setup_initial_controls(const ControlInfoMap& ctrl_infos, ControlList& ctrls)
+ {
+ 	/* Libcamera recommends cameras default to manual focus mode, but we don't
+-	 * expose any focus controls.  So, specifically enable autofocus on
+-	 * cameras which support it. */
++	 * expose any focus controls.  Select one-shot autofocus and trigger it. */
+ 	auto af_it = ctrl_infos.find(libcamera::controls::AF_MODE);
+ 	if (af_it != ctrl_infos.end()) {
+ 		const ControlInfo &ctrl_info = af_it->second;
+-		auto is_af_continuous = [](const ControlValue &value) {
+-			return value.get<int32_t>() == libcamera::controls::AfModeContinuous;
++		auto is_af_auto = [](const ControlValue &value) {
++			return value.get<int32_t>() == libcamera::controls::AfModeAuto;
+ 		};
+ 		if (std::any_of(ctrl_info.values().begin(),
+-		    ctrl_info.values().end(), is_af_continuous)) {
++		    ctrl_info.values().end(), is_af_auto)) {
+ 			ctrls.set(libcamera::controls::AF_MODE,
+-					libcamera::controls::AfModeContinuous);
++					libcamera::controls::AfModeAuto);
++			if (ctrl_infos.find(libcamera::controls::AF_TRIGGER) != ctrl_infos.end())
++				ctrls.set(libcamera::controls::AF_TRIGGER,
++						libcamera::controls::AfTriggerStart);
+ 		}
+ 	}
+ 
