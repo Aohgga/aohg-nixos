@@ -41,6 +41,7 @@ let
     tb321fu-udev-hide-vendor-partitions = final.callPackage ./tb321fu/udev-hide-vendor-partitions { };
     denial = final.callPackage ./tb321fu/denial { pkgs = final; };
     droidloom = final.callPackage ./tb321fu/droidloom { pkgs = final; };
+    bolttorrent = final.callPackage ./bolttorrent { };
     denial-apps = final.callPackage ./tb321fu/denial-apps-package { pkgs = final; };
     braun = final.callPackage ./tb321fu/denial-apps-package/braun { pkgs = final; };
     steinerd-bridge = import ./tb321fu/denial-apps-package/steinerd-bridge { pkgs = final; };

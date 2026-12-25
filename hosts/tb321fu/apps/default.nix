@@ -9,6 +9,7 @@
     ../../../config/apps/Terminal/elyterminal.nix
     ../../../config/apps/Network/localsend.nix
     ../../../config/apps/Network/helium.nix
+    ../../../config/apps/Network/bolttorrent.nix
     ../../../config/apps/Development/git.nix
     ../../../config/apps/Development/neovim.nix
     ../../../config/apps/Graphics/swayimg.nix
