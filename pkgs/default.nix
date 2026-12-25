@@ -58,6 +58,10 @@ let
       '';
     });
     tb321fu-pipewire = prev.pipewire.override { libcamera = final.tb321fu-libcamera; };
+    tb321fu-wireplumber = prev.wireplumber.override {
+      pipewire = final.tb321fu-pipewire;
+      enableDocs = false;
+    };
     qcom-sns-libssc = final.callPackage ./tb321fu/sensors/libssc.nix { };
     qcom-sns-hexagonrpc = final.callPackage ./tb321fu/sensors/hexagonrpc.nix { };
     qcom-sns-iio-sensor-proxy = final.callPackage ./tb321fu/sensors/iio-sensor-proxy.nix {

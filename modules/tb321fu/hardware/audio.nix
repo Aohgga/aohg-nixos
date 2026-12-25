@@ -29,9 +29,11 @@ in
     enable = true;
     alsa.enable = true;
     pulse.enable = true;
-    # 仅让 PipeWire 服务使用 Y700 libcamera；全局 pkgs.pipewire 仍用 NixOS 构建，
-    # 这样 OpenAL/GStreamer/GTK4 等依赖可以继续命中二进制缓存。
+    # libcamera 的 SPA 插件由 PipeWire 和 WirePlumber 加载，两者都必须使用
+    # 带 Y700 libcamera 的构建。全局 pkgs.pipewire/wireplumber 保持不变，
+    # 避免 OpenAL/GStreamer/GTK4 等依赖连锁重编。
     package = pkgs.tb321fu-pipewire;
+    wireplumber.package = pkgs.tb321fu-wireplumber;
   };
 
   environment.variables.ALSA_CONFIG_UCM2 = "${ucm}";
