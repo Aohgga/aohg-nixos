@@ -201,6 +201,116 @@ url_total_size() {
   printf '%s\n' "$total"
 }
 
+# 不支持 Range 的站点用 HEAD 取总大小；取不到时仍显示速度和已下载量。
+url_content_length() {
+  local url="$1" hdr total
+  hdr=$("@CURL@" -sS -L -I --max-time 40 \
+    --retry 3 --retry-all-errors --retry-delay 1 "$url" 2>/dev/null) || return 1
+  total=$(printf '%s\n' "$hdr" | tr -d '\r' \
+    | sed -n 's/^[Cc]ontent-[Ll]ength: *\([0-9][0-9]*\).*/\1/p' \
+    | tail -n 1)
+  [ -n "$total" ] || return 1
+  printf '%s\n' "$total"
+}
+
+format_mib() {
+  local bytes="$1"
+  printf '%d.%d' $((bytes / 1048576)) $(((bytes % 1048576) * 10 / 1048576))
+}
+
+format_speed() {
+  local bps="$1"
+  if [ "$bps" -ge 1048576 ]; then
+    printf '%s MB/s' "$(format_mib "$bps")"
+  else
+    printf '%d KB/s' $((bps / 1024))
+  fi
+}
+
+render_progress() {
+  local label="$1" bytes="$2" total="$3" bps="$4" live="$5" final="$6"
+  local width=24 pct=0 filled=0 fill empty bar line
+  if [ "$total" -gt 0 ]; then
+    pct=$((bytes * 100 / total))
+    if [ "$pct" -gt 100 ]; then
+      pct=100
+    fi
+    filled=$((pct * width / 100))
+    printf -v fill '%*s' "$filled" ''
+    fill=${fill// /#}
+    printf -v empty '%*s' "$((width - filled))" ''
+    empty=${empty// /-}
+    bar="$fill$empty"
+    line=$(printf 'nrs: 下载 %s [%s] %3d%% %s/%s MB %s' \
+      "$label" "$bar" "$pct" "$(format_mib "$bytes")" "$(format_mib "$total")" "$(format_speed "$bps")")
+  else
+    line=$(printf 'nrs: 下载 %s %s MB %s' "$label" "$(format_mib "$bytes")" "$(format_speed "$bps")")
+  fi
+  if [ "$live" = 1 ]; then
+    if [ "$final" = 1 ]; then
+      printf '\r%s\033[K\n' "$line" >&2
+    else
+      printf '\r%s\033[K' "$line" >&2
+    fi
+  else
+    printf '%s\n' "$line" >&2
+  fi
+}
+
+download_bytes() {
+  local mode="$1" path="$2" count="$3" i bytes=0 have
+  if [ "$mode" = parts ]; then
+    for ((i = 0; i < count; i++)); do
+      [ -f "$path/$i" ] || continue
+      have=$(stat -c %s "$path/$i" 2>/dev/null || echo 0)
+      bytes=$((bytes + have))
+    done
+  elif [ -f "$path" ]; then
+    bytes=$(stat -c %s "$path" 2>/dev/null || echo 0)
+  fi
+  printf '%d\n' "$bytes"
+}
+
+# 后台采样分块/文件大小，TTY 下实时刷新进度条，非 TTY 每 5 秒输出一行。
+download_monitor() {
+  local label="$1" total="$2" stop="$3" mode="$4" path="$5" count="${6:-0}"
+  local live=0 bytes start_bytes start_ns now_ns last_ns last_bytes speed=0 print_ns
+  if [ -t 2 ]; then
+    live=1
+  fi
+  start_ns=$(date +%s%N)
+  print_ns="$start_ns"
+  start_bytes=$(download_bytes "$mode" "$path" "$count")
+  last_bytes="$start_bytes"
+  last_ns="$start_ns"
+  while [ ! -e "$stop" ]; do
+    sleep 0.5
+    bytes=$(download_bytes "$mode" "$path" "$count")
+    now_ns=$(date +%s%N)
+    if [ "$now_ns" -gt "$last_ns" ] && [ "$bytes" -gt "$last_bytes" ]; then
+      speed=$(( (bytes - last_bytes) * 1000000000 / (now_ns - last_ns) ))
+    else
+      speed=0
+    fi
+    if [ "$live" = 1 ]; then
+      render_progress "$label" "$bytes" "$total" "$speed" 1 0
+    elif [ $((now_ns - print_ns)) -ge 5000000000 ]; then
+      render_progress "$label" "$bytes" "$total" "$speed" 0 0
+      print_ns="$now_ns"
+    fi
+    last_bytes="$bytes"
+    last_ns="$now_ns"
+  done
+  bytes=$(download_bytes "$mode" "$path" "$count")
+  now_ns=$(date +%s%N)
+  if [ "$now_ns" -gt "$start_ns" ] && [ "$bytes" -gt "$start_bytes" ]; then
+    speed=$(( (bytes - start_bytes) * 1000000000 / (now_ns - start_ns) ))
+  else
+    speed=0
+  fi
+  render_progress "$label" "$bytes" "$total" "$speed" "$live" 1
+}
+
 # 由 xargs 并行调用的单个分块；分块文件按 Range 起点续传。
 fetch_range_worker() {
   local idx="$1" start="$2" end="$3"
@@ -231,12 +341,12 @@ fetch_range_worker() {
 }
 
 download_ranges() {
-  local url="$1" out="$2" total="$3"
+  local url="$1" out="$2" total="$3" label="${4:-$(basename "$2")}"
   local chunk="${NRS_FETCH_CHUNK:-$((16 * 1024 * 1024))}"
   local jobs="${NRS_FETCH_JOBS:-6}"
   local parts="$out.parts"
   local n=$(( (total + chunk - 1) / chunk ))
-  local i start end want file have tmp="$out.new"
+  local i start end want file have tmp="$out.new" stop="$parts/.done" monitor_pid xargs_rc
   if ! mkdir -p "$parts"; then return 1; fi
   : > "$parts/todo"
   for ((i = 0; i < n; i++)); do
@@ -255,10 +365,20 @@ download_ranges() {
     fi
   done
   if [ -s "$parts/todo" ]; then
-    echo "nrs: 下载 $(basename "$out")（$((total / 1048576))MB，$jobs 路断点续传）"
+    echo "nrs: 下载 $label（$(format_mib "$total")MB，$jobs 路断点续传）"
     export NRS_FETCH_URL="$url" NRS_FETCH_PARTS="$parts"
     export -f fetch_range_worker
+    rm -f "$stop"
+    download_monitor "$label" "$total" "$stop" parts "$parts" "$n" &
+    monitor_pid=$!
+    xargs_rc=0
     if ! "@XARGS@" -P "$jobs" -n 3 bash -c 'fetch_range_worker "$0" "$1" "$2"' < "$parts/todo"; then
+      xargs_rc=1
+    fi
+    : > "$stop"
+    wait "$monitor_pid" 2>/dev/null || true
+    rm -f "$stop"
+    if [ "$xargs_rc" != 0 ]; then
       return 1
     fi
   fi
@@ -279,23 +399,34 @@ download_ranges() {
 
 # 不支持 Range 的站点（例如 codeload 的源码归档）：整文件下载，失败重来。
 download_sequential() {
-  local url="$1" out="$2"
-  local tries="${NRS_FETCH_SEQ_TRIES:-5}" i=0
+  local url="$1" out="$2" label="${3:-$(basename "$2")}"
+  local tries="${NRS_FETCH_SEQ_TRIES:-5}" i=0 total stop monitor_pid
+  total=$(url_content_length "$url" 2>/dev/null) || total=0
   while [ "$i" -lt "$tries" ]; do
     i=$((i + 1))
+    stop="$out.stop.$$"
+    rm -f "$stop"
+    download_monitor "$label" "$total" "$stop" file "$out" &
+    monitor_pid=$!
     if "@CURL@" -sS -L --fail --connect-timeout 30 \
       --speed-limit 1000 --speed-time 60 \
       --retry 3 --retry-all-errors --retry-delay 2 \
       -o "$out" "$url"; then
+      : > "$stop"
+      wait "$monitor_pid" 2>/dev/null || true
+      rm -f "$stop"
       return 0
     fi
+    : > "$stop"
+    wait "$monitor_pid" 2>/dev/null || true
+    rm -f "$stop"
     sleep 2
   done
   return 1
 }
 
 ensure_download() {
-  local url="$1" out="$2" total
+  local url="$1" out="$2" label="${3:-$(basename "$2")}" total
   mkdir -p "$(dirname "$out")" || return 1
   if total=$(url_total_size "$url"); then
     if [ -f "$out" ] && [ ! -d "$out.parts" ] \
@@ -307,10 +438,10 @@ ensure_download() {
     elif [ -f "$out" ]; then
       rm -f "$out"
     fi
-    download_ranges "$url" "$out" "$total"
+    download_ranges "$url" "$out" "$total" "$label"
     return $?
   fi
-  download_sequential "$url" "$out"
+  download_sequential "$url" "$out" "$label"
 }
 
 prefetch_flat() {
@@ -325,7 +456,7 @@ prefetch_flat() {
   else
     rm -f "$final"
     for url in $urls; do
-      if ensure_download "$url" "$final"; then
+      if ensure_download "$url" "$final" "$name"; then
         if [ "$(sri_file_hash "$final")" = "$hash" ]; then
           ok=1
           break
@@ -366,7 +497,7 @@ prefetch_recursive() {
     case "$url" in
       *.zip|*.zip\?*) continue ;;
     esac
-    if ! ensure_download "$url" "$archive"; then continue; fi
+    if ! ensure_download "$url" "$archive" "$name"; then continue; fi
     tmp=$(mktemp -d) || { continue; }
     unpack="$tmp/unpack"
     if ! mkdir -p "$unpack"; then rm -rf "$tmp"; continue; fi
