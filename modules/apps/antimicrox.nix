@@ -30,6 +30,7 @@ in
   config = lib.mkIf cfg.enable {
     hardware.uinput.enable = true;
     hardware.uinput.group = lib.mkDefault "input";
+    aohg.persistence.home.directories = [ ".config/antimicrox" ];
 
     environment.systemPackages = [
       pkgs.antimicrox
