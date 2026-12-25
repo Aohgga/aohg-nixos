@@ -43,7 +43,8 @@ let
     droidloom = final.callPackage ./tb321fu/droidloom { pkgs = final; };
     tb321fu-steam = final.callPackage ./tb321fu/tb321fu-steam-package { };
     # GUF296 的 TB321FU libcamera 0.7.1 源码快照；NixOS 0.8.0 缺少对焦与自定义 IPA。
-    libcamera = prev.libcamera.overrideAttrs (old: {
+    # 只给 TB321FU 的 PipeWire 服务使用，避免覆盖全局 libcamera/pipewire 引起连锁重编。
+    tb321fu-libcamera = prev.libcamera.overrideAttrs (old: {
       version = "0.7.1+tb321fu";
       src = prev.fetchurl {
         url = "https://raw.githubusercontent.com/GUF296/ubuntu-y700-build-ci/4cd7c263107d3ddb2f42e3776abf8b4b7a6d8d71/source/tb321fu-camera-rootfs-overlay/source/libcamera-producer/libcamera-source.tar.xz";
@@ -53,7 +54,7 @@ let
         sed -i '/#include <array>/a #include <climits>' src/libcamera/pipeline/simple/simple.cpp
       '';
     });
-    pipewire = prev.pipewire.override { libcamera = final.libcamera; };
+    tb321fu-pipewire = prev.pipewire.override { libcamera = final.tb321fu-libcamera; };
     qcom-sns-libssc = final.callPackage ./tb321fu/sensors/libssc.nix { };
     qcom-sns-hexagonrpc = final.callPackage ./tb321fu/sensors/hexagonrpc.nix { };
     qcom-sns-iio-sensor-proxy = final.callPackage ./tb321fu/sensors/iio-sensor-proxy.nix {
