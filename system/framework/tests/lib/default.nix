@@ -24,39 +24,39 @@ let
       modules = [
         ./testing.nix
         ../../modules/virtualisation/qemu.nix
-        ../../../modules/programs/dconf
-        ../../../modules/programs/fish
-        ../../../modules/programs/gnome-keyring
-        ../../../modules/programs/ifupdown-ng
-        ../../../modules/programs/pipewire
-        ../../../modules/system/boot/plymouth.nix
-        ../../../modules/security/sudo.nix
-        ../../../modules/programs/virtualbox
-        ../../../modules/programs/xinit
-        ../../../modules/programs/xorg
-        ../../../modules/services/accounts-daemon
-        ../../../modules/services/bluetooth
-        ../../../modules/services/chronyd
-        ../../../modules/services/cron
-        ../../../modules/services/dhcpcd
-        ../../../modules/services/getty
-        ../../../modules/services/dinit-health
-        ../../../modules/services/greetd
-        ../../../modules/services/gvfs
-        ../../../modules/services/lact
-        ../../../modules/services/mihomo
-        ../../../modules/services/networkmanager
-        ../../../modules/services/nftables
-        ../../../modules/services/openssh
-        ../../../modules/services/polkit
-        ../../../modules/services/power-profiles-daemon
-        ../../../modules/services/rtkit
-        ../../../modules/services/scx-loader
-        ../../../modules/services/smartd
-        ../../../modules/services/udisks2
-        ../../../modules/services/upower
-        ../../../modules/services/xserver
-        ../../../modules/services/zram-swap
+        ../../../../modules/programs/dconf
+        ../../../../modules/programs/fish
+        ../../../../modules/programs/fuse
+        ../../../../modules/services/desktops/gnome/gnome-keyring.nix
+        ../../../../modules/programs/ifupdown-ng
+        ../../../../modules/services/desktops/pipewire/pipewire.nix
+        ../../../../modules/system/boot/plymouth.nix
+        ../../../../modules/security/sudo.nix
+        ../../../../modules/programs/xinit
+        ../../../../modules/programs/xorg
+        ../../../../modules/services/accounts-daemon
+        ../../../../modules/services/bluetooth
+        ../../../../modules/services/chronyd
+        ../../../../modules/services/dhcpcd
+        ../../../../modules/services/getty
+        ../../../../modules/services/dinit-health
+        ../../../../modules/services/greetd
+        ../../../../modules/services/gvfs
+        ../../../../modules/services/iwd
+        ../../../../modules/services/lact
+        ../../../../modules/services/mihomo
+        ../../../../modules/services/networkmanager
+        ../../../../modules/services/nftables
+        ../../../../modules/services/openssh
+        ../../../../modules/security/polkit.nix
+        ../../../../modules/services/power-profiles-daemon
+        ../../../../modules/security/rtkit.nix
+        ../../../../modules/services/scx-loader
+        ../../../../modules/services/smartd
+        ../../../../modules/services/udisks2
+        ../../../../modules/services/upower
+        ../../../../modules/services/xserver
+        ../../../../modules/config/zram.nix
         nodeConfig
         {
           nixpkgs.pkgs = pkgs;
