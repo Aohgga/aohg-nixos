@@ -1,22 +1,40 @@
 # 自定义原因：BoltTorrent 只发布预编译归档，Nixpkgs 没有该包；这里直接
-# 解包 aarch64 Linux 归档并修补动态链接。
+# 解包 aarch64/x86_64 Linux 归档并修补动态链接。
 {
   pkgs,
 }:
 
 let
   inherit (pkgs) lib;
-  version = "2.8.1";
-  srcUrl = "https://github.com/Piwqust/BoltTorrent/releases/download/v${version}/bolttorrent-linux-arm64.tar.gz";
-  # 更新通常在 x86_64 主机上执行，而 pkgs.fetchurl 的派生要求 aarch64
-  # builder；用 builtin:fetchurl 让源码获取与目标系统无关。
+  version = "2.8.2";
+  sources = {
+    aarch64-linux = {
+      archive = "arm64";
+      url = "https://github.com/Piwqust/BoltTorrent/releases/download/v${version}/bolttorrent-linux-arm64.tar.gz";
+      hash = "sha256-c93Rmd0yZ3ponVFhqWp4LCC5PihIlfGklqNCEnkecxY=";
+    };
+    x86_64-linux = {
+      archive = "x86_64";
+      url = "https://github.com/Piwqust/BoltTorrent/releases/download/v${version}/bolttorrent-linux-x86_64.tar.gz";
+      hash = "sha256-CPMpbmqtqB3sGIbTMvWb5Yfwi0ao0WqATQfDueD1TGo=";
+    };
+  };
+  source =
+    sources.${pkgs.stdenv.hostPlatform.system}
+      or (throw "bolttorrent: unsupported system ${pkgs.stdenv.hostPlatform.system}");
+  # 更新通常在 x86_64 主机上执行，而 pkgs.fetchurl 的派生要求目标平台；
+  # 用 builtin:fetchurl 让源码获取与目标系统无关。
   makeSrc =
-    outputHash:
+    {
+      url,
+      archive,
+      outputHash,
+    }:
     builtins.derivation {
-      name = "bolttorrent-${version}-linux-arm64.tar.gz";
+      name = "bolttorrent-${version}-linux-${archive}.tar.gz";
       builder = "builtin:fetchurl";
       system = "builtin";
-      url = srcUrl;
+      inherit url;
       inherit outputHash;
       outputHashAlgo = "sha256";
       outputHashMode = "flat";
@@ -24,9 +42,12 @@ let
       preferLocalBuild = true;
     };
   src =
-    makeSrc "sha256-c27NiUF12qnHTu2ndWhzCRjPWr0YrG7bhjsT6yxEorI="
+    makeSrc {
+      inherit (source) url archive;
+      outputHash = source.hash;
+    }
     // {
-      url = srcUrl;
+      inherit (source) url;
       overrideAttrs =
         f:
         let
@@ -34,7 +55,10 @@ let
             inherit (src) outputHash outputHashAlgo outputHashMode;
           };
         in
-        makeSrc overrides.outputHash;
+        makeSrc {
+          inherit (source) url archive;
+          outputHash = overrides.outputHash;
+        };
     };
   # 上游程序在运行时加载这些库。
   runtimeLibraryPath = lib.makeLibraryPath (
@@ -86,7 +110,7 @@ pkgs.stdenvNoCC.mkDerivation {
     description = "Fast BitTorrent client with a qBittorrent-compatible Web API";
     homepage = "https://github.com/Piwqust/BoltTorrent";
     license = lib.licenses.gpl3Plus;
-    platforms = [ "aarch64-linux" ];
+    platforms = builtins.attrNames sources;
     mainProgram = "bolttorrent";
   };
 }

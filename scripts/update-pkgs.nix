@@ -7,16 +7,14 @@
 }:
 let
   inputs = import ../npins;
-  pkgsFor = system: import inputs.nixpkgs.outPath {
+  pkgs = import inputs.nixpkgs.outPath {
     inherit system;
     config.allowUnfree = true;
     overlays = [ (import ../pkgs) ];
   };
-  pkgs = pkgsFor system;
 in
 {
-  # BoltTorrent 只支持 aarch64；依赖检测也固定按 aarch64 求值。
-  bolttorrent = (pkgsFor "aarch64-linux").bolttorrent;
+  bolttorrent = pkgs.bolttorrent;
   bookokrat = pkgs.bookokrat;
   elyoffice = pkgs.elyoffice;
   elyterminal = pkgs.elyterminal;
