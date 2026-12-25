@@ -966,44 +966,93 @@ load_updatable_pkgs() {
 }
 
 bump_pkgs() {
-  local fail=0 changed=0 p out ver pos pkgdir
+  local fail=0 changed=0 p out ver pos pkgdir i sys pkg_failed one pkg_check_systems first_system
   local updated=()
   local snap
-  local -a extra
+  local -a extra run_args systems updated_systems check_systems
   if [ "$BUMP_SHOW_HEADER" = 1 ]; then
     echo "── 本地包 ──"
   fi
   for p in "$@"; do
     extra=()
+    run_args=()
+    systems=()
+    pkg_check_systems=x86_64-linux
     if pos=$(cd "$repo_root" && nix eval --raw --file scripts/update-pkgs.nix \
         --argstr system x86_64-linux "$p.meta.position" 2>/dev/null); then
       pkgdir=$(dirname "${pos%:*}")
       if [ -r "$pkgdir/nix-update.args" ]; then
         mapfile -t extra < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$pkgdir/nix-update.args")
+        for ((i = 0; i < ${#extra[@]}; i++)); do
+          case "${extra[i]}" in
+            --system)
+              if [ $((i + 1)) -lt ${#extra[@]} ]; then
+                systems+=("${extra[i + 1]}")
+                i=$((i + 1))
+              fi
+              ;;
+            --system=*)
+              systems+=("${extra[i]#--system=}")
+              ;;
+            *)
+              run_args+=("${extra[i]}")
+              ;;
+          esac
+        done
       fi
     fi
     snap=$(mktemp -d)
     cp -a "$repo_root/pkgs/." "$snap/"
     trap 'cp -a "$snap/." "$repo_root/pkgs/"; rm -rf "$snap"; exit 130' INT
     trap 'cp -a "$snap/." "$repo_root/pkgs/"; rm -rf "$snap"; exit 143' TERM
-    if ! out=$(cd "$repo_root" && nix-update --quiet "${extra[@]}" \
-        -f scripts/update-pkgs.nix "$p" 2>&1); then
+    pkg_failed=0
+    out=""
+    if [ "${#systems[@]}" -eq 0 ]; then
+      if ! out=$(cd "$repo_root" && nix-update --quiet "${run_args[@]}" \
+          -f scripts/update-pkgs.nix "$p" 2>&1); then
+        pkg_failed=1
+      fi
+    else
+      pkg_check_systems="${systems[*]}"
+      first_system="${systems[0]}"
+      if ! one=$(cd "$repo_root" && nix-update --quiet "${run_args[@]}" --system "$first_system" \
+          -f scripts/update-pkgs.nix "$p" 2>&1); then
+        out+="$one"
+        pkg_failed=1
+      else
+        out+="$one"$'\n'
+        # 第一个系统负责更新版本；其余系统只刷新同一版本的源哈希。
+        if printf '%s\n' "$one" | grep -q '^Update '; then
+          for sys in "${systems[@]:1}"; do
+            if ! one=$(cd "$repo_root" && nix-update --quiet "${run_args[@]}" --version skip --system "$sys" \
+                -f scripts/update-pkgs.nix "$p" 2>&1); then
+              out+="$one"
+              pkg_failed=1
+              break
+            fi
+            out+="$one"$'\n'
+          done
+        fi
+      fi
+    fi
+    if [ "$pkg_failed" = 1 ]; then
       cp -a "$snap/." "$repo_root/pkgs/"
       trap - INT TERM
       rm -rf "$snap"
       echo "[✗] $p 更新失败" >&2
       printf '%s\n' "$out" | sed 's/^/    /' >&2
       fail=1
-    elif ver=$(printf '%s\n' "$out" | sed -n 's/^Not updating version, already //p') && [ -n "$ver" ]; then
-      trap - INT TERM
-      rm -rf "$snap"
-      echo "[✓] $p $ver（最新）"
-    elif ver=$(printf '%s\n' "$out" | sed -n 's/^Update \(.*\) in .*/\1/p') && [ -n "$ver" ]; then
+    elif ver=$(printf '%s\n' "$out" | sed -n 's/^Update \(.*\) in .*/\1/p' | head -n 1) && [ -n "$ver" ]; then
       trap - INT TERM
       rm -rf "$snap"
       echo "[↑] $p ${ver/ -> / → }"
       updated+=("$p")
+      updated_systems+=("$pkg_check_systems")
       changed=1
+    elif ver=$(printf '%s\n' "$out" | sed -n 's/^Not updating version, already //p' | head -n 1) && [ -n "$ver" ]; then
+      trap - INT TERM
+      rm -rf "$snap"
+      echo "[✓] $p $ver（最新）"
     else
       trap - INT TERM
       rm -rf "$snap"
@@ -1017,15 +1066,19 @@ bump_pkgs() {
   done
   if [ "${#updated[@]}" -gt 0 ]; then
     echo "── 依赖检测（只求值，不构建）──"
-    for p in "${updated[@]}"; do
-      if out=$(cd "$repo_root" && nix eval --raw --file scripts/update-pkgs.nix \
-          --argstr system x86_64-linux "$p.drvPath" 2>&1); then
-        echo "[✓] $p 依赖可解析"
-      else
-        echo "[✗] $p 依赖检测失败：" >&2
-        printf '%s\n' "$out" | tail -5 | sed 's/^/    /' >&2
-        fail=1
-      fi
+    for i in "${!updated[@]}"; do
+      p="${updated[i]}"
+      read -r -a check_systems <<< "${updated_systems[i]}"
+      for sys in "${check_systems[@]}"; do
+        if out=$(cd "$repo_root" && nix eval --raw --file scripts/update-pkgs.nix \
+            --argstr system "$sys" "$p.drvPath" 2>&1); then
+          echo "[✓] $p 依赖可解析（$sys）"
+        else
+          echo "[✗] $p 依赖检测失败（$sys）：" >&2
+          printf '%s\n' "$out" | tail -5 | sed 's/^/    /' >&2
+          fail=1
+        fi
+      done
     done
   fi
   if [ "$changed" = 1 ]; then

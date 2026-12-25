@@ -37,7 +37,7 @@ nrs bump helium
 nrs bump zen-browser
 ```
 
-`nrs bump` 只处理 `pkgs/updatable.txt` 里的包；本地包目录可以用 `nix-update.args` 提供额外参数。只修改包声明、安装声明的文件位于 `config/apps/` 或 `hosts/`，它们本身不参与 nix-update。
+`nrs bump` 只处理 `pkgs/updatable.txt` 里的包；本地包目录可以用 `nix-update.args` 提供额外参数。`nix-update.args` 中出现多个 `--system` 时，`nrs bump` 会逐个系统执行，以更新各架构的哈希。只修改包声明、安装声明的文件位于 `config/apps/` 或 `hosts/`，它们本身不参与 nix-update。
 
 ## 升级 Dinit/框架时检查
 
