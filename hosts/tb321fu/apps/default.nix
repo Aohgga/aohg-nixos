@@ -10,6 +10,7 @@
     ../../../config/apps/Network/localsend.nix
     ../../../config/apps/Network/helium.nix
     ../../../config/apps/Development/git.nix
+    ../../../config/apps/Development/neovim.nix
     ../../../config/apps/Graphics/swayimg.nix
     ../../../config/apps/Video/mpv.nix
     ../../../config/apps/Video/splayer-next.nix

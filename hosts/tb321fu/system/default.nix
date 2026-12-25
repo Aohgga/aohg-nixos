@@ -18,9 +18,6 @@
   boot.loader.uki.enable = lib.mkForce false;
   boot.loader.timeout = lib.mkForce 5;
 
-  # 由 Nix home 接管；.local 保留为运行时数据，不做覆盖。
-  aohg.home.excludePaths = [ ".local" ];
-
   # NetworkManager 的 hotspot 模式需要 dnsmasq 在服务 PATH 中。
   environment.systemPackages = [
     pkgs.agenix

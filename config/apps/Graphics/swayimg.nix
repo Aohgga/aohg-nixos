@@ -51,22 +51,5 @@
       output_path = "$XDG_CACHE_HOME/noctalia/swayimg/colors.lua"
     '';
   };
-
-  # 上游 desktop 文件带 NoDisplay=true，普通菜单会隐藏它；用同一 desktop ID
-  # 在用户数据目录覆盖，保留 MIME 类型并让菜单显示。
-  xdg.data.files."applications/swayimg.desktop".text = ''
-    [Desktop Entry]
-    Type=Application
-    Name=Swayimg
-    GenericName=Image viewer
-    Comment=Image viewer for Wayland
-    Icon=swayimg
-    Exec=swayimg %F
-    Terminal=false
-    Categories=Graphics;Viewer;
-    StartupNotify=false
-    NoDisplay=false
-    MimeType=image/avif;image/bmp;image/gif;image/heif;image/jpeg;image/jpg;image/jxl;image/pbm;image/pjpeg;image/png;image/svg+xml;image/tiff;image/webp;image/x-bmp;image/x-exr;image/x-png;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;image/x-targa;image/x-tga;
-  '';
 };
 }
