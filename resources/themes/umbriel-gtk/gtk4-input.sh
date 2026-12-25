@@ -76,11 +76,13 @@ gap=$(( gap + 1 ))
 
 # client_maximize="edges" 的最大化在 umbriel 里是 maximize-to-edges，窗口圆角为 0；
 # "column" 是普通最大化，保留窗口圆角。
+# TB321FU 的 theme 旗标让最大化按钮保持圆角；其他主机仍按 client_maximize 处理。
+keep_button_radius=$(cat "$config_home/noctalia/umbriel-gtk/keep-maximized-button-radius" 2>/dev/null || true)
 client_maximize=$(read_toml "$umbriel_config" "layout" "client_maximize")
-if [ "$client_maximize" = "edges" ]; then
-    maximized_radius="0px"
-else
+if [ "$keep_button_radius" = "1" ] || [ "$client_maximize" != "edges" ]; then
     maximized_radius=$css_radius
+else
+    maximized_radius="0px"
 fi
 
 mkdir -p "$(dirname "$input_file")"

@@ -242,6 +242,9 @@ in
     {
       xdg.config.files = {
         "noctalia/config.toml".text = noctaliaConfig;
+        # TB321FU 的 GTK4/Zen 最大化按钮保持圆角；其他主机仍按 client_maximize。
+        "noctalia/umbriel-gtk/keep-maximized-button-radius".text =
+          if config.networking.hostName == "tb321fu" then "1" else "0";
 
         # papirus 和 umbriel-gtk 的模板输入用本模块目录下的文件。这些文件含大量
         # ${...} 和会被 Nix 多行字符串缩进破坏的内容，统一用 .source 部署。
