@@ -42,31 +42,27 @@ let
     denial = final.callPackage ./tb321fu/denial { pkgs = final; };
     droidloom = final.callPackage ./tb321fu/droidloom { pkgs = final; };
     tb321fu-steam = final.callPackage ./tb321fu/tb321fu-steam-package { };
-    # GUF296 的 TB321FU libcamera 0.7.1 源码快照；NixOS 0.8.0 缺少对焦与自定义 IPA。
+    # 在 Nixpkgs libcamera 0.8.0 上保留 GUF296 的 Y700 传感器、AF、闪光支持，IPA 使用 0.8.0 通用算法。
     # 只给 TB321FU 的 PipeWire 服务使用，避免覆盖全局 libcamera/pipewire 引起连锁重编。
     tb321fu-libcamera = prev.libcamera.overrideAttrs (old: {
-      version = "0.7.1+tb321fu";
-      src = prev.fetchurl {
-        url = "https://raw.githubusercontent.com/GUF296/ubuntu-y700-build-ci/4cd7c263107d3ddb2f42e3776abf8b4b7a6d8d71/source/tb321fu-camera-rootfs-overlay/source/libcamera-producer/libcamera-source.tar.xz";
-        hash = "sha256-UynBxCQfO4TMgmWNQS9lj37It4Ty2mPmdC9iiAOXzT0=";
-      };
       patches = (old.patches or [ ]) ++ [
-        ./tb321fu/camera/0001-simple-support-continuous-autofocus.patch
+        ./tb321fu/camera/0001-y700-camera-stack.patch
         ./tb321fu/camera/0002-increase-af-stats-rate.patch
       ];
-      postPatch = (old.postPatch or "") + ''
-        sed -i '/#include <array>/a #include <climits>' src/libcamera/pipeline/simple/simple.cpp
-      '';
     });
     tb321fu-pipewire = (prev.pipewire.override { libcamera = final.tb321fu-libcamera; }).overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
         ./tb321fu/camera/0003-pipewire-auto-af-trigger.patch
       ];
     });
-    tb321fu-wireplumber = prev.wireplumber.override {
+    tb321fu-wireplumber = (prev.wireplumber.override {
       pipewire = final.tb321fu-pipewire;
       enableDocs = false;
-    };
+    }).overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        ./tb321fu/camera/0004-wireplumber-y700-camera-label.patch
+      ];
+    });
     qcom-sns-libssc = final.callPackage ./tb321fu/sensors/libssc.nix { };
     qcom-sns-hexagonrpc = final.callPackage ./tb321fu/sensors/hexagonrpc.nix { };
     qcom-sns-iio-sensor-proxy = final.callPackage ./tb321fu/sensors/iio-sensor-proxy.nix {

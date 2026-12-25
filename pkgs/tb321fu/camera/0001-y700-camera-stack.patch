@@ -1,0 +1,2463 @@
+diff --git a/include/libcamera/internal/camera_flash.h b/include/libcamera/internal/camera_flash.h
+new file mode 100644
+index 0000000..a45b736
+--- /dev/null
++++ b/include/libcamera/internal/camera_flash.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * V4L2 flash controller helper.
++ */
++
++#pragma once
++
++#include <memory>
++#include <stdint.h>
++#include <string>
++
++#include <libcamera/base/class.h>
++#include <libcamera/base/log.h>
++
++#include <libcamera/controls.h>
++
++namespace libcamera {
++
++class MediaEntity;
++class V4L2Subdevice;
++
++class CameraFlash : protected Loggable
++{
++public:
++	explicit CameraFlash(const MediaEntity *entity);
++	~CameraFlash();
++
++	int init();
++
++	const std::string &model() const { return model_; }
++	const ControlInfoMap &controls() const;
++
++	int setOff();
++	int setTorch(int32_t intensity);
++	int strobe(int32_t intensity, int32_t timeout);
++	int stopStrobe();
++	int faults() const;
++
++protected:
++	std::string logPrefix() const override;
++
++private:
++	LIBCAMERA_DISABLE_COPY_AND_MOVE(CameraFlash)
++
++	int validateFlashDriver();
++
++	const MediaEntity *entity_;
++	std::unique_ptr<V4L2Subdevice> subdev_;
++
++	std::string model_;
++};
++
++} /* namespace libcamera */
+diff --git a/include/libcamera/internal/camera_sensor.h b/include/libcamera/internal/camera_sensor.h
+index 2a2f1f2..04e22a3 100644
+--- a/include/libcamera/internal/camera_sensor.h
++++ b/include/libcamera/internal/camera_sensor.h
+@@ -29,6 +29,7 @@
+ namespace libcamera {
+ 
+ class CameraLens;
++class CameraFlash;
+ class MediaEntity;
+ class SensorConfiguration;
+ 
+@@ -48,6 +49,7 @@ public:
+ 	virtual V4L2Subdevice *device() = 0;
+ 
+ 	virtual CameraLens *focusLens() = 0;
++	virtual std::vector<CameraFlash *> flashLights() = 0;
+ 
+ 	virtual const std::vector<unsigned int> &mbusCodes() const = 0;
+ 	virtual std::vector<Size> sizes(unsigned int mbusCode) const = 0;
+diff --git a/include/libcamera/internal/meson.build b/include/libcamera/internal/meson.build
+index fd37513..0467d1a 100644
+--- a/include/libcamera/internal/meson.build
++++ b/include/libcamera/internal/meson.build
+@@ -5,10 +5,11 @@ subdir('tracepoints')
+ libcamera_internal_headers = files([
+     'bayer_format.h',
+     'byte_stream_buffer.h',
+-    'camera.h',
+-    'camera_controls.h',
+-    'camera_lens.h',
+-    'camera_manager.h',
++	'camera.h',
++	'camera_controls.h',
++	'camera_flash.h',
++	'camera_lens.h',
++	'camera_manager.h',
+     'camera_sensor.h',
+     'camera_sensor_properties.h',
+     'clock_recovery.h',
+diff --git a/include/libcamera/internal/software_isp/software_isp.h b/include/libcamera/internal/software_isp/software_isp.h
+index b649106..c64695b 100644
+--- a/include/libcamera/internal/software_isp/software_isp.h
++++ b/include/libcamera/internal/software_isp/software_isp.h
+@@ -18,6 +18,7 @@
+ 
+ #include <libcamera/base/class.h>
+ #include <libcamera/base/log.h>
++#include <libcamera/base/mutex.h>
+ #include <libcamera/base/object.h>
+ #include <libcamera/base/signal.h>
+ #include <libcamera/base/thread.h>
+@@ -96,12 +97,15 @@ private:
+ 	void inputReady(FrameBuffer *input);
+ 	void outputReady(FrameBuffer *output);
+ 	std::unique_ptr<Debayer> debayer_;
++	std::string sensorModel_;
+ 	Thread ispWorkerThread_;
+ 	SharedMemObject<DebayerParams> sharedParams_;
+ 	DebayerParams debayerParams_;
+ 	DmaBufAllocator dmaHeap_;
+ 	bool ccmEnabled_;
+ 	bool lscEnabled_;
++	Mutex stopMutex_;
++	bool stopping_ = false;
+ 
+ 	std::unique_ptr<ipa::softisp::IPAProxySoftIsp> ipa_;
+ 	std::deque<FrameBuffer *> queuedInputBuffers_;
+diff --git a/include/libcamera/internal/software_isp/swisp_stats.h b/include/libcamera/internal/software_isp/swisp_stats.h
+index 65d826f..e31dbf0 100644
+--- a/include/libcamera/internal/software_isp/swisp_stats.h
++++ b/include/libcamera/internal/software_isp/swisp_stats.h
+@@ -56,6 +56,10 @@ struct SwIspStats {
+ 	 * \brief A histogram of luminance values of all the sampled pixels
+ 	 */
+ 	Histogram yHistogram;
++	/**
++	 * \brief Figure of merit for contrast-based autofocus
++	 */
++	uint64_t focusFoM;
+ };
+ 
+ } /* namespace libcamera */
+diff --git a/include/libcamera/internal/software_isp/swstats_cpu.h b/include/libcamera/internal/software_isp/swstats_cpu.h
+index 5518709..18f8cc7 100644
+--- a/include/libcamera/internal/software_isp/swstats_cpu.h
++++ b/include/libcamera/internal/software_isp/swstats_cpu.h
+@@ -67,7 +67,10 @@ public:
+ 		    y >= (window_.y + window_.height))
+ 			return;
+ 
+-		(this->*stats0_)(src, stats_[statsBufferIndex]);
++		WorkerState &state = workerStates_[statsBufferIndex];
++		state.currentY = y - window_.y;
++
++		(this->*stats0_)(src, stats_[statsBufferIndex], state);
+ 	}
+ 
+ 	void processLine2(uint32_t frame, unsigned int y, const uint8_t *src[], unsigned int statsBufferIndex = 0)
+@@ -79,28 +82,40 @@ public:
+ 		    y >= (window_.y + window_.height))
+ 			return;
+ 
+-		(this->*stats2_)(src, stats_[statsBufferIndex]);
++		WorkerState &state = workerStates_[statsBufferIndex];
++		state.currentY = y - window_.y;
++
++		(this->*stats2_)(src, stats_[statsBufferIndex], state);
+ 	}
+ 
+ 	Signal<uint32_t, uint32_t> statsReady;
+ 
+ private:
+-	using statsProcessFn = void (SwStatsCpu::*)(const uint8_t *src[], SwIspStats &stats);
++	struct WorkerState {
++		unsigned int currentY;
++		bool haveFocusRow;
++		std::vector<uint16_t> previousFocusRow;
++		std::vector<uint16_t> currentFocusRow;
++		std::vector<uint16_t> firstFocusRow;
++	};
++
++	using statsProcessFn = void (SwStatsCpu::*)(const uint8_t *src[], SwIspStats &stats,
++					      WorkerState &state);
+ 	using processFrameFn = void (SwStatsCpu::*)(MappedFrameBuffer &in);
+ 
+ 	int setupStandardBayerOrder(BayerFormat::Order order);
+ 	/* Bayer 8 bpp unpacked */
+-	void statsBGGR8Line0(const uint8_t *src[], SwIspStats &stats);
++	void statsBGGR8Line0(const uint8_t *src[], SwIspStats &stats, WorkerState &state);
+ 	/* Bayer 10 bpp unpacked */
+-	void statsBGGR10Line0(const uint8_t *src[], SwIspStats &stats);
++	void statsBGGR10Line0(const uint8_t *src[], SwIspStats &stats, WorkerState &state);
+ 	/* Bayer 12 bpp unpacked */
+-	void statsBGGR12Line0(const uint8_t *src[], SwIspStats &stats);
++	void statsBGGR12Line0(const uint8_t *src[], SwIspStats &stats, WorkerState &state);
+ 	/* Bayer 10 bpp packed */
+-	void statsBGGR10PLine0(const uint8_t *src[], SwIspStats &stats);
+-	void statsGBRG10PLine0(const uint8_t *src[], SwIspStats &stats);
++	void statsBGGR10PLine0(const uint8_t *src[], SwIspStats &stats, WorkerState &state);
++	void statsGBRG10PLine0(const uint8_t *src[], SwIspStats &stats, WorkerState &state);
+ 	/* Bayer 12 bpp packed */
+-	void statsBGGR12PLine0(const uint8_t *src[], SwIspStats &stats);
+-	void statsGBRG12PLine0(const uint8_t *src[], SwIspStats &stats);
++	void statsBGGR12PLine0(const uint8_t *src[], SwIspStats &stats, WorkerState &state);
++	void statsGBRG12PLine0(const uint8_t *src[], SwIspStats &stats, WorkerState &state);
+ 
+ 	void processBayerFrame2(MappedFrameBuffer &in);
+ 
+@@ -120,8 +135,8 @@ private:
+ 	unsigned int xShift_;
+ 	unsigned int stride_;
+ 	unsigned int sumShift_;
+-
+ 	std::vector<SwIspStats> stats_;
++	std::vector<WorkerState> workerStates_;
+ 	SharedMemObject<SwIspStats> sharedStats_;
+ 	Benchmark bench_;
+ };
+diff --git a/src/ipa/libipa/agc.cpp b/src/ipa/libipa/agc.cpp
+index 182dd73..92be89c 100644
+--- a/src/ipa/libipa/agc.cpp
++++ b/src/ipa/libipa/agc.cpp
+@@ -383,6 +383,13 @@ int AgcAlgorithm::configure(agc::Session &session, agc::ActiveState &state,
+ 	float maxGain = extractGain(v4l2Gain.max());
+ 	float defGain = extractGain(v4l2Gain.def());
+ 
++	/*
++	 * GUF's Y700 tuning capped analogue gain at 8x. Keep the generic AGC's
++	 * exposure search and manual gain control under the same ceiling.
++	 */
++	maxGain = std::min(maxGain, 8.0f);
++	defGain = std::min(defGain, maxGain);
++
+ 	LOG(Agc, Debug)
+ 		<< "exposure: [" << minExposure << ',' << maxExposure << "], "
+ 		<< "gain: [" << minGain << ',' << maxGain << "], "
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index 359040e..c43163a 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -519,6 +519,17 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("gc08a3", CameraSensorHelperGc08a3)
+ 
++class CameraSensorHelperGc13a0 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperGc13a0()
++	{
++		/* Y700 driver exposes analogue gain as gain * 1024. */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 1024 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("gc13a0", CameraSensorHelperGc13a0)
++
+ class CameraSensorHelperHm1246 : public CameraSensorHelper
+ {
+ public:
+@@ -887,6 +898,26 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov13858", CameraSensorHelperOv13858)
+ 
++class CameraSensorHelperY700SmartSens : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperY700SmartSens()
++	{
++		/* Y700 SC202CS/SC820CS controls use gain * 1024. */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 1024 };
++	}
++};
++
++class CameraSensorHelperSc202cs : public CameraSensorHelperY700SmartSens
++{
++};
++REGISTER_CAMERA_SENSOR_HELPER("sc202cs", CameraSensorHelperSc202cs)
++
++class CameraSensorHelperSc820cs : public CameraSensorHelperY700SmartSens
++{
++};
++REGISTER_CAMERA_SENSOR_HELPER("sc820cs", CameraSensorHelperSc820cs)
++
+ class CameraSensorHelperVd55g1 : public CameraSensorHelper
+ {
+ public:
+diff --git a/src/ipa/softisp/algorithms/adjust.cpp b/src/ipa/softisp/algorithms/adjust.cpp
+index 56e2cf0..7a79916 100644
+--- a/src/ipa/softisp/algorithms/adjust.cpp
++++ b/src/ipa/softisp/algorithms/adjust.cpp
+@@ -8,6 +8,8 @@
+ 
+ #include "adjust.h"
+ 
++#include <algorithm>
++
+ #include <libcamera/base/log.h>
+ #include <libcamera/base/utils.h>
+ 
+@@ -24,24 +26,35 @@ constexpr float kDefaultSaturation = 1.0f;
+ 
+ LOG_DEFINE_CATEGORY(IPASoftIspAdjust)
+ 
+-int Adjust::init(IPAContext &context, [[maybe_unused]] const ValueNode &tuningData)
++int Adjust::init(IPAContext &context, const ValueNode &tuningData)
+ {
++	gammaDefault_ = std::clamp(tuningData["gamma"].get<float>(kDefaultGamma),
++				   0.1f, 10.0f);
++	contrastDefault_ = std::clamp(tuningData["contrast"].get<float>(kDefaultContrast),
++				      0.0f, 2.0f);
++	saturationDefault_ = std::clamp(tuningData["saturation"].get<float>(kDefaultSaturation),
++					0.0f, 2.0f);
++
+ 	context.ctrlMap[&controls::Gamma] =
+-		ControlInfo(0.1f, 10.0f, kDefaultGamma);
++		ControlInfo(0.1f, 10.0f, gammaDefault_);
+ 	context.ctrlMap[&controls::Contrast] =
+-		ControlInfo(0.0f, 2.0f, kDefaultContrast);
++		ControlInfo(0.0f, 2.0f, contrastDefault_);
+ 	if (context.ccmEnabled)
+ 		context.ctrlMap[&controls::Saturation] =
+-			ControlInfo(0.0f, 2.0f, kDefaultSaturation);
++			ControlInfo(0.0f, 2.0f, saturationDefault_);
+ 	return 0;
+ }
+ 
+ int Adjust::configure(IPAContext &context,
+ 		      [[maybe_unused]] const IPAConfigInfo &configInfo)
+ {
+-	context.activeState.knobs.gamma = kDefaultGamma;
+-	context.activeState.knobs.contrast = std::optional<float>();
+-	context.activeState.knobs.saturation = std::optional<float>();
++	context.activeState.knobs.gamma = gammaDefault_;
++	context.activeState.knobs.contrast =
++		contrastDefault_ == kDefaultContrast ?
++		std::optional<float>() : contrastDefault_;
++	context.activeState.knobs.saturation =
++		saturationDefault_ == kDefaultSaturation ?
++		std::optional<float>() : saturationDefault_;
+ 
+ 	return 0;
+ }
+diff --git a/src/ipa/softisp/algorithms/adjust.h b/src/ipa/softisp/algorithms/adjust.h
+index 1acf7cd..db11742 100644
+--- a/src/ipa/softisp/algorithms/adjust.h
++++ b/src/ipa/softisp/algorithms/adjust.h
+@@ -43,6 +43,10 @@ public:
+ 
+ private:
+ 	void applySaturation(Matrix<float, 3, 3> &ccm, float saturation);
++
++	float gammaDefault_ = kDefaultGamma;
++	float contrastDefault_ = 1.0f;
++	float saturationDefault_ = 1.0f;
+ };
+ 
+ } /* namespace ipa::softisp::algorithms */
+diff --git a/src/ipa/softisp/data/gc13a0.yaml b/src/ipa/softisp/data/gc13a0.yaml
+new file mode 100644
+index 0000000..8ebf5cd
+--- /dev/null
++++ b/src/ipa/softisp/data/gc13a0.yaml
+@@ -0,0 +1,25 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++      blackLevel: 2800
++  - Awb:
++  - Ccm:
++      ccms:
++        - ct: 3000
++          ccm: [ 1.15, -0.05, -0.10,
++                 -0.04, 1.02, 0.04,
++                 -0.02, -0.04, 1.02 ]
++        - ct: 6500
++          ccm: [ 1.13, -0.04, -0.09,
++                 -0.04, 1.02, 0.04,
++                 -0.02, -0.04, 1.02 ]
++  - Adjust:
++      gamma: 3.08
++      contrast: 1.16
++      saturation: 1.20
++  - Agc:
++...
++
+diff --git a/src/ipa/softisp/data/meson.build b/src/ipa/softisp/data/meson.build
+index fd9aa0f..80e8f62 100644
+--- a/src/ipa/softisp/data/meson.build
++++ b/src/ipa/softisp/data/meson.build
+@@ -1,6 +1,9 @@
+ # SPDX-License-Identifier: CC0-1.0
+ 
+ conf_files = files([
++    'gc13a0.yaml',
++    'sc202cs.yaml',
++    'sc820cs.yaml',
+     'uncalibrated.yaml',
+ ])
+ 
+diff --git a/src/ipa/softisp/data/sc202cs.yaml b/src/ipa/softisp/data/sc202cs.yaml
+new file mode 100644
+index 0000000..e7f2117
+--- /dev/null
++++ b/src/ipa/softisp/data/sc202cs.yaml
+@@ -0,0 +1,25 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++      blackLevel: 3712
++  - Awb:
++  - Ccm:
++      ccms:
++        - ct: 3000
++          ccm: [ 1.24, -0.09, -0.15,
++                 -0.04, 1.08, -0.02,
++                 -0.02, -0.05, 1.04 ]
++        - ct: 6500
++          ccm: [ 1.21, -0.08, -0.13,
++                 -0.04, 1.08, -0.02,
++                 -0.02, -0.05, 1.04 ]
++  - Adjust:
++      gamma: 2.20
++      contrast: 1.14
++      saturation: 1.09
++  - Agc:
++...
++
+diff --git a/src/ipa/softisp/data/sc820cs.yaml b/src/ipa/softisp/data/sc820cs.yaml
+new file mode 100644
+index 0000000..2ab91c7
+--- /dev/null
++++ b/src/ipa/softisp/data/sc820cs.yaml
+@@ -0,0 +1,25 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++      blackLevel: 1984
++  - Awb:
++  - Ccm:
++      ccms:
++        - ct: 3000
++          ccm: [ 1.015, -0.015, 0.0,
++                 -0.045, 1.09, -0.045,
++                 -0.005, -0.045, 1.05 ]
++        - ct: 6500
++          ccm: [ 1.01, -0.01, 0.0,
++                 -0.045, 1.09, -0.045,
++                 -0.005, -0.045, 1.05 ]
++  - Adjust:
++      gamma: 2.45
++      contrast: 1.23
++      saturation: 1.32
++  - Agc:
++...
++
+diff --git a/src/ipa/softisp/softisp.cpp b/src/ipa/softisp/softisp.cpp
+index 00249a3..ea8e76e 100644
+--- a/src/ipa/softisp/softisp.cpp
++++ b/src/ipa/softisp/softisp.cpp
+@@ -5,7 +5,9 @@
+  * Software ISP Image Processing Algorithm module
+  */
+ 
++#include <algorithm>
+ #include <chrono>
++#include <limits>
+ #include <stdint.h>
+ #include <sys/mman.h>
+ 
+@@ -251,6 +253,11 @@ void IPASoftIsp::processStats(const uint32_t frame,
+ 	ControlList metadata(controls::controls);
+ 	for (const auto &algo : algorithms())
+ 		algo->process(context_, frame, frameContext, stats_, metadata);
++	if (stats_) {
++		uint64_t focusFoM = std::min<uint64_t>(
++			stats_->focusFoM, std::numeric_limits<int32_t>::max());
++		metadata.set(controls::FocusFoM, static_cast<int32_t>(focusFoM));
++	}
+ 	metadataReady.emit(frame, metadata);
+ 
+ 	ControlList ctrls(context_.sensorControls);
+diff --git a/src/libcamera/camera_flash.cpp b/src/libcamera/camera_flash.cpp
+new file mode 100644
+index 0000000..b352bcd
+--- /dev/null
++++ b/src/libcamera/camera_flash.cpp
+@@ -0,0 +1,170 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * V4L2 flash controller helper.
++ */
++
++#include "libcamera/internal/camera_flash.h"
++
++#include <array>
++
++#include <linux/v4l2-controls.h>
++
++#include <libcamera/base/utils.h>
++
++#include "libcamera/internal/media_object.h"
++#include "libcamera/internal/v4l2_subdevice.h"
++
++namespace libcamera {
++
++LOG_DEFINE_CATEGORY(CameraFlash)
++
++CameraFlash::CameraFlash(const MediaEntity *entity)
++	: entity_(entity)
++{
++}
++
++CameraFlash::~CameraFlash() = default;
++
++int CameraFlash::init()
++{
++	if (entity_->function() != MEDIA_ENT_F_FLASH) {
++		LOG(CameraFlash, Error)
++			<< "Invalid flash function "
++			<< utils::hex(entity_->function());
++		return -EINVAL;
++	}
++
++	subdev_ = std::make_unique<V4L2Subdevice>(entity_);
++	int ret = subdev_->open();
++	if (ret < 0)
++		return ret;
++
++	ret = validateFlashDriver();
++	if (ret)
++		return ret;
++
++	model_ = subdev_->model();
++
++	return 0;
++}
++
++int CameraFlash::setOff()
++{
++	ControlList ctrls(subdev_->controls());
++	ctrls.set(V4L2_CID_FLASH_LED_MODE,
++		  static_cast<int32_t>(V4L2_FLASH_LED_MODE_NONE));
++
++	if (subdev_->setControls(&ctrls))
++		return -EINVAL;
++
++	return 0;
++}
++
++int CameraFlash::setTorch(int32_t intensity)
++{
++	ControlList ctrls(subdev_->controls());
++	ctrls.set(V4L2_CID_FLASH_TORCH_INTENSITY, intensity);
++
++	if (subdev_->setControls(&ctrls))
++		return -EINVAL;
++
++	ctrls.clear();
++	ctrls.set(V4L2_CID_FLASH_LED_MODE,
++		  static_cast<int32_t>(V4L2_FLASH_LED_MODE_TORCH));
++
++	if (subdev_->setControls(&ctrls))
++		return -EINVAL;
++
++	return 0;
++}
++
++int CameraFlash::strobe(int32_t intensity, int32_t timeout)
++{
++	ControlList ctrls(subdev_->controls());
++	ctrls.set(V4L2_CID_FLASH_STROBE_SOURCE,
++		  static_cast<int32_t>(V4L2_FLASH_STROBE_SOURCE_SOFTWARE));
++	ctrls.set(V4L2_CID_FLASH_TIMEOUT, timeout);
++	ctrls.set(V4L2_CID_FLASH_INTENSITY, intensity);
++
++	if (subdev_->setControls(&ctrls))
++		return -EINVAL;
++
++	ctrls.clear();
++	ctrls.set(V4L2_CID_FLASH_LED_MODE,
++		  static_cast<int32_t>(V4L2_FLASH_LED_MODE_FLASH));
++
++	if (subdev_->setControls(&ctrls))
++		return -EINVAL;
++
++	ctrls.clear();
++	ctrls.set(V4L2_CID_FLASH_STROBE, 1);
++
++	if (subdev_->setControls(&ctrls))
++		return -EINVAL;
++
++	return 0;
++}
++
++int CameraFlash::stopStrobe()
++{
++	ControlList ctrls(subdev_->controls());
++	ctrls.set(V4L2_CID_FLASH_STROBE_STOP, 1);
++
++	if (subdev_->setControls(&ctrls))
++		return -EINVAL;
++
++	return 0;
++}
++
++int CameraFlash::faults() const
++{
++	const std::array<uint32_t, 1> ids = { V4L2_CID_FLASH_FAULT };
++	ControlList ctrls = subdev_->getControls(ids);
++	const auto &fault = ctrls.get(V4L2_CID_FLASH_FAULT);
++	if (fault.isNone())
++		return 0;
++
++	return fault.get<int32_t>();
++}
++
++int CameraFlash::validateFlashDriver()
++{
++	int ret = 0;
++	static constexpr uint32_t mandatoryControls[] = {
++		V4L2_CID_FLASH_LED_MODE,
++		V4L2_CID_FLASH_STROBE_SOURCE,
++		V4L2_CID_FLASH_STROBE,
++		V4L2_CID_FLASH_STROBE_STOP,
++		V4L2_CID_FLASH_TIMEOUT,
++		V4L2_CID_FLASH_INTENSITY,
++		V4L2_CID_FLASH_TORCH_INTENSITY,
++		V4L2_CID_FLASH_FAULT,
++	};
++
++	const ControlInfoMap &controls = subdev_->controls();
++	for (uint32_t ctrl : mandatoryControls) {
++		if (!controls.count(ctrl)) {
++			LOG(CameraFlash, Error)
++				<< "Mandatory V4L2 control " << utils::hex(ctrl)
++				<< " not available";
++			ret = -EINVAL;
++		}
++	}
++
++	if (ret)
++		LOG(CameraFlash, Error) << "Flash kernel driver is incomplete";
++
++	return ret;
++}
++
++const ControlInfoMap &CameraFlash::controls() const
++{
++	return subdev_->controls();
++}
++
++std::string CameraFlash::logPrefix() const
++{
++	return "'" + entity_->name() + "'";
++}
++
++} /* namespace libcamera */
+diff --git a/src/libcamera/control_ids_draft.yaml b/src/libcamera/control_ids_draft.yaml
+index c726759..cb352b5 100644
+--- a/src/libcamera/control_ids_draft.yaml
++++ b/src/libcamera/control_ids_draft.yaml
+@@ -294,4 +294,65 @@ controls:
+         Currently identical to ANDROID_STATISTICS_FACE_IDS.
+       size: [n]
+ 
++  - FlashMode:
++      type: int32_t
++      direction: inout
++      description: |
++        Select the camera flash mode for pipelines that expose a V4L2 flash
++        sub-device. This draft control maps to the standard V4L2 flash LED
++        mode and software strobe controls.
++
++        Pipelines without a flash sub-device do not expose this control.
++      enum:
++        - name: 'Off'
++          value: 0
++          description: The flash LEDs are off.
++        - name: Torch
++          value: 1
++          description: The flash LEDs are enabled continuously in torch mode.
++        - name: Single
++          value: 2
++          description: Fire a single software-triggered flash strobe.
++
++  - FlashState:
++      type: int32_t
++      direction: out
++      description: |
++        Report the current flash state for pipelines that expose a V4L2 flash
++        sub-device.
++      enum:
++        - name: 'Off'
++          value: 0
++          description: The flash LEDs are off.
++        - name: Torch
++          value: 1
++          description: Torch mode is active.
++        - name: Fired
++          value: 2
++          description: A software strobe request has been issued.
++        - name: Fault
++          value: 3
++          description: The flash sub-device reports a fault.
++
++  - FlashIntensity:
++      type: int32_t
++      direction: inout
++      description: |
++        Flash strobe intensity in microamps, mapped to
++        V4L2_CID_FLASH_INTENSITY.
++
++  - FlashTorchIntensity:
++      type: int32_t
++      direction: inout
++      description: |
++        Continuous torch intensity in microamps, mapped to
++        V4L2_CID_FLASH_TORCH_INTENSITY.
++
++  - FlashTimeout:
++      type: int32_t
++      direction: inout
++      description: |
++        Flash strobe timeout in microseconds, mapped to
++        V4L2_CID_FLASH_TIMEOUT.
++
+ ...
+diff --git a/src/libcamera/meson.build b/src/libcamera/meson.build
+index 17c1b2c..b02d847 100644
+--- a/src/libcamera/meson.build
++++ b/src/libcamera/meson.build
+@@ -17,11 +17,12 @@ libcamera_public_sources = files([
+ ])
+ 
+ libcamera_internal_sources = files([
+-    'bayer_format.cpp',
+-    'byte_stream_buffer.cpp',
+-    'camera_controls.cpp',
+-    'camera_lens.cpp',
+-    'clock_recovery.cpp',
++	'bayer_format.cpp',
++	'byte_stream_buffer.cpp',
++	'camera_controls.cpp',
++	'camera_flash.cpp',
++	'camera_lens.cpp',
++	'clock_recovery.cpp',
+     'control_serializer.cpp',
+     'control_validator.cpp',
+     'converter.cpp',
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 35e0664..9c04053 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -7,6 +7,8 @@
+  */
+ 
+ #include <algorithm>
++#include <array>
++#include <climits>
+ #include <iterator>
+ #include <list>
+ #include <map>
+@@ -22,6 +24,7 @@
+ #include <vector>
+ 
+ #include <linux/media-bus-format.h>
++#include <linux/v4l2-controls.h>
+ 
+ #include <libcamera/base/log.h>
+ 
+@@ -34,8 +37,10 @@
+ #include <libcamera/stream.h>
+ 
+ #include "libcamera/internal/camera.h"
++#include "libcamera/internal/camera_flash.h"
+ #include "libcamera/internal/camera_manager.h"
+ #include "libcamera/internal/camera_sensor.h"
++#include "libcamera/internal/camera_lens.h"
+ #include "libcamera/internal/camera_sensor_properties.h"
+ #include "libcamera/internal/converter.h"
+ #include "libcamera/internal/delayed_controls.h"
+@@ -53,6 +58,67 @@ namespace libcamera {
+ 
+ LOG_DEFINE_CATEGORY(SimplePipeline)
+ 
++/*
++ * The simple AF scan is driven by FocusFoM metadata generated from valid
++ * software-ISP statistics. After moving the lens, ignore a small number of
++ * subsequent FoM samples so stale frames from the previous lens position don't
++ * get scored. This is frame/statistics based, not a wall-clock sleep.
++ */
++static constexpr unsigned int kAfSettleStatsFrames = 2;
++static constexpr unsigned int kAfTriggerDelayFrames = 15;
++
++static unsigned int y700PathPriority(const std::string &sensor,
++				     const std::string &entity)
++{
++	struct PreferredPath {
++		const char *sensor;
++		const char *csid;
++		const char *vfe;
++		const char *video;
++	};
++
++	/*
++	 * The Y700 qcom-camss graph exposes several equivalent CSID/VFE RDI
++	 * paths. The generic shortest-path BFS picks csid0/vfe0_rdi0 for all
++	 * sensors, which makes simultaneous camera use contend on the same media
++	 * pads. Keep the generic algorithm, but prefer a stable distinct path for
++	 * each Y700 sensor so concurrent camera managers don't fight over the
++	 * first RDI chain.
++	 */
++	static constexpr PreferredPath paths[] = {
++		{ "sc202cs", "msm_csid1", "msm_vfe1_rdi0", "msm_vfe1_video0" },
++		{ "sc820cs", "msm_csid2", "msm_vfe2_rdi0", "msm_vfe2_video0" },
++		{ "gc13a0", "msm_csid3", "msm_vfe3_rdi0", "msm_vfe3_video0" },
++	};
++
++	for (const PreferredPath &path : paths) {
++		if (sensor.find(path.sensor) == std::string::npos)
++			continue;
++
++		if (entity == path.csid)
++			return 0;
++		if (entity == path.vfe)
++			return 1;
++		if (entity == path.video)
++			return 2;
++
++		return 10;
++	}
++
++	return 0;
++}
++
++static unsigned int y700SensorPriority(const std::string &sensor)
++{
++	if (sensor.find("gc13a0") != std::string::npos)
++		return 0;
++	if (sensor.find("sc202cs") != std::string::npos)
++		return 1;
++	if (sensor.find("sc820cs") != std::string::npos)
++		return 2;
++	return 3;
++}
++
+ /* -----------------------------------------------------------------------------
+  *
+  * Overview
+@@ -207,6 +273,7 @@ public:
+ 	void create(Request *request, bool metadataRequested);
+ 	void destroy(uint32_t frame);
+ 	void clear();
++	std::vector<Request *> requests() const;
+ 
+ 	SimpleFrameInfo *find(uint32_t frame);
+ 
+@@ -231,6 +298,16 @@ void SimpleFrames::clear()
+ 	frameInfo_.clear();
+ }
+ 
++std::vector<Request *> SimpleFrames::requests() const
++{
++	std::vector<Request *> requests;
++
++	for (const auto &entry : frameInfo_)
++		requests.push_back(entry.second.request);
++
++	return requests;
++}
++
+ SimpleFrameInfo *SimpleFrames::find(uint32_t frame)
+ {
+ 	auto info = frameInfo_.find(frame);
+@@ -360,13 +437,38 @@ public:
+ 
+ 	std::unique_ptr<Converter> converter_;
+ 	std::unique_ptr<SoftwareIsp> swIsp_;
++	float lensPosition_;
++	bool afAutoMode_;
++	int32_t afState_;
++	enum class AfScanPhase {
++		Idle,
++		Coarse,
++		Fine,
++	};
++	AfScanPhase afScanPhase_;
++	std::vector<int32_t> afScanPositions_;
++	size_t afScanIndex_;
++	unsigned int afSettleFrames_;
++	int32_t afBestPosition_;
++	int32_t afBestFoM_;
++	bool afTriggerPending_;
++	unsigned int afTriggerDelayFrames_;
++	std::vector<CameraFlash *> flashes_;
++	int32_t flashMode_;
++	int32_t flashState_;
++	int32_t flashIntensity_;
++	int32_t flashTorchIntensity_;
++	int32_t flashTimeout_;
+ 	SimpleFrames frameInfo_;
+ 
+ 	Rectangle scalerCrop_;
+ 
+ private:
++	friend class SimplePipelineHandler;
++
+ 	void tryPipeline(unsigned int code, const Size &size);
+ 	static std::vector<const MediaPad *> routedSourcePads(MediaPad *sink);
++	int disableLinks();
+ 
+ 	void tryCompleteRequest(Request *request);
+ 	void conversionInputDone(FrameBuffer *buffer);
+@@ -375,6 +477,16 @@ private:
+ 	void ispStatsReady(uint32_t frame, uint32_t bufferId);
+ 	void metadataReady(uint32_t frame, const ControlList &metadata);
+ 	void setSensorControls(const ControlList &sensorControls);
++	void addFlashControls();
++	void setFlashControls(const ControlList &requestControls);
++	void setFlashOff();
++	void populateFlashMetadata(ControlList *metadata);
++	void addLensControls();
++	void setLensControls(const ControlList &requestControls);
++	bool setLensPosition(int32_t position);
++	void startAfScan();
++	void cancelAfScan();
++	void advanceAfScan(const ControlList &metadata);
+ };
+ 
+ class SimpleCameraConfiguration : public CameraConfiguration
+@@ -473,7 +585,14 @@ SimpleCameraData::SimpleCameraData(SimplePipelineHandler *pipe,
+ 				   unsigned int numStreams,
+ 				   MediaEntity *sensor)
+ 	: Camera::Private(pipe), streams_(numStreams), rawStream_(nullptr)
+-{
++	  , lensPosition_(0.0f), afAutoMode_(false),
++	  afState_(controls::AfStateIdle), afScanPhase_(AfScanPhase::Idle),
++	  afScanIndex_(0), afSettleFrames_(0), afBestPosition_(0),
++	  afBestFoM_(-1), afTriggerPending_(false), afTriggerDelayFrames_(0),
++	  flashMode_(controls::draft::FlashModeOff),
++	  flashState_(controls::draft::FlashStateOff), flashIntensity_(0),
++		  flashTorchIntensity_(0), flashTimeout_(0)
++	{
+ 	/*
+ 	 * Find the shortest path from the camera sensor to a video capture
+ 	 * device using the breadth-first search algorithm. This heuristic will
+@@ -488,12 +607,13 @@ SimpleCameraData::SimpleCameraData(SimplePipelineHandler *pipe,
+ 	std::queue<std::tuple<MediaEntity *, MediaPad *>> queue;
+ 
+ 	/* Remember at each entity where we came from. */
+-	std::unordered_map<MediaEntity *, Entity> parents;
+-	MediaEntity *entity = nullptr;
+-	MediaEntity *video = nullptr;
+-	MediaPad *sinkPad;
++		std::unordered_map<MediaEntity *, Entity> parents;
++		MediaEntity *entity = nullptr;
++		MediaEntity *video = nullptr;
++		MediaPad *sinkPad;
++		const std::string sensorName = sensor->name();
+ 
+-	queue.push({ sensor, nullptr });
++		queue.push({ sensor, nullptr });
+ 
+ 	while (!queue.empty()) {
+ 		std::tie(entity, sinkPad) = queue.front();
+@@ -534,7 +654,22 @@ SimpleCameraData::SimpleCameraData(SimplePipelineHandler *pipe,
+ 		}
+ 
+ 		for (const MediaPad *pad : pads) {
+-			for (MediaLink *link : pad->links()) {
++			std::vector<MediaLink *> links;
++
++			for (MediaLink *link : pad->links())
++				links.push_back(link);
++
++			std::stable_sort(links.begin(), links.end(),
++					 [&sensorName](MediaLink *a, MediaLink *b) {
++						 const std::string &aName =
++							 a->sink()->entity()->name();
++						 const std::string &bName =
++							 b->sink()->entity()->name();
++						 return y700PathPriority(sensorName, aName) <
++							y700PathPriority(sensorName, bName);
++					 });
++
++			for (MediaLink *link : links) {
+ 				MediaEntity *next = link->sink()->entity();
+ 				if (visited.find(next) == visited.end()) {
+ 					queue.push({ next, link->sink() });
+@@ -652,6 +787,10 @@ int SimpleCameraData::init()
+ 			tryPipeline(code, size);
+ 	}
+ 
++	ret = disableLinks();
++	if (ret < 0)
++		return ret;
++
+ 	if (configs_.empty()) {
+ 		LOG(SimplePipeline, Error) << "No valid configuration found";
+ 		return -EINVAL;
+@@ -667,6 +806,9 @@ int SimpleCameraData::init()
+ 
+ 	properties_ = sensor_->properties();
+ 
++	addLensControls();
++	addFlashControls();
++
+ 	/* Find the first subdev that can generate a frame start signal, if any. */
+ 	frameStartEmitter_ = nullptr;
+ 	for (const Entity &entity : entities_) {
+@@ -819,6 +961,38 @@ int SimpleCameraData::setupLinks()
+ 	return 0;
+ }
+ 
++int SimpleCameraData::disableLinks()
++{
++	int ret = 0;
++
++	/*
++	 * setupLinks() enables mutable links while probing and configuring the
++	 * pipeline. Leave the media graph idle again after probing or stopping
++	 * a stream so other processes, such as PipeWire and applications that
++	 * instantiate their own CameraManager, don't inherit a stale CAMSS path.
++	 */
++	for (auto it = entities_.rbegin(); it != entities_.rend(); ++it) {
++		MediaLink *link = it->sourceLink;
++		if (!link)
++			continue;
++
++		if (!(link->flags() & MEDIA_LNK_FL_ENABLED) ||
++		    (link->flags() & MEDIA_LNK_FL_IMMUTABLE))
++			continue;
++
++		int err = link->setEnabled(false);
++		if (err < 0) {
++			LOG(SimplePipeline, Warning)
++				<< "Failed to disable link " << *link
++				<< ": " << strerror(-err);
++			if (!ret)
++				ret = err;
++		}
++	}
++
++	return ret;
++}
++
+ int SimpleCameraData::setupFormats(V4L2SubdeviceFormat *format,
+ 				   V4L2Subdevice::Whence whence,
+ 				   Transform transform)
+@@ -980,10 +1154,15 @@ void SimpleCameraData::imageBufferReady(FrameBuffer *buffer)
+ 
+ void SimpleCameraData::clearIncompleteRequests()
+ {
+-	while (!conversionQueue_.empty()) {
+-		pipe()->cancelRequest(conversionQueue_.front().request);
++	std::vector<Request *> incompleteRequests = frameInfo_.requests();
++
++	while (!conversionQueue_.empty())
+ 		conversionQueue_.pop();
+-	}
++
++	for (Request *request : incompleteRequests)
++		pipe()->cancelRequest(request);
++
++	frameInfo_.clear();
+ }
+ 
+ void SimpleCameraData::tryCompleteRequest(Request *request)
+@@ -1000,6 +1179,10 @@ void SimpleCameraData::tryCompleteRequest(Request *request)
+ 	if (info->metadataRequired && !info->metadataProcessed)
+ 		return;
+ 
++	ControlList flashMetadata(controls::controls);
++	populateFlashMetadata(&flashMetadata);
++	info->request->_d()->metadata().merge(flashMetadata,
++					      ControlList::MergePolicy::OverwriteExisting);
+ 	request->_d()->metadata().set(controls::ScalerCrop, scalerCrop_);
+ 
+ 	frameInfo_.destroy(info->frame);
+@@ -1025,6 +1208,11 @@ void SimpleCameraData::conversionOutputDone(FrameBuffer *buffer)
+ 
+ 	/* Complete the buffer and the request. */
+ 	Request *request = buffer->request();
++	if (buffer->metadata().status == FrameMetadata::FrameCancelled) {
++		SimpleFrameInfo *info = frameInfo_.find(request->sequence());
++		if (info)
++			info->metadataRequired = false;
++	}
+ 	if (pipe->completeBuffer(request, buffer))
+ 		tryCompleteRequest(request);
+ }
+@@ -1041,7 +1229,17 @@ void SimpleCameraData::metadataReady(uint32_t frame, const ControlList &metadata
+ 	if (!info)
+ 		return;
+ 
+-	info->request->_d()->metadata().merge(metadata);
++	ControlList frameMetadata(metadata);
++	if (sensor_->focusLens()) {
++		frameMetadata.set(controls::AfMode, afAutoMode_ ?
++				  controls::AfModeAuto : controls::AfModeManual);
++		frameMetadata.set(controls::AfState, afState_);
++		frameMetadata.set(controls::LensPosition, lensPosition_);
++		advanceAfScan(metadata);
++	}
++	populateFlashMetadata(&frameMetadata);
++	info->request->_d()->metadata().merge(frameMetadata,
++					      ControlList::MergePolicy::OverwriteExisting);
+ 	info->metadataProcessed = true;
+ 	tryCompleteRequest(info->request);
+ }
+@@ -1063,6 +1261,425 @@ void SimpleCameraData::setSensorControls(const ControlList &sensorControls)
+ 	}
+ }
+ 
++namespace {
++
++bool intersectFlashRange(const std::vector<CameraFlash *> &flashes, uint32_t id,
++			 int32_t *minValue, int32_t *maxValue, int32_t *defValue)
++{
++	bool valid = false;
++	int32_t min = 0;
++	int32_t max = INT_MAX;
++	int32_t def = 0;
++
++	for (CameraFlash *flash : flashes) {
++		const ControlInfoMap &controls = flash->controls();
++		auto it = controls.find(id);
++		if (it == controls.end())
++			return false;
++
++		int32_t flashMin = it->second.min().get<int32_t>();
++		int32_t flashMax = it->second.max().get<int32_t>();
++		int32_t flashDef = it->second.def().get<int32_t>();
++
++		if (!valid) {
++			min = flashMin;
++			max = flashMax;
++			def = flashDef;
++			valid = true;
++		} else {
++			min = std::max(min, flashMin);
++			max = std::min(max, flashMax);
++			def = std::clamp(def, min, max);
++		}
++	}
++
++	if (!valid || min > max)
++		return false;
++
++	*minValue = min;
++	*maxValue = max;
++	*defValue = std::clamp(def, min, max);
++	return true;
++}
++
++} /* namespace */
++
++void SimpleCameraData::addFlashControls()
++{
++	flashes_ = sensor_->flashLights();
++	if (flashes_.empty())
++		return;
++
++	int32_t flashMin;
++	int32_t flashMax;
++	int32_t flashDef;
++	int32_t torchMin;
++	int32_t torchMax;
++	int32_t torchDef;
++	int32_t timeoutMin;
++	int32_t timeoutMax;
++	int32_t timeoutDef;
++
++	if (!intersectFlashRange(flashes_, V4L2_CID_FLASH_INTENSITY,
++				 &flashMin, &flashMax, &flashDef) ||
++	    !intersectFlashRange(flashes_, V4L2_CID_FLASH_TORCH_INTENSITY,
++				 &torchMin, &torchMax, &torchDef) ||
++	    !intersectFlashRange(flashes_, V4L2_CID_FLASH_TIMEOUT,
++				 &timeoutMin, &timeoutMax, &timeoutDef)) {
++		LOG(SimplePipeline, Warning)
++			<< "Flash controls are incomplete, not exposing flash";
++		flashes_.clear();
++		return;
++	}
++
++	ControlInfoMap::Map ctrlMap;
++	for (const auto &ctrl : controlInfo_)
++		ctrlMap.emplace(ctrl.first, ctrl.second);
++
++	ctrlMap[&controls::draft::FlashMode] =
++		ControlInfo(controls::draft::FlashModeValues);
++	ctrlMap[&controls::draft::FlashState] =
++		ControlInfo(controls::draft::FlashStateValues);
++	ctrlMap[&controls::draft::FlashIntensity] =
++		ControlInfo(flashMin, flashMax, flashDef);
++	ctrlMap[&controls::draft::FlashTorchIntensity] =
++		ControlInfo(torchMin, torchMax, torchDef);
++	ctrlMap[&controls::draft::FlashTimeout] =
++		ControlInfo(timeoutMin, timeoutMax, timeoutDef);
++	controlInfo_ = ControlInfoMap(std::move(ctrlMap), controls::controls);
++
++	flashMode_ = controls::draft::FlashModeOff;
++	flashState_ = controls::draft::FlashStateOff;
++	flashIntensity_ = flashDef;
++	flashTorchIntensity_ = torchDef;
++	flashTimeout_ = timeoutDef;
++
++	LOG(SimplePipeline, Debug)
++		<< "Exposing " << flashes_.size()
++		<< " V4L2 flash subdev(s), flash intensity "
++		<< flashMin << ".." << flashMax
++		<< ", torch intensity " << torchMin << ".." << torchMax
++		<< ", timeout " << timeoutMin << ".." << timeoutMax;
++}
++
++void SimpleCameraData::setFlashOff()
++{
++	if (flashes_.empty())
++		return;
++
++	if (flashMode_ == controls::draft::FlashModeOff &&
++	    flashState_ == controls::draft::FlashStateOff)
++		return;
++
++	bool wasSingle = flashMode_ == controls::draft::FlashModeSingle &&
++			 flashState_ == controls::draft::FlashStateFired;
++	bool failed = false;
++
++	for (CameraFlash *flash : flashes_) {
++		if (wasSingle && flash->stopStrobe()) {
++			LOG(SimplePipeline, Debug) << "Failed to stop flash strobe";
++			failed = true;
++		}
++
++		if (flash->setOff()) {
++			LOG(SimplePipeline, Error) << "Failed to disable flash";
++			failed = true;
++		}
++	}
++
++	flashMode_ = controls::draft::FlashModeOff;
++	flashState_ = failed ? controls::draft::FlashStateFault
++			     : controls::draft::FlashStateOff;
++}
++
++void SimpleCameraData::setFlashControls(const ControlList &requestControls)
++{
++	if (flashes_.empty())
++		return;
++
++	const auto &flashIntensity = requestControls.get(controls::draft::FlashIntensity);
++	if (flashIntensity.has_value())
++		flashIntensity_ = flashIntensity.value();
++
++	const auto &torchIntensity = requestControls.get(controls::draft::FlashTorchIntensity);
++	if (torchIntensity.has_value())
++		flashTorchIntensity_ = torchIntensity.value();
++
++	const auto &flashTimeout = requestControls.get(controls::draft::FlashTimeout);
++	if (flashTimeout.has_value())
++		flashTimeout_ = flashTimeout.value();
++
++	const auto &flashMode = requestControls.get(controls::draft::FlashMode);
++	if (!flashMode.has_value()) {
++		if (torchIntensity.has_value() &&
++		    flashMode_ == controls::draft::FlashModeTorch) {
++			for (CameraFlash *flash : flashes_) {
++				if (flash->setTorch(flashTorchIntensity_)) {
++					LOG(SimplePipeline, Error)
++						<< "Failed to update torch intensity";
++					flashState_ = controls::draft::FlashStateFault;
++				}
++			}
++		}
++
++		return;
++	}
++
++	int32_t requestedMode = flashMode.value();
++
++	switch (requestedMode) {
++	case controls::draft::FlashModeOff:
++		setFlashOff();
++		break;
++
++	case controls::draft::FlashModeTorch:
++		if (flashMode_ == controls::draft::FlashModeSingle)
++			setFlashOff();
++
++		flashMode_ = controls::draft::FlashModeTorch;
++		flashState_ = controls::draft::FlashStateTorch;
++		for (CameraFlash *flash : flashes_) {
++			if (flash->setTorch(flashTorchIntensity_)) {
++				LOG(SimplePipeline, Error) << "Failed to enable torch";
++				flashState_ = controls::draft::FlashStateFault;
++			}
++		}
++		break;
++
++	case controls::draft::FlashModeSingle:
++		if (flashMode_ != controls::draft::FlashModeOff)
++			setFlashOff();
++
++		flashMode_ = controls::draft::FlashModeSingle;
++		flashState_ = controls::draft::FlashStateFired;
++		for (CameraFlash *flash : flashes_) {
++			if (flash->strobe(flashIntensity_, flashTimeout_)) {
++				LOG(SimplePipeline, Error) << "Failed to strobe flash";
++				flashState_ = controls::draft::FlashStateFault;
++			}
++		}
++		break;
++
++	default:
++		LOG(SimplePipeline, Warning) << "Unsupported flash mode " << flashMode_;
++		break;
++	}
++}
++
++void SimpleCameraData::populateFlashMetadata(ControlList *metadata)
++{
++	if (flashes_.empty())
++		return;
++
++	if (flashMode_ != controls::draft::FlashModeSingle ||
++	    flashState_ != controls::draft::FlashStateFired) {
++		for (CameraFlash *flash : flashes_) {
++			if (flash->faults())
++				flashState_ = controls::draft::FlashStateFault;
++		}
++	}
++
++	metadata->set(controls::draft::FlashMode, flashMode_);
++	metadata->set(controls::draft::FlashState, flashState_);
++	metadata->set(controls::draft::FlashIntensity, flashIntensity_);
++	metadata->set(controls::draft::FlashTorchIntensity, flashTorchIntensity_);
++	metadata->set(controls::draft::FlashTimeout, flashTimeout_);
++}
++
++void SimpleCameraData::addLensControls()
++{
++	CameraLens *lens = sensor_->focusLens();
++	if (!lens)
++		return;
++
++	const ControlInfoMap &lensControls = lens->controls();
++	auto focus = lensControls.find(V4L2_CID_FOCUS_ABSOLUTE);
++	if (focus == lensControls.end())
++		return;
++
++	float min = static_cast<float>(focus->second.min().get<int32_t>());
++	float max = static_cast<float>(focus->second.max().get<int32_t>());
++	float def = static_cast<float>(focus->second.def().get<int32_t>());
++
++	ControlInfoMap::Map ctrlMap;
++	for (const auto &ctrl : controlInfo_)
++		ctrlMap.emplace(ctrl.first, ctrl.second);
++
++	/*
++	 * Y700 exposes the GT9772B actuator as a raw 0..1023 hardware DAC for
++	 * now. The standard LensPosition unit is dioptres, but the tablet lacks
++	 * a calibrated Android-to-libcamera focus curve at this stage. Keep this
++	 * as a manual bridge so applications and test scripts can move the lens;
++	 * autofocus can be layered on top once contrast scan tuning is available.
++	 */
++	ctrlMap[&controls::LensPosition] = ControlInfo(min, max, def);
++	ctrlMap[&controls::AfMode] = ControlInfo(controls::AfModeValues);
++	ctrlMap[&controls::AfTrigger] = ControlInfo(controls::AfTriggerValues);
++	ctrlMap[&controls::AfState] = ControlInfo(controls::AfStateValues);
++	controlInfo_ = ControlInfoMap(std::move(ctrlMap), controls::controls);
++	lensPosition_ = def;
++	afBestPosition_ = static_cast<int32_t>(def);
++
++	LOG(SimplePipeline, Debug)
++		<< "Exposing manual LensPosition control backed by "
++		<< lens->model() << " focus_absolute range "
++		<< min << ".." << max << " default " << def;
++}
++
++void SimpleCameraData::setLensControls(const ControlList &requestControls)
++{
++	if (!sensor_->focusLens())
++		return;
++
++	const auto &afMode = requestControls.get(controls::AfMode);
++	if (afMode.has_value()) {
++		afAutoMode_ = afMode.value() == controls::AfModeAuto;
++		if (!afAutoMode_)
++			cancelAfScan();
++	}
++
++	const auto &afTrigger = requestControls.get(controls::AfTrigger);
++	if (afTrigger.has_value()) {
++		if (afTrigger.value() == controls::AfTriggerStart && afAutoMode_) {
++			cancelAfScan();
++			afTriggerPending_ = true;
++			afTriggerDelayFrames_ = kAfTriggerDelayFrames;
++		} else if (afTrigger.value() == controls::AfTriggerCancel) {
++			cancelAfScan();
++		}
++	}
++
++	const auto &lensPosition = requestControls.get(controls::LensPosition);
++	if (!lensPosition.has_value())
++		return;
++
++	cancelAfScan();
++	afAutoMode_ = false;
++	afState_ = controls::AfStateIdle;
++	setLensPosition(static_cast<int32_t>(lensPosition.value() + 0.5f));
++}
++
++bool SimpleCameraData::setLensPosition(int32_t position)
++{
++	CameraLens *lens = sensor_->focusLens();
++	if (!lens)
++		return false;
++
++	const ControlInfoMap &lensControls = lens->controls();
++	auto focus = lensControls.find(V4L2_CID_FOCUS_ABSOLUTE);
++	if (focus == lensControls.end())
++		return false;
++
++	int32_t min = focus->second.min().get<int32_t>();
++	int32_t max = focus->second.max().get<int32_t>();
++	position = std::clamp(position, min, max);
++
++	int ret = lens->setFocusPosition(position);
++	if (ret) {
++		LOG(SimplePipeline, Error) << "Failed to set lens position " << position;
++		return false;
++	} else {
++		lensPosition_ = static_cast<float>(position);
++		return true;
++	}
++}
++
++void SimpleCameraData::startAfScan()
++{
++	if (!sensor_->focusLens())
++		return;
++
++	static constexpr std::array<int32_t, 9> coarsePositions = {
++		0, 128, 256, 384, 512, 640, 768, 900, 1023
++	};
++
++	afScanPositions_.assign(coarsePositions.begin(), coarsePositions.end());
++	afScanIndex_ = 0;
++	afSettleFrames_ = kAfSettleStatsFrames;
++	afBestFoM_ = -1;
++	afBestPosition_ = static_cast<int32_t>(lensPosition_ + 0.5f);
++	afScanPhase_ = AfScanPhase::Coarse;
++	afState_ = controls::AfStateScanning;
++	afTriggerPending_ = false;
++	afTriggerDelayFrames_ = 0;
++	setLensPosition(afScanPositions_[afScanIndex_]);
++}
++
++void SimpleCameraData::cancelAfScan()
++{
++	afScanPositions_.clear();
++	afScanIndex_ = 0;
++	afSettleFrames_ = 0;
++	afTriggerPending_ = false;
++	afTriggerDelayFrames_ = 0;
++	afScanPhase_ = AfScanPhase::Idle;
++	if (afState_ == controls::AfStateScanning)
++		afState_ = controls::AfStateIdle;
++}
++
++void SimpleCameraData::advanceAfScan(const ControlList &metadata)
++{
++	if (afTriggerPending_) {
++		if (afTriggerDelayFrames_ > 0)
++			afTriggerDelayFrames_--;
++		if (afTriggerDelayFrames_ == 0)
++			startAfScan();
++		return;
++	}
++
++	if (afScanPhase_ == AfScanPhase::Idle)
++		return;
++
++	const auto &focusFoM = metadata.get(controls::FocusFoM);
++	if (!focusFoM.has_value())
++		return;
++
++	if (afSettleFrames_) {
++		afSettleFrames_--;
++		return;
++	}
++
++	int32_t fom = focusFoM.value();
++	if (fom > afBestFoM_) {
++		afBestFoM_ = fom;
++		afBestPosition_ = afScanPositions_[afScanIndex_];
++	}
++
++	afScanIndex_++;
++	if (afScanIndex_ < afScanPositions_.size()) {
++		afSettleFrames_ = kAfSettleStatsFrames;
++		setLensPosition(afScanPositions_[afScanIndex_]);
++		return;
++	}
++
++	if (afScanPhase_ == AfScanPhase::Coarse) {
++		int32_t start = std::max(0, afBestPosition_ - 96);
++		int32_t end = std::min(1023, afBestPosition_ + 96);
++		afScanPositions_.clear();
++		for (int32_t pos = start; pos <= end; pos += 32)
++			afScanPositions_.push_back(pos);
++
++		if (!afScanPositions_.empty()) {
++			afScanPhase_ = AfScanPhase::Fine;
++			afScanIndex_ = 0;
++			afSettleFrames_ = kAfSettleStatsFrames;
++			afBestFoM_ = -1;
++			setLensPosition(afScanPositions_[afScanIndex_]);
++			return;
++		}
++	}
++
++	if (setLensPosition(afBestPosition_))
++		afState_ = controls::AfStateFocused;
++	else
++		afState_ = controls::AfStateFailed;
++
++	afScanPhase_ = AfScanPhase::Idle;
++	afScanPositions_.clear();
++	afScanIndex_ = 0;
++	afSettleFrames_ = 0;
++}
++
+ /* Retrieve all source pads connected to a sink pad through active routes. */
+ std::vector<const MediaPad *> SimpleCameraData::routedSourcePads(MediaPad *sink)
+ {
+@@ -1136,6 +1753,48 @@ static Size adjustSize(const Size &requestedSize, const SizeRange &supportedSize
+ 		.grownBy(supportedSizes.min);
+ }
+ 
++static unsigned long long sizeDistance(const Size &a, const Size &b)
++{
++	long long dw = (long long)a.width - (long long)b.width;
++	long long dh = (long long)a.height - (long long)b.height;
++
++	return dw * dw + dh * dh;
++}
++
++static Size defaultSizeForRole(StreamRole role,
++			       const std::vector<SizeRange> &supportedSizes)
++{
++	Size target;
++	Size best;
++	unsigned long long bestScore = ~0ULL;
++
++	if (supportedSizes.empty())
++		return {};
++
++	switch (role) {
++	case StreamRole::Viewfinder:
++		target = Size(1280, 720);
++		break;
++	case StreamRole::VideoRecording:
++		target = Size(1280, 720);
++		break;
++	default:
++		return supportedSizes[0].max;
++	}
++
++	for (const SizeRange &range : supportedSizes) {
++		Size adjusted = adjustSize(target, range);
++		unsigned long long score = sizeDistance(adjusted, target);
++
++		if (score < bestScore) {
++			best = adjusted;
++			bestScore = score;
++		}
++	}
++
++	return best;
++}
++
+ } /* namespace */
+ 
+ CameraConfiguration::Status SimpleCameraConfiguration::validate()
+@@ -1526,7 +2185,9 @@ SimplePipelineHandler::generateConfiguration(Camera *camera, std::span<const Str
+ 		const auto &formats = (role == StreamRole::Raw ? rawFormats : processedFormats);
+ 		StreamConfiguration cfg{ StreamFormats{ formats } };
+ 		cfg.pixelFormat = formats.begin()->first;
+-		cfg.size = formats.begin()->second[0].max;
++		cfg.size = role == StreamRole::Raw
++			 ? formats.begin()->second[0].max
++			 : defaultSizeForRole(role, formats.begin()->second);
+ 
+ 		config->addConfiguration(cfg);
+ 	}
+@@ -1559,8 +2220,10 @@ int SimplePipelineHandler::configure(Camera *camera, CameraConfiguration *c)
+ 
+ 	ret = data->setupFormats(&format, V4L2Subdevice::ActiveFormat,
+ 				 config->combinedTransform());
+-	if (ret < 0)
++	if (ret < 0) {
++		data->disableLinks();
+ 		return ret;
++	}
+ 
+ 	IPACameraSensorInfo sensorInfo;
+ 	ret = data->sensor_->sensorInfo(&sensorInfo);
+@@ -1709,6 +2372,9 @@ int SimplePipelineHandler::start(Camera *camera, [[maybe_unused]] const ControlL
+ 		return ret;
+ 	}
+ 
++	if (controls)
++		data->setLensControls(*controls);
++
+ 	video->bufferReady.connect(data, &SimpleCameraData::imageBufferReady);
+ 
+ 	data->delayedCtrls_->reset();
+@@ -1756,6 +2422,8 @@ void SimplePipelineHandler::stopDevice(Camera *camera)
+ 	V4L2VideoDevice *video = data->video_;
+ 	V4L2Subdevice *frameStartEmitter = data->frameStartEmitter_;
+ 
++	data->setFlashOff();
++
+ 	if (frameStartEmitter) {
+ 		frameStartEmitter->setFrameStartEnabled(false);
+ 		frameStartEmitter->frameStart.disconnect(data->delayedCtrls_.get(),
+@@ -1774,10 +2442,14 @@ void SimplePipelineHandler::stopDevice(Camera *camera)
+ 
+ 	video->bufferReady.disconnect(data, &SimpleCameraData::imageBufferReady);
+ 
+-	data->frameInfo_.clear();
+ 	data->clearIncompleteRequests();
+ 	data->conversionBuffers_.clear();
+ 
++	int ret = data->disableLinks();
++	if (ret < 0)
++		LOG(SimplePipeline, Warning)
++			<< "Failed to disable media links on stop";
++
+ 	releasePipeline(data);
+ }
+ 
+@@ -1789,6 +2461,8 @@ int SimplePipelineHandler::queueRequestDevice(Camera *camera, Request *request)
+ 	std::map<const Stream *, FrameBuffer *> buffers;
+ 	bool metadataRequired = false;
+ 
++	data->setFlashControls(request->controls());
++
+ 	for (auto &[stream, buffer] : request->buffers()) {
+ 		/*
+ 		 * If conversion is needed, push the buffer to the converter
+@@ -1805,6 +2479,8 @@ int SimplePipelineHandler::queueRequestDevice(Camera *camera, Request *request)
+ 		}
+ 	}
+ 
++	data->setLensControls(request->controls());
++
+ 	data->frameInfo_.create(request, metadataRequired);
+ 	if (data->useConversion_) {
+ 		data->conversionQueue_.push({ request, std::move(buffers) });
+@@ -1874,7 +2550,12 @@ SimplePipelineHandler::locateSensors(MediaDevice *media)
+ 	 * Remove duplicates, in case multiple sensors are connected to the
+ 	 * same ISP.
+ 	 */
+-	std::sort(sensors.begin(), sensors.end());
++	std::sort(sensors.begin(), sensors.end(),
++		  [](MediaEntity *a, MediaEntity *b) {
++			  const unsigned int pa = y700SensorPriority(a->name());
++			  const unsigned int pb = y700SensorPriority(b->name());
++			  return pa != pb ? pa < pb : a < b;
++		  });
+ 	auto last = std::unique(sensors.begin(), sensors.end());
+ 	sensors.erase(last, sensors.end());
+ 
+diff --git a/src/libcamera/sensor/camera_sensor_legacy.cpp b/src/libcamera/sensor/camera_sensor_legacy.cpp
+index 792e4b0..83b779d 100644
+--- a/src/libcamera/sensor/camera_sensor_legacy.cpp
++++ b/src/libcamera/sensor/camera_sensor_legacy.cpp
+@@ -31,6 +31,7 @@
+ #include <libcamera/ipa/core_ipa_interface.h>
+ 
+ #include "libcamera/internal/bayer_format.h"
++#include "libcamera/internal/camera_flash.h"
+ #include "libcamera/internal/camera_lens.h"
+ #include "libcamera/internal/camera_sensor.h"
+ #include "libcamera/internal/camera_sensor_properties.h"
+@@ -42,6 +43,7 @@
+ namespace libcamera {
+ 
+ class BayerFormat;
++class CameraFlash;
+ class CameraLens;
+ class MediaEntity;
+ class SensorConfiguration;
+@@ -68,6 +70,13 @@ public:
+ 	V4L2Subdevice *device() override { return subdev_.get(); }
+ 
+ 	CameraLens *focusLens() override { return focusLens_.get(); }
++	std::vector<CameraFlash *> flashLights() override
++	{
++		std::vector<CameraFlash *> flashes;
++		for (const std::unique_ptr<CameraFlash> &flash : flashLights_)
++			flashes.push_back(flash.get());
++		return flashes;
++	}
+ 
+ 	const std::vector<unsigned int> &mbusCodes() const override { return mbusCodes_; }
+ 	std::vector<Size> sizes(unsigned int mbusCode) const override;
+@@ -143,6 +152,7 @@ private:
+ 	ControlList properties_;
+ 
+ 	std::unique_ptr<CameraLens> focusLens_;
++	std::vector<std::unique_ptr<CameraFlash>> flashLights_;
+ };
+ 
+ /**
+@@ -660,6 +670,13 @@ int CameraSensorLegacy::initProperties()
+ 			break;
+ 		}
+ 
++		/*
++		 * Lenovo Y700 Android metadata exposes GC13A0 as GRBG. The
++		 * current mainline sensor driver still reports RGGB.
++		 */
++		if (model_ == "gc13a0" && cfa == properties::draft::ColorFilterArrangementRGGB)
++			cfa = properties::draft::ColorFilterArrangementGRBG;
++
+ 		properties_.set(properties::draft::ColorFilterArrangement, cfa);
+ 	}
+ 
+@@ -682,6 +699,20 @@ int CameraSensorLegacy::discoverAncillaryDevices()
+ 			}
+ 			break;
+ 
++		case MEDIA_ENT_F_FLASH:
++		{
++			std::unique_ptr<CameraFlash> flash =
++				std::make_unique<CameraFlash>(ancillary);
++			ret = flash->init();
++			if (ret) {
++				LOG(CameraSensor, Error)
++					<< "Flash initialisation failed, flash disabled";
++				break;
++			}
++			flashLights_.push_back(std::move(flash));
++			break;
++		}
++
+ 		default:
+ 			LOG(CameraSensor, Warning)
+ 				<< "Unsupported ancillary entity function "
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index 20cfd0b..7911805 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -132,6 +132,16 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "gc13a0", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "hi846", {
+ 			.unitCellSize = { 1120, 1120 },
+ 			.testPatternModes = {
+@@ -571,6 +581,26 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 			},
+ 			.sensorDelays = { },
+ 		} },
++		{ "sc202cs", {
++			.unitCellSize = { 1750, 1750 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
++		{ "sc820cs", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "vd55g1", {
+ 			.unitCellSize = { 2160, 2160 },
+ 			.testPatternModes = {
+diff --git a/src/libcamera/sensor/camera_sensor_raw.cpp b/src/libcamera/sensor/camera_sensor_raw.cpp
+index 55b386c..c901937 100644
+--- a/src/libcamera/sensor/camera_sensor_raw.cpp
++++ b/src/libcamera/sensor/camera_sensor_raw.cpp
+@@ -32,6 +32,7 @@
+ #include <libcamera/ipa/core_ipa_interface.h>
+ 
+ #include "libcamera/internal/bayer_format.h"
++#include "libcamera/internal/camera_flash.h"
+ #include "libcamera/internal/camera_lens.h"
+ #include "libcamera/internal/camera_sensor.h"
+ #include "libcamera/internal/camera_sensor_properties.h"
+@@ -43,6 +44,7 @@
+ namespace libcamera {
+ 
+ class BayerFormat;
++class CameraFlash;
+ class CameraLens;
+ class MediaEntity;
+ class SensorConfiguration;
+@@ -69,6 +71,13 @@ public:
+ 	V4L2Subdevice *device() override { return subdev_.get(); }
+ 
+ 	CameraLens *focusLens() override { return focusLens_.get(); }
++	std::vector<CameraFlash *> flashLights() override
++	{
++		std::vector<CameraFlash *> flashes;
++		for (const std::unique_ptr<CameraFlash> &flash : flashLights_)
++			flashes.push_back(flash.get());
++		return flashes;
++	}
+ 
+ 	const std::vector<unsigned int> &mbusCodes() const override { return mbusCodes_; }
+ 	std::vector<Size> sizes(unsigned int mbusCode) const override;
+@@ -153,6 +162,7 @@ private:
+ 	ControlList properties_;
+ 
+ 	std::unique_ptr<CameraLens> focusLens_;
++	std::vector<std::unique_ptr<CameraFlash>> flashLights_;
+ };
+ 
+ /**
+@@ -534,6 +544,20 @@ std::optional<int> CameraSensorRaw::init()
+ 			}
+ 			break;
+ 
++		case MEDIA_ENT_F_FLASH:
++		{
++			std::unique_ptr<CameraFlash> flash =
++				std::make_unique<CameraFlash>(ancillary);
++			ret = flash->init();
++			if (ret) {
++				LOG(CameraSensor, Error)
++					<< "Flash initialisation failed, flash disabled";
++				break;
++			}
++			flashLights_.push_back(std::move(flash));
++			break;
++		}
++
+ 		default:
+ 			LOG(CameraSensor, Warning)
+ 				<< "Unsupported ancillary entity function "
+@@ -670,6 +694,14 @@ int CameraSensorRaw::initProperties()
+ 		break;
+ 	}
+ 
++	/*
++	 * Lenovo Y700 Android metadata exposes GC13A0 as GRBG. The current
++	 * mainline sensor driver still reports RGGB; keep application-visible
++	 * properties consistent with the SoftwareIsp debayer override.
++	 */
++	if (model_ == "gc13a0" && cfa == properties::draft::ColorFilterArrangementRGGB)
++		cfa = properties::draft::ColorFilterArrangementGRBG;
++
+ 	properties_.set(properties::draft::ColorFilterArrangement, cfa);
+ 
+ 	return 0;
+diff --git a/src/libcamera/software_isp/debayer_cpu.cpp b/src/libcamera/software_isp/debayer_cpu.cpp
+index 91867ba..5d3d2a6 100644
+--- a/src/libcamera/software_isp/debayer_cpu.cpp
++++ b/src/libcamera/software_isp/debayer_cpu.cpp
+@@ -132,21 +132,26 @@ DebayerCpu::~DebayerCpu() = default;
+ #define GAMMA(value) \
+ 	*dst++ = gammaLut_[std::clamp(value, 0, static_cast<int>(gammaLut_.size()) - 1)]
+ 
+-#define STORE_PIXEL(b_, g_, r_)                         \
+-	if constexpr (ccmEnabled) {                     \
+-		const CcmColumn &blue = blueCcm_[b_];   \
+-		const CcmColumn &green = greenCcm_[g_]; \
+-		const CcmColumn &red = redCcm_[r_];     \
+-		GAMMA(blue.b + green.b + red.b);        \
+-		GAMMA(blue.g + green.g + red.g);        \
+-		GAMMA(blue.r + green.r + red.r);        \
+-	} else {                                        \
+-		*dst++ = blue_[b_];                     \
+-		*dst++ = green_[g_];                    \
+-		*dst++ = red_[r_];                      \
+-	}                                               \
+-	if constexpr (addAlphaByte)                     \
+-		*dst++ = 255;                           \
++#define STORE_PIXEL(b_, g_, r_)                                      \
++	{                                                            \
++		const int blueValue = (b_);                          \
++		const int redValue = (r_);                           \
++		const int greenValue = (g_);                         \
++		if constexpr (ccmEnabled) {                          \
++			const CcmColumn &blue = blueCcm_[blueValue];  \
++			const CcmColumn &green = greenCcm_[greenValue]; \
++			const CcmColumn &red = redCcm_[redValue];    \
++			GAMMA(blue.b + green.b + red.b);             \
++			GAMMA(blue.g + green.g + red.g);             \
++			GAMMA(blue.r + green.r + red.r);             \
++		} else {                                             \
++			*dst++ = blue_[blueValue];                   \
++			*dst++ = green_[greenValue];                 \
++			*dst++ = red_[redValue];                     \
++		}                                                    \
++	}                                                            \
++	if constexpr (addAlphaByte)                                  \
++		*dst++ = 255;                                        \
+ 	x++;
+ 
+ /*
+@@ -691,11 +696,18 @@ int DebayerCpu::configure(const StreamConfiguration &inputCfg,
+ 	window_.height = outputCfg.size.height;
+ 
+ 	/*
+-	 * Set the stats window to the whole processed window. Its coordinates are
++	 * Set the stats window to the centre of the processed window. Android
++	 * camera stacks use metering windows and reject extreme regions; the
++	 * simple software IPA only has one statistics buffer, so centre-weighting
++	 * is the least surprising daily default for backlit/window scenes.
++	 * Coordinates are
+ 	 * relative to the debayered area since debayering passes only the part of
+ 	 * data to be processed to the stats; see SwStatsCpu::setWindow.
+ 	 */
+-	stats_->setWindow(Rectangle(window_.size()));
++	Size statsSize{ window_.width * 3 / 4, window_.height * 3 / 4 };
++	stats_->setWindow(Rectangle((window_.width - statsSize.width) / 2,
++				    (window_.height - statsSize.height) / 2,
++				    statsSize.width, statsSize.height));
+ 
+ 	unsigned int yStart = 0;
+ 	unsigned int linesPerThread = (window_.height / threads_.size()) &
+diff --git a/src/libcamera/software_isp/debayer_egl.cpp b/src/libcamera/software_isp/debayer_egl.cpp
+index 33933b1..50b771e 100644
+--- a/src/libcamera/software_isp/debayer_egl.cpp
++++ b/src/libcamera/software_isp/debayer_egl.cpp
+@@ -340,9 +340,13 @@ int DebayerEGL::configure(const StreamConfiguration &inputCfg,
+ 
+ 	/*
+ 	 * Don't pass x,y from window_ since process() already adjusts for it.
+-	 * But crop the window to 2/3 of its width and height for speedup.
++	 * Use a centred statistics window to avoid edge highlights dominating
++	 * the single software-ISP RGB/histogram statistic.
+ 	 */
+-	stats_->setWindow(Rectangle(window_.size()));
++	Size statsSize{ window_.width * 3 / 4, window_.height * 3 / 4 };
++	stats_->setWindow(Rectangle((window_.width - statsSize.width) / 2,
++				    (window_.height - statsSize.height) / 2,
++				    statsSize.width, statsSize.height));
+ 
+ 	inputBufferCount_ = inputCfg.bufferCount;
+ 	outputBufferCount_ = outputCfg.bufferCount;
+diff --git a/src/libcamera/software_isp/software_isp.cpp b/src/libcamera/software_isp/software_isp.cpp
+index 627625b..6aeb2f4 100644
+--- a/src/libcamera/software_isp/software_isp.cpp
++++ b/src/libcamera/software_isp/software_isp.cpp
+@@ -80,7 +80,7 @@ LOG_DEFINE_CATEGORY(SoftwareIsp)
+  */
+ SoftwareIsp::SoftwareIsp(PipelineHandler *pipe, const CameraSensor *sensor,
+ 			 ControlInfoMap *ipaControls)
+-	: ispWorkerThread_("SWIspWorker"),
++	: sensorModel_(sensor->model()), ispWorkerThread_("SWIspWorker"),
+ 	  dmaHeap_(DmaBufAllocator::DmaBufAllocatorFlag::CmaHeap |
+ 		   DmaBufAllocator::DmaBufAllocatorFlag::SystemHeap |
+ 		   DmaBufAllocator::DmaBufAllocatorFlag::UDmaBuf)
+@@ -290,18 +290,57 @@ int SoftwareIsp::configure(const StreamConfiguration &inputCfg,
+ {
+ 	ASSERT(ipa_ && debayer_);
+ 
++	ControlInfoMap existingControls;
++	if (ipaControls)
++		existingControls = *ipaControls;
++
+ 	int ret = ipa_->configure(configInfo, ipaControls);
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	ret = debayer_->configure(inputCfg, outputCfgs, ccmEnabled_, lscEnabled_);
++	/*
++	 * The IPA's configure() only knows about its own controls. Preserve
++	 * the pipeline-owned AF and flash controls that were added after init.
++	 */
++	if (ipaControls) {
++		ControlInfoMap::Map merged;
++		for (const auto &[id, info] : existingControls)
++			merged.emplace(id, info);
++		for (const auto &[id, info] : *ipaControls)
++			merged[id] = info;
++		*ipaControls = ControlInfoMap(std::move(merged), controls::controls);
++	}
++
++	/* Seed local debayer params before the first asynchronous IPA update. */
++	saveIspParams(0);
++
++	StreamConfiguration effectiveInputCfg = inputCfg;
++
++	/*
++	 * Lenovo Y700 reports the GalaxyCore GC13A0 main camera as RGGB in the
++	 * Linux sensor driver. Android Camera2 static metadata exposes the same
++	 * 4208x3120 sensor as GRBG, and the RGGB path produces green/magenta
++	 * channel errors. Keep this quirk in userspace until the sensor driver can
++	 * advertise the Android-equivalent media bus code.
++	 */
++	if (sensorModel_ == "gc13a0" &&
++	    inputCfg.pixelFormat == formats::SRGGB10_CSI2P &&
++	    inputCfg.size.width == 4208 && inputCfg.size.height == 3120) {
++		effectiveInputCfg.pixelFormat = formats::SGRBG10_CSI2P;
++		LOG(SoftwareIsp, Debug)
++			<< "Overriding " << sensorModel_ << " Bayer order from "
++			<< inputCfg.pixelFormat << " to " << effectiveInputCfg.pixelFormat;
++	}
++
++	ret = debayer_->configure(effectiveInputCfg, outputCfgs, ccmEnabled_,
++				  lscEnabled_);
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	LOG(SoftwareIsp, Info)
+-		<< "Input " << inputCfg.size
+-		<< "-" << BayerFormat::fromPixelFormat(inputCfg.pixelFormat)
+-		<< " stride " << inputCfg.stride;
++	LOG(SoftwareIsp, Debug)
++		<< "Input " << effectiveInputCfg.size
++		<< "-" << BayerFormat::fromPixelFormat(effectiveInputCfg.pixelFormat)
++		<< " stride " << effectiveInputCfg.stride;
+ 
+ 	return 0;
+ }
+@@ -363,11 +402,17 @@ int SoftwareIsp::queueBuffers(uint32_t frame, FrameBuffer *input,
+ 			return -EINVAL;
+ 	}
+ 
++	MutexLocker locker(stopMutex_);
++	if (stopping_)
++		return -EIO;
++
+ 	queuedInputBuffers_.push_back(input);
+ 
+ 	for (const auto &[stream, buffer] : outputs) {
+ 		queuedOutputBuffers_.push_back(buffer);
+-		process(frame, input, buffer);
++		ipa_->computeParams(frame);
++		debayer_->invokeMethod(&Debayer::process,
++				       ConnectionTypeQueued, frame, input, buffer, debayerParams_);
+ 	}
+ 
+ 	return 0;
+@@ -379,6 +424,11 @@ int SoftwareIsp::queueBuffers(uint32_t frame, FrameBuffer *input,
+  */
+ int SoftwareIsp::start()
+ {
++	{
++		MutexLocker locker(stopMutex_);
++		stopping_ = false;
++	}
++
+ 	int ret = ipa_->start();
+ 	if (ret)
+ 		return ret;
+@@ -402,6 +452,19 @@ void SoftwareIsp::stop()
+ 	if (!ispWorkerThread_.isRunning())
+ 		return;
+ 
++	/*
++	 * Stop may be triggered by abrupt PipeWire/GStreamer client teardown.
++	 * Mark the ISP as stopping before dropping queued Debayer::process()
++	 * invocations so request completion racing with stop() cannot enqueue new
++	 * work that outlives the stream buffers. The blocking stop below still
++	 * waits for any process call that is already executing on the ISP worker
++	 * thread.
++	 */
++	{
++		MutexLocker locker(stopMutex_);
++		stopping_ = true;
++		ispWorkerThread_.removeMessages(debayer_.get());
++	}
+ 	debayer_->invokeMethod(&Debayer::stop,
+ 			       ConnectionTypeBlocking);
+ 
+@@ -433,6 +496,10 @@ void SoftwareIsp::stop()
+  */
+ void SoftwareIsp::process(uint32_t frame, FrameBuffer *input, FrameBuffer *output)
+ {
++	MutexLocker locker(stopMutex_);
++	if (stopping_)
++		return;
++
+ 	ipa_->computeParams(frame);
+ 	debayer_->invokeMethod(&Debayer::process,
+ 			       ConnectionTypeQueued, frame, input, output, debayerParams_);
+diff --git a/src/libcamera/software_isp/swstats_cpu.cpp b/src/libcamera/software_isp/swstats_cpu.cpp
+index 7463381..c5f6f15 100644
+--- a/src/libcamera/software_isp/swstats_cpu.cpp
++++ b/src/libcamera/software_isp/swstats_cpu.cpp
+@@ -11,6 +11,8 @@
+ 
+ #include "libcamera/internal/software_isp/swstats_cpu.h"
+ 
++#include <algorithm>
++
+ #include <libcamera/base/log.h>
+ 
+ #include <libcamera/stream.h>
+@@ -167,17 +169,11 @@ SwStatsCpu::SwStatsCpu(const CameraManager &cm)
+ 			<< "Failed to create shared memory for statistics";
+ }
+ 
+-/*
+- * Hardcode the AWB stats saturation threshold to 95% of the maximum value.
+- *
+- * \todo Investigate if this should be made dynamic, based on sensor
+- * (non-)linearity and noise level.
+- */
+-static constexpr unsigned int kSaturationThreshold = 0.95 * 256;
+-
+ static constexpr unsigned int kRedYMul = 77; /* 0.299 * 256 */
+ static constexpr unsigned int kGreenYMul = 150; /* 0.587 * 256 */
+ static constexpr unsigned int kBlueYMul = 29; /* 0.114 * 256 */
++static constexpr unsigned int kSaturationThreshold = 0.95 * 256;
++static constexpr uint16_t kInvalidFocusY = 0xffff;
+ 
+ #define SWSTATS_START_LINE_STATS(pixel_t) \
+ 	pixel_t r, g, g2, b;              \
+@@ -186,30 +182,78 @@ static constexpr unsigned int kBlueYMul = 29; /* 0.114 * 256 */
+ 	uint64_t sumR = 0;                \
+ 	uint64_t sumG = 0;                \
+ 	uint64_t sumB = 0;                \
+-	uint64_t nSamples = 0;
+-
+-#define SWSTATS_ACCUMULATE_LINE_STATS(div)      \
++	uint64_t nSamples = 0;            \
++	uint64_t focusFoM = 0;            \
++	uint64_t previousY = 0;           \
++	bool havePreviousY = false;       \
++	uint64_t yScaled;                 \
++	unsigned int focusX = 0;          \
++	unsigned int focusIndex = 0;      \
++	const unsigned int focusStartX = window_.width / 4; \
++	const unsigned int focusEndX = window_.width - focusStartX; \
++	const unsigned int focusRowSamples = (window_.width + 3) / 4; \
++	if (state.previousFocusRow.size() != focusRowSamples) \
++		state.previousFocusRow.assign(focusRowSamples, kInvalidFocusY); \
++	state.currentFocusRow.assign(focusRowSamples, kInvalidFocusY);
++
++#define SWSTATS_SET_FOCUS_POSITION(xpos, div) \
++	focusX = (xpos);
++
++#define SWSTATS_ACCUMULATE_LINE_STATS(div) \
+ 	if (r < kSaturationThreshold * (div) && \
+ 	    g < kSaturationThreshold * (div) && \
+ 	    b < kSaturationThreshold * (div)) { \
+-		sumR += r;                      \
+-		sumG += g;                      \
+-		sumB += b;                      \
+-		nSamples++;                     \
+-	}                                       \
+-                                                \
+-	yVal = r * kRedYMul;                    \
+-	yVal += g * kGreenYMul;                 \
+-	yVal += b * kBlueYMul;                  \
+-	stats.yHistogram[yVal * SwIspStats::kYHistogramSize / (256 * 256 * (div))]++;
++		sumR += r;                 \
++		sumG += g;                 \
++		sumB += b;                 \
++		nSamples++;                \
++	}                                  \
++                                           \
++	yVal = r * kRedYMul;               \
++	yVal += g * kGreenYMul;            \
++	yVal += b * kBlueYMul;             \
++	stats.yHistogram[yVal * SwIspStats::kYHistogramSize / (256 * 256 * (div))]++; \
++	yScaled = yVal / (256 * (div));    \
++	focusIndex = focusX / 4;           \
++	if (focusX < focusStartX || focusX >= focusEndX || \
++	    focusIndex >= state.currentFocusRow.size() || yScaled <= 16 || yScaled >= 240) { \
++		havePreviousY = false;      \
++	} else {                         \
++		if (havePreviousY) {       \
++			uint64_t yDiff;    \
++			if (yScaled > previousY) \
++				yDiff = yScaled - previousY; \
++			else              \
++				yDiff = previousY - yScaled; \
++			focusFoM += yDiff * yDiff; \
++		}                         \
++		if (state.previousFocusRow[focusIndex] != kInvalidFocusY) { \
++			uint64_t yDiff;    \
++			if (yScaled > state.previousFocusRow[focusIndex]) \
++				yDiff = yScaled - state.previousFocusRow[focusIndex]; \
++			else              \
++				yDiff = state.previousFocusRow[focusIndex] - yScaled; \
++			focusFoM += yDiff * yDiff; \
++		}                         \
++		state.currentFocusRow[focusIndex] = yScaled; \
++		previousY = yScaled;      \
++		havePreviousY = true;     \
++	}
+ 
+ #define SWSTATS_FINISH_LINE_STATS() \
+ 	stats.sum_.r() += sumR;     \
+ 	stats.sum_.g() += sumG;     \
+ 	stats.sum_.b() += sumB;     \
+-	stats.numPixels_ += nSamples;
+-
+-void SwStatsCpu::statsBGGR8Line0(const uint8_t *src[], SwIspStats &stats)
++	stats.numPixels_ += nSamples; \
++	stats.focusFoM += focusFoM;  \
++	if (!state.haveFocusRow) { \
++		state.firstFocusRow = state.currentFocusRow; \
++		state.haveFocusRow = true; \
++	} \
++	state.previousFocusRow.swap(state.currentFocusRow);
++
++void SwStatsCpu::statsBGGR8Line0(const uint8_t *src[], SwIspStats &stats,
++				 WorkerState &state)
+ {
+ 	const uint8_t *src0 = src[1] + window_.x;
+ 	const uint8_t *src1 = src[2] + window_.x;
+@@ -225,6 +269,7 @@ void SwStatsCpu::statsBGGR8Line0(const uint8_t *src[], SwIspStats &stats)
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
++		SWSTATS_SET_FOCUS_POSITION(x, 1)
+ 
+ 		g = (g + g2) / 2;
+ 
+@@ -234,7 +279,8 @@ void SwStatsCpu::statsBGGR8Line0(const uint8_t *src[], SwIspStats &stats)
+ 	SWSTATS_FINISH_LINE_STATS()
+ }
+ 
+-void SwStatsCpu::statsBGGR10Line0(const uint8_t *src[], SwIspStats &stats)
++void SwStatsCpu::statsBGGR10Line0(const uint8_t *src[], SwIspStats &stats,
++				  WorkerState &state)
+ {
+ 	const uint16_t *src0 = (const uint16_t *)src[1] + window_.x;
+ 	const uint16_t *src1 = (const uint16_t *)src[2] + window_.x;
+@@ -250,6 +296,7 @@ void SwStatsCpu::statsBGGR10Line0(const uint8_t *src[], SwIspStats &stats)
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
++		SWSTATS_SET_FOCUS_POSITION(x, 4)
+ 
+ 		g = (g + g2) / 2;
+ 
+@@ -260,7 +307,8 @@ void SwStatsCpu::statsBGGR10Line0(const uint8_t *src[], SwIspStats &stats)
+ 	SWSTATS_FINISH_LINE_STATS()
+ }
+ 
+-void SwStatsCpu::statsBGGR12Line0(const uint8_t *src[], SwIspStats &stats)
++void SwStatsCpu::statsBGGR12Line0(const uint8_t *src[], SwIspStats &stats,
++				  WorkerState &state)
+ {
+ 	const uint16_t *src0 = (const uint16_t *)src[1] + window_.x;
+ 	const uint16_t *src1 = (const uint16_t *)src[2] + window_.x;
+@@ -276,6 +324,7 @@ void SwStatsCpu::statsBGGR12Line0(const uint8_t *src[], SwIspStats &stats)
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
++		SWSTATS_SET_FOCUS_POSITION(x, 16)
+ 
+ 		g = (g + g2) / 2;
+ 
+@@ -286,7 +335,8 @@ void SwStatsCpu::statsBGGR12Line0(const uint8_t *src[], SwIspStats &stats)
+ 	SWSTATS_FINISH_LINE_STATS()
+ }
+ 
+-void SwStatsCpu::statsBGGR10PLine0(const uint8_t *src[], SwIspStats &stats)
++void SwStatsCpu::statsBGGR10PLine0(const uint8_t *src[], SwIspStats &stats,
++				   WorkerState &state)
+ {
+ 	const uint8_t *src0 = src[1] + window_.x * 5 / 4;
+ 	const uint8_t *src1 = src[2] + window_.x * 5 / 4;
+@@ -304,6 +354,7 @@ void SwStatsCpu::statsBGGR10PLine0(const uint8_t *src[], SwIspStats &stats)
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
++		SWSTATS_SET_FOCUS_POSITION(x * 4 / 5, 1)
+ 		g = (g + g2) / 2;
+ 		/* Data is already 8 bits, divide by 1 */
+ 		SWSTATS_ACCUMULATE_LINE_STATS(1)
+@@ -312,7 +363,8 @@ void SwStatsCpu::statsBGGR10PLine0(const uint8_t *src[], SwIspStats &stats)
+ 	SWSTATS_FINISH_LINE_STATS()
+ }
+ 
+-void SwStatsCpu::statsGBRG10PLine0(const uint8_t *src[], SwIspStats &stats)
++void SwStatsCpu::statsGBRG10PLine0(const uint8_t *src[], SwIspStats &stats,
++				   WorkerState &state)
+ {
+ 	const uint8_t *src0 = src[1] + window_.x * 5 / 4;
+ 	const uint8_t *src1 = src[2] + window_.x * 5 / 4;
+@@ -330,6 +382,7 @@ void SwStatsCpu::statsGBRG10PLine0(const uint8_t *src[], SwIspStats &stats)
+ 		b = src0[x + 1];
+ 		r = src1[x];
+ 		g2 = src1[x + 1];
++		SWSTATS_SET_FOCUS_POSITION(x * 4 / 5, 1)
+ 		g = (g + g2) / 2;
+ 		/* Data is already 8 bits, divide by 1 */
+ 		SWSTATS_ACCUMULATE_LINE_STATS(1)
+@@ -338,7 +391,15 @@ void SwStatsCpu::statsGBRG10PLine0(const uint8_t *src[], SwIspStats &stats)
+ 	SWSTATS_FINISH_LINE_STATS()
+ }
+ 
+-void SwStatsCpu::statsBGGR12PLine0(const uint8_t *src[], SwIspStats &stats)
++/**
++ * \brief Reset state to start statistics gathering for a new frame
++ * \param[in] frame The frame number
++ *
++ * This may only be called after a successful setWindow() call.
++ */
++
++void SwStatsCpu::statsBGGR12PLine0(const uint8_t *src[], SwIspStats &stats,
++				   WorkerState &state)
+ {
+ 	const uint8_t *src0 = src[1] + window_.x * 3 / 2;
+ 	const uint8_t *src1 = src[2] + window_.x * 3 / 2;
+@@ -355,6 +416,7 @@ void SwStatsCpu::statsBGGR12PLine0(const uint8_t *src[], SwIspStats &stats)
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
++		SWSTATS_SET_FOCUS_POSITION(x * 4 / 6, 1)
+ 
+ 		g = (g + g2) / 2;
+ 
+@@ -364,7 +426,8 @@ void SwStatsCpu::statsBGGR12PLine0(const uint8_t *src[], SwIspStats &stats)
+ 	SWSTATS_FINISH_LINE_STATS()
+ }
+ 
+-void SwStatsCpu::statsGBRG12PLine0(const uint8_t *src[], SwIspStats &stats)
++void SwStatsCpu::statsGBRG12PLine0(const uint8_t *src[], SwIspStats &stats,
++				   WorkerState &state)
+ {
+ 	const uint8_t *src0 = src[1] + window_.x * 3 / 2;
+ 	const uint8_t *src1 = src[2] + window_.x * 3 / 2;
+@@ -381,6 +444,7 @@ void SwStatsCpu::statsGBRG12PLine0(const uint8_t *src[], SwIspStats &stats)
+ 		b = src0[x + 1];
+ 		r = src1[x];
+ 		g2 = src1[x + 1];
++		SWSTATS_SET_FOCUS_POSITION(x * 4 / 6, 1)
+ 
+ 		g = (g + g2) / 2;
+ 
+@@ -390,12 +454,6 @@ void SwStatsCpu::statsGBRG12PLine0(const uint8_t *src[], SwIspStats &stats)
+ 	SWSTATS_FINISH_LINE_STATS()
+ }
+ 
+-/**
+- * \brief Reset state to start statistics gathering for a new frame
+- * \param[in] frame The frame number
+- *
+- * This may only be called after a successful setWindow() call.
+- */
+ void SwStatsCpu::startFrame(uint32_t frame)
+ {
+ 	if (frame % kStatPerNumFrames)
+@@ -408,6 +466,16 @@ void SwStatsCpu::startFrame(uint32_t frame)
+ 		s.sum_ = RGB<uint64_t>({ 0, 0, 0 });
+ 		s.numPixels_ = 0;
+ 		s.yHistogram.fill(0);
++		s.focusFoM = 0;
++	}
++
++	const unsigned int focusRowSamples = (window_.width + 3) / 4;
++	for (auto &state : workerStates_) {
++		state.currentY = 0;
++		state.haveFocusRow = false;
++		state.previousFocusRow.assign(focusRowSamples, kInvalidFocusY);
++		state.currentFocusRow.assign(focusRowSamples, kInvalidFocusY);
++		state.firstFocusRow.assign(focusRowSamples, kInvalidFocusY);
+ 	}
+ }
+ 
+@@ -426,11 +494,38 @@ void SwStatsCpu::finishFrame(uint32_t frame, uint32_t bufferId)
+ 		sharedStats_->sum_ = RGB<uint64_t>({ 0, 0, 0 });
+ 		sharedStats_->numPixels_ = 0;
+ 		sharedStats_->yHistogram.fill(0);
+-		for (const auto &s : stats_) {
++		sharedStats_->focusFoM = 0;
++		const std::vector<uint16_t> *previousWorkerLastRow = nullptr;
++		for (unsigned int i = 0; i < stats_.size(); ++i) {
++			const auto &s = stats_[i];
++			const auto &state = workerStates_[i];
+ 			sharedStats_->sum_ += s.sum_;
+ 			sharedStats_->numPixels_ += s.numPixels_;
+ 			for (unsigned int j = 0; j < SwIspStats::kYHistogramSize; j++)
+ 				sharedStats_->yHistogram[j] += s.yHistogram[j];
++			sharedStats_->focusFoM += s.focusFoM;
++
++			/*
++			 * Workers cover consecutive image-Y ranges. Add the vertical
++			 * focus edge across each non-empty worker boundary in that fixed
++			 * order so parallel execution is bit-for-bit deterministic without
++			 * dropping a row transition from the single-worker algorithm.
++			 */
++			if (state.haveFocusRow) {
++				if (previousWorkerLastRow) {
++					for (unsigned int j = 0; j < state.firstFocusRow.size(); ++j) {
++						uint16_t previous = (*previousWorkerLastRow)[j];
++						uint16_t current = state.firstFocusRow[j];
++						if (previous == kInvalidFocusY || current == kInvalidFocusY)
++							continue;
++						uint64_t difference = previous > current
++								      ? previous - current
++								      : current - previous;
++						sharedStats_->focusFoM += difference * difference;
++					}
++				}
++				previousWorkerLastRow = &state.previousFocusRow;
++			}
+ 		}
+ 
+ 		sharedStats_->sum_ >>= sumShift_;
+@@ -485,8 +580,12 @@ int SwStatsCpu::setupStandardBayerOrder(BayerFormat::Order order)
+  */
+ int SwStatsCpu::configure(const StreamConfiguration &inputCfg, unsigned int statsBufferCount)
+ {
++	if (!statsBufferCount)
++		return -EINVAL;
++
+ 	stride_ = inputCfg.stride;
+ 	stats_.resize(statsBufferCount);
++	workerStates_.resize(statsBufferCount);
+ 
+ 	BayerFormat bayerFormat =
+ 		BayerFormat::fromPixelFormat(inputCfg.pixelFormat);
+@@ -520,7 +619,6 @@ int SwStatsCpu::configure(const StreamConfiguration &inputCfg, unsigned int stat
+ 			patternSize_.width = 2; /* 3 bytes for *2* pixels */
+ 
+ 		patternSize_.height = 2;
+-
+ 		/* Skip every 3th and 4th line, sample every other 2x2 block */
+ 		ySkipMask_ = 0x02;
+ 		xShift_ = 0;
+@@ -607,7 +705,8 @@ void SwStatsCpu::processBayerFrame2(MappedFrameBuffer &in)
+ 		/* linePointers[0] is not used by any stats0_ functions */
+ 		linePointers[1] = src;
+ 		linePointers[2] = src + stride_;
+-		(this->*stats0_)(linePointers, stats_[0]);
++		workerStates_[0].currentY = y;
++		(this->*stats0_)(linePointers, stats_[0], workerStates_[0]);
+ 		src += stride_ * 2;
+ 	}
+ }
