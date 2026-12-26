@@ -9,9 +9,9 @@
       },
       "branch": "main",
       "submodules": false,
-      "revision": "05de6f96f33299c7579eca8fcf6fe1b43d9a5449",
-      "url": "https://github.com/moraxyc/deepseek-harness.nix/archive/05de6f96f33299c7579eca8fcf6fe1b43d9a5449.tar.gz",
-      "hash": "sha256-sSFkyIBgPVscWz/glyaWIkhMRjYS83EdVwhK/eWd1hQ="
+      "revision": "7f15f280dfe2167631394555fe0000d5dd3eee38",
+      "url": "https://github.com/moraxyc/deepseek-harness.nix/archive/7f15f280dfe2167631394555fe0000d5dd3eee38.tar.gz",
+      "hash": "sha256-tlLqgyiuDJCE67jIQIBQbhEGhiVFkp0JKcoZ4Nr5k8k="
     },
     "nixkits": {
       "type": "Git",
@@ -35,9 +35,9 @@
       },
       "branch": "nixos-unstable",
       "submodules": false,
-      "revision": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
-      "url": "https://github.com/nixos/nixpkgs/archive/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6.tar.gz",
-      "hash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE="
+      "revision": "cdaea047fcab9e534ffff5011e32872ec500665d",
+      "url": "https://github.com/nixos/nixpkgs/archive/cdaea047fcab9e534ffff5011e32872ec500665d.tar.gz",
+      "hash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU="
     },
     "tb321fu": {
       "type": "Git",
@@ -48,9 +48,9 @@
       },
       "branch": "main",
       "submodules": false,
-      "revision": "a36be2eb501afa36eb20115549144a266fe9ae58",
-      "url": "https://github.com/Aohgga/tb321fu-nixos/archive/a36be2eb501afa36eb20115549144a266fe9ae58.tar.gz",
-      "hash": "sha256-3bSd/78AE4MH139zfri/vZRuqc0X8nkd2f9BJvEunjE="
+      "revision": "0ebb39abdaadd261b86245ac943787e31a429b87",
+      "url": "https://github.com/Aohgga/tb321fu-nixos/archive/0ebb39abdaadd261b86245ac943787e31a429b87.tar.gz",
+      "hash": "sha256-W0sd0TuW9y7im7Zuetet7hFWGn1NnwC0bTfTk9Hh6y8="
     }
   },
   "version": 8

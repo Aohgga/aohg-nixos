@@ -61,8 +61,18 @@ if [[ -z "$err" ]]; then ok "fish -l 无输出"; else bad "fish 启动有输出�
 echo "== 4. 持久化：已生效的挂载/链接 vs 持久化根内容"
 # 不重新求值配置（完整求值要几分钟，且可能卡住）：已激活系统的 mount 表和
 # 指向持久化根的符号链接，就是“当前登记并生效”的集合。
-# home 的持久化根因机而异：Mech 是 btrfs 子卷 /persist-home，Legion 是 /persistent。
-PERSIST_HOME_ROOT="${PERSIST_HOME_ROOT:-$([[ "$HOST" == "Mech" ]] && echo /persist-home || echo /persistent)}"
+# home 的持久化根因机而异：Mech 是 btrfs 子卷 /persist-home，Legion 是 /persistent；
+# TB321FU 没有持久化 home，跳过这一项检查。
+if [[ -z "${PERSIST_HOME_ROOT:-}" ]]; then
+  case "$HOST" in
+    Mech) PERSIST_HOME_ROOT=/persist-home ;;
+    tb321fu) PERSIST_HOME_ROOT="" ;;
+    *) PERSIST_HOME_ROOT=/persistent ;;
+  esac
+fi
+if [[ -z "$PERSIST_HOME_ROOT" ]]; then
+  ok "无需持久化家目录检查（$HOST）"
+else
 python3 - "$USER" "$PERSIST_HOME_ROOT" "$VERBOSE" <<'PYEOF' || fail=$((fail+1))
 import subprocess, sys, pathlib
 user, root, verbose = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -133,6 +143,7 @@ if orphans:
 else:
     print(f"  ok   {root} 内容全部有登记")
 PYEOF
+fi
 
 echo "== 5. 家目录断链（排除项目目录、Steam/Flatpak 占位链接、浏览器 lock 和生成目录）"
 # Documents/Downloads/Projects 是用户项目目录，里面有构建产物和工具生成的

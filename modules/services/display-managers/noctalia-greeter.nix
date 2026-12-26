@@ -119,8 +119,10 @@ in
         extraConfig = mkIf (cfg.passwordlessSyncUsers != [ ]) (mkAfter ''
           polkit.addRule(function(action, subject) {
             var allowedUsers = ${builtins.toJSON cfg.passwordlessSyncUsers};
+            var program = action.lookup("program");
             if (action.id == "org.noctalia.greeter.sync-appearance" &&
-                action.lookup("program") == "${getExe' cfg.package "noctalia-greeter-apply-appearance"}" &&
+                program != null &&
+                program.endsWith("/bin/noctalia-greeter-apply-appearance") &&
                 action.lookup("user") == "root" &&
                 subject.local && subject.active &&
                 allowedUsers.indexOf(subject.user) >= 0) {

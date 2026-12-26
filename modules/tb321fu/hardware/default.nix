@@ -48,7 +48,7 @@ in
 
   nix.settings.substituters = lib.mkAfter [ "file://${tb321fuSrc}/prebuilt/kernel" ];
   nix.settings.trusted-public-keys = lib.mkAfter [
-    "tb321fu-kernel-1:IarXsz0HPXJrVIwVODwgs8L4TruJfsTNGEDwWnQQ2rg="
+    "tb321fu-kernel-1:CZb1JoMfqIpRMoqwPcNi3vnMuiW2c5oBwWJ3vmNaXq4="
   ];
   hardware.firmware = [ tbFirmware ];
   hardware.enableRedistributableFirmware = true;
@@ -58,6 +58,8 @@ in
 
   boot.initrd.availableKernelModules = [ "btrfs" ];
   boot.initrd.kernelModules = [ "btrfs" ];
+  # Ensure the Qualcomm hardware RNG is available as /dev/hwrng.
+  boot.kernelModules = [ "qcom_rng" ];
   boot.initrd.extraFirmwarePaths = earlyFirmware;
   boot.initrd.allowMissingModules = true;
 

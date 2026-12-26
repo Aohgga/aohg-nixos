@@ -11,13 +11,26 @@ warn() { printf 'WARN %s\n' "$*"; }
 # 1. expected commands (system profile or per-user profile).
 # No networkctl: that is a systemd-networkd tool and this system uses
 # NetworkManager (nmcli).
+
+# NVIDIA-only checks are not meaningful on the Adreno-based TB321FU.
+has_nvidia=false
+for vendor in /sys/bus/pci/devices/*/vendor; do
+  if [ -r "$vendor" ] && [ "$(cat "$vendor" 2>/dev/null)" = "0x10de" ]; then
+    has_nvidia=true
+    break
+  fi
+done
+
 expected=(
   noctalia noctalia-greeter-session umbriel
-  kitty mpv fish yazi nvtop
+  kitty mpv fish yazi
   dinitctl dinit dinit-monitor nrs
   nmcli bluetoothctl
   ssh-add playerctl
 )
+if [ "$has_nvidia" = true ]; then
+  expected+=(nvtop)
+fi
 for c in "${expected[@]}"; do
   if command -v "$c" >/dev/null 2>&1; then ok "command $c"; else
     # check the system profile explicitly (session PATH may differ)
@@ -26,11 +39,13 @@ for c in "${expected[@]}"; do
 done
 
 # 2. kernel cmdline / nvidia
-grep -q 'nvidia-drm.modeset=1' /proc/cmdline && ok "cmdline nvidia-drm.modeset=1" || bad "cmdline lacks nvidia-drm.modeset=1"
-[ -r /sys/module/nvidia_drm/parameters/modeset ] && {
-  m=$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null)
-  [ "$m" = "Y" ] && ok "nvidia-drm modeset=Y" || warn "nvidia-drm modeset=$m (need sudo to read reliably)"
-}
+if [ "$has_nvidia" = true ]; then
+  grep -q 'nvidia-drm.modeset=1' /proc/cmdline && ok "cmdline nvidia-drm.modeset=1" || bad "cmdline lacks nvidia-drm.modeset=1"
+  [ -r /sys/module/nvidia_drm/parameters/modeset ] && {
+    m=$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null)
+    [ "$m" = "Y" ] && ok "nvidia-drm modeset=Y" || warn "nvidia-drm modeset=$m (need sudo to read reliably)"
+  }
+fi
 
 # 3. graphics environment
 [ -e /run/opengl-driver ] && ok "/run/opengl-driver exists" || bad "/run/opengl-driver missing"

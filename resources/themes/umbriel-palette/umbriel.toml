@@ -10,8 +10,8 @@ insert_hint = "#{{colors.tertiary.default.hex_stripped}}80"
 backdrop = "#{{colors.surface_variant.default.hex_stripped}}FF"
 
 [colors.border]
-focused = "#3a3a3aff"
-unfocused = "#3a3a3a80"
+focused = "#{{colors.outline_variant.default.hex_stripped}}FF"
+unfocused = "#{{colors.surface_variant.default.hex_stripped}}80"
 outer = "#{{colors.terminal_background.default.hex_stripped}}FF"
 
 [colors.overview]
