@@ -140,12 +140,22 @@ let
         mkdir -p ${lib.escapeShellArg "${w.mountDir}/${w.oldDir}"}
         # busybox 的 date 不支持 --date=@<epoch>，用当前 UTC 时间即可。
         ts=$(date -u "+%Y-%m-%d_%H:%M:%S")
-        mv ${lib.escapeShellArg "${w.mountDir}/${w.subvolume}"} "${w.mountDir}/${w.oldDir}/$ts"
+        # 这个 initrd 可能没有 RTC 时间，多个启动会得到同一秒的时间戳；
+        # 把 boot_id 加上，避免 old_roots/home_roots 下的目标目录重名。
+        boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)
+        boot_id="''${boot_id%%-*}"
+        [ -n "$boot_id" ] || boot_id="$$"
+        ts="''${ts}_''${boot_id}"
+        if ! mv ${lib.escapeShellArg "${w.mountDir}/${w.subvolume}"} "${w.mountDir}/${w.oldDir}/$ts"; then
+          log "btrfs-wipe: could not move ${w.subvolume}"
+        fi
       fi
       for i in $(find ${lib.escapeShellArg "${w.mountDir}/${w.oldDir}"} -mindepth 1 -maxdepth 1 -mtime +14 2>/dev/null); do
         btrfs subvolume delete --recursive "$i" 2>/dev/null || true
       done
-      btrfs subvolume create ${lib.escapeShellArg "${w.mountDir}/${w.subvolume}"}
+      if ! btrfs subvolume create ${lib.escapeShellArg "${w.mountDir}/${w.subvolume}"}; then
+        log "btrfs-wipe: could not create ${w.subvolume}"
+      fi
       umount ${lib.escapeShellArg w.mountDir}
     else
       log "btrfs-wipe: could not mount ${w.device} (device=$wipe_dev)"

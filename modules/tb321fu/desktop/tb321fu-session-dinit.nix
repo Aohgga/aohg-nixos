@@ -123,6 +123,12 @@ let
   greeterStart = pkgs.writeShellScript "tb321fu-greeter-start" ''
     set -eu
 
+    # 记录 greeter 会话开始时间，供 boottime 计算启动耗时。
+    if [ -w /run/boot/greeter ] && [ ! -s /run/boot/greeter ]; then
+      read -r _boot_uptime _ < /proc/uptime 2>/dev/null \
+        && echo "$_boot_uptime" > /run/boot/greeter || true
+    fi
+
     # Fcitx5 belongs to aohg's session; the greeter does not use it.
     unset XMODIFIERS GTK_IM_MODULE QT_IM_MODULE QT_IM_MODULES SDL_IM_MODULE GLFW_IM_MODULE INPUT_METHOD
 

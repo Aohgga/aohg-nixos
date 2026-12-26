@@ -494,10 +494,12 @@ let
       switchroot=$initrd_root
     fi
 
-    # greeter 标记由 greeter 启动包装器写入；没有标记时退回当前 uptime，
-    # 避免把空值当成时间戳。
+    # greeter 标记由 greeter 启动包装器写入；没有标记时不能拿当前 uptime
+    # 充当 greeter 时间，否则系统运行越久，boottime 显示的总启动时间越大。
+    greeter_missing=0
     if [ "$greeter" = "0" ]; then
-      greeter=$(${pkgs.coreutils}/bin/cut -d' ' -f1 /proc/uptime)
+      greeter=$greetd
+      greeter_missing=1
     fi
 
     # 固件/启动加载器时间来自 systemd-boot 和 systemd UKI stub 写入的 EFI
@@ -538,7 +540,11 @@ let
       fmt "$switchroot" "$dinit" "stage 2 (activate)"
     fi
     fmt "$dinit" "$greetd" "dinit + services"
-    fmt "$greetd" "$greeter" "greetd -> greeter"
+    if [ "$greeter_missing" = 1 ]; then
+      echo "  greetd -> greeter    (marker missing; using greetd time)"
+    else
+      fmt "$greetd" "$greeter" "greetd -> greeter"
+    fi
     echo "  ---------------------------------"
     fmt 0 "$greeter" "total (kernel)"
     if [ -n "$_ldr" ]; then

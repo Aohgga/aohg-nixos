@@ -77,6 +77,7 @@ in
     fsType = "btrfs";
     options = [
       "rw"
+      "subvol=root"
       "noatime"
     ];
   };

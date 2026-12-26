@@ -9,7 +9,9 @@
   dinit.initrd.enable = true;
   dinit.turnstile.enable = true;
   services.dinit-health.enable = true;
-  boot.plymouth.enable = true;
+  # 平板不用 Plymouth：U-Boot 雪花后直接进入系统。
+  boot.plymouth.enable = lib.mkForce false;
+  dinit.initrd.plymouth = lib.mkForce false;
 
   # 平板关闭 ppd，只由 tuned-ppd 提供性能档位。
   services.openssh.settings.PasswordAuthentication = lib.mkForce true;
