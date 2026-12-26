@@ -13,20 +13,20 @@ let
     hash = "sha256-QHEqbrG8xFHIxL3SylspUfhF0EHEdGpLsqB7Mlm0lHM=";
   };
   runtimeArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-73-aarch64.pkg.tar.zst";
-    hash = "sha256-s+XbRGV4bEBKlPZ9ZgbkeikYo+EziHK53SuA8xR8D7Y=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-74-aarch64.pkg.tar.zst";
+    hash = "sha256-lhTSBozN8MUachBORQLWLMo11fKoeI+adxPlKm6wDAY=";
   };
   imageArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-73-aarch64.pkg.tar.zst";
-    hash = "sha256-lDowooyLqz8jP8MxvD2t7ftiJ7CMwM26geYpt4CrkXw=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-74-aarch64.pkg.tar.zst";
+    hash = "sha256-hv/mCokIjivHLZjLJirgsep4DtcDCJYDrA6jZuz6OY0=";
   };
   guiArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gui-0.1.0-73-aarch64.pkg.tar.zst";
-    hash = "sha256-AHhJFQ+FM5SRcQR5xU86Azb8NUKRr+Ox4vKuz6XJ8Oc=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gui-0.1.0-74-aarch64.pkg.tar.zst";
+    hash = "sha256-PCRAdM5rABaE0/Tb6EH6YWx5Sw3SXqhMS3v6+dHVQnU=";
   };
 
   # AArch64 Google apps package from the same upstream release (base/gapps
-  # stay at the 49 generation; runtime, image and gui are 73).
+  # stay at the 49 generation; runtime, image and gui are 74).
   gappsArchive = pkgs.fetchurl {
     url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
     hash = "sha256-bGltF2d2358Ocm2gh9J4aeUsZ0jUN9z8JkUqkerw1og=";
@@ -34,7 +34,7 @@ let
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "droidloom";
-  version = "0.1.0-73";
+  version = "0.1.0-74";
   dontUnpack = true;
   dontStrip = true;
   dontPatchELF = true;
