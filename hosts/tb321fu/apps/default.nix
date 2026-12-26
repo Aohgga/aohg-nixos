@@ -6,7 +6,6 @@
     ../../../config/apps/Audio/musicfox.nix
     ../../../config/apps/Audio/wiremix.nix
     ../../../config/apps/Terminal/kitty.nix
-    ../../../config/apps/Terminal/elyterminal.nix
     ../../../config/apps/Network/localsend.nix
     ../../../config/apps/Network/helium.nix
     ../../../config/apps/Network/bolttorrent.nix
@@ -22,6 +21,7 @@
     ../../../modules/tb321fu/apps/denial.nix
     ../../../modules/tb321fu/apps/droidloom.nix
     ../../../modules/tb321fu/apps/tb321fu-steam.nix
+    ../../../modules/tb321fu/nixpkgs-pin.nix
   ];
 
   programs.antimicrox.enable = true;
@@ -30,7 +30,10 @@
   programs.droidloom.gapps = true;
   tb321fu.apps.steam.enable = true;
   environment.sessionVariables.DENIAL_NO_HARDWARE_CURSOR = "1";
-  aohg.persistence.home.directories = [ ".steam" ];
+  aohg.persistence.home.directories = [
+    ".local/share/Steam"
+    ".steam"
+  ];
   aohg.persistence.system.directories = [
     "/usr/lib/droidloom"
     "/usr/share/guestos"
