@@ -39,6 +39,20 @@
       "url": "https://github.com/nixos/nixpkgs/archive/cdaea047fcab9e534ffff5011e32872ec500665d.tar.gz",
       "hash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU="
     },
+    "nixpkgs-dsh": {
+      "type": "Git",
+      "repository": {
+        "type": "GitHub",
+        "owner": "NixOS",
+        "repo": "nixpkgs"
+      },
+      "branch": "nixpkgs-unstable",
+      "submodules": false,
+      "revision": "1e69be93f90631933f1b6cb823bc985c152d2575",
+      "url": "https://github.com/NixOS/nixpkgs/archive/1e69be93f90631933f1b6cb823bc985c152d2575.tar.gz",
+      "hash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
+      "frozen": true
+    },
     "tb321fu": {
       "type": "Git",
       "repository": {

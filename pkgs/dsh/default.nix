@@ -4,7 +4,11 @@ let
   dshSrc = inputs.deepseek-harness.outPath;
   nixkitsSrc = inputs.nixkits.outPath;
 
-  dshPkgs = pkgs.extend (import (dshSrc + "/overlays/default.nix"));
+  # The upstream Cachix cache is keyed to the nixpkgs revision in
+  # deepseek-harness/flake.lock. Use that revision for DSH so its base
+  # packages substitute instead of being rebuilt against the system nixpkgs.
+  dshNixpkgs = import inputs.nixpkgs-dsh { system = pkgs.system; };
+  dshPkgs = dshNixpkgs.extend (import (dshSrc + "/overlays/default.nix"));
   nixkitsPkgs = pkgs.extend (import (nixkitsSrc + "/overlays/default.nix"));
   shell = nixkitsPkgs.dsh-nixos-shell;
   runtime = dshPkgs.dsh.dsh-runtime;
