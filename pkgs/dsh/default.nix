@@ -7,7 +7,7 @@ let
   # The upstream Cachix cache is keyed to the nixpkgs revision in
   # deepseek-harness/flake.lock. Use that revision for DSH so its base
   # packages substitute instead of being rebuilt against the system nixpkgs.
-  dshNixpkgs = import inputs.nixpkgs-dsh { system = pkgs.system; };
+  dshNixpkgs = import inputs.nixpkgs-dsh { system = pkgs.stdenv.hostPlatform.system; };
   dshPkgs = dshNixpkgs.extend (import (dshSrc + "/overlays/default.nix"));
   nixkitsPkgs = pkgs.extend (import (nixkitsSrc + "/overlays/default.nix"));
   shell = nixkitsPkgs.dsh-nixos-shell;

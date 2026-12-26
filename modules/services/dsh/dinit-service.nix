@@ -19,15 +19,11 @@ let
   dshStart = pkgs.writeShellScript "dsh-web-start" ''
     export HOME=${lib.escapeShellArg home}
     export DSH_HOME=${lib.escapeShellArg dshHome}
-    i=0
-    while [ ! -f "$DSH_HOME/profiles/${cfg.profile}/package.json" ]; do
-      i=$((i + 1))
-      if [ "$i" -ge 120 ]; then
-        echo "dsh-web: profile ${cfg.profile} not found under $DSH_HOME after 60s" >&2
-        break
-      fi
-      ${pkgs.coreutils}/bin/sleep 0.5
-    done
+    # tmpfiles only runs at boot; a first nrs switch can activate this service
+    # before the profile workspace exists. Create it here as a self-healing path.
+    ${pkgs.coreutils}/bin/install -d -m 0700 "$DSH_HOME" ${lib.escapeShellArg workspace}
+    cd ${lib.escapeShellArg workspace}
+    # The package's dsh wrapper seeds the managed profile on first invocation.
     exec ${cfg.package}/bin/dsh --profile ${cfg.profile} --no-open --host ${cfg.host} --port ${toString cfg.port}
   '';
 in
@@ -123,7 +119,7 @@ in
       type = "process";
       command = "${dshStart}";
       run-as = cfg.user;
-      "working-dir" = workspace;
+      "working-dir" = home;
       "env-file" = "/etc/dsh/env";
       depends-on = [ "tmpfiles" ];
       waits-for = [

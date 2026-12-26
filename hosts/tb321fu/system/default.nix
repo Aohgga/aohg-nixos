@@ -1,6 +1,7 @@
 { lib, pkgs, ... }:
 {
   imports = [
+    ../../../modules/services/dsh/dinit-service.nix
     ./persistence.nix
   ];
 

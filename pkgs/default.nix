@@ -102,6 +102,7 @@ in
   bookokrat = final.callPackage ./bookokrat { };
   bolttorrent = final.callPackage ./bolttorrent { };
   dsh = final.callPackage ./dsh { };
+  dsh-web = final.callPackage ./dsh-web { };
   dsh-tui = final.callPackage ./dsh-tui { pkgs = final; };
   elyterminal = final.callPackage ./elyterminal { rustPlatform = elyRustPlatform; };
   elyoffice = final.callPackage ./elyoffice { };
