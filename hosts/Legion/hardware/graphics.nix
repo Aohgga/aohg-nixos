@@ -29,7 +29,7 @@
   };
 
   # 保留 NVIDIA 驱动的 .run 源文件：boot.kernelPackages 用的是
-  # linuxPackages_latest，每次内核升级都会用同一份 .run 重新编译 nvidia
+  # linuxPackages_7_3，每次内核升级都会用同一份 .run 重新编译 nvidia
   # 内核模块。这个源文件不在运行时闭包里，若不显式引用，nix-collect-garbage
   # 会把它删掉，下一次 switch 又得从 NVIDIA 重新下载约 380 MB。
   # 放在 /etc 下的软链接本身不常用，只作为 GC root 让源文件留在系统闭包中。

@@ -11,7 +11,9 @@
     "vfat"
   ];
 
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # GTX 1050 Ti 需要 NVIDIA legacy_580；该驱动的 DRM 代码尚不兼容
+  # Linux 7.4 的 API，固定到 7.3 LTS。
+  boot.kernelPackages = pkgs.linuxPackages_7_3;
   boot.kernel.sysctl = {
     "kernel.split_lock_mitigate" = 0;
     "vm.max_map_count" = 2147483642;
