@@ -1,0 +1,650 @@
+diff --git a/data/umbriel-portals.conf b/data/umbriel-portals.conf
+index e829bf4..a6db2d0 100644
+--- a/data/umbriel-portals.conf
++++ b/data/umbriel-portals.conf
+@@ -1,4 +1,5 @@
+ [preferred]
+ default=umbriel;gtk
++org.freedesktop.impl.portal.Settings=umbriel;gtk
+ # Luciole's chooser when it is installed, xdg-desktop-portal-gtk's otherwise.
+ org.freedesktop.impl.portal.FileChooser=luciole;gtk
+diff --git a/data/umbriel.portal b/data/umbriel.portal
+index d99904d..b011a85 100644
+--- a/data/umbriel.portal
++++ b/data/umbriel.portal
+@@ -1,4 +1,4 @@
+ [portal]
+ DBusName=org.freedesktop.impl.portal.desktop.umbriel
+-Interfaces=org.freedesktop.impl.portal.InputCapture;org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot;org.freedesktop.impl.portal.GlobalShortcuts;
++Interfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.InputCapture;org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot;org.freedesktop.impl.portal.GlobalShortcuts;
+ UseIn=umbriel;
+diff --git a/meson.build b/meson.build
+index 0953c7a..28ad31b 100644
+--- a/meson.build
++++ b/meson.build
+@@ -14,6 +14,8 @@ project(
+ # --- dependencies -----------------------------------------------------------
+ 
+ sdbus_dep = dependency('sdbus-c++', version: '>=2.0')
++glib_dep = dependency('glib-2.0')
++gio_dep = dependency('gio-2.0')
+ pipewire_dep = dependency('libpipewire-0.3')
+ wayland_client_dep = dependency('wayland-client')
+ wayland_protocols_dep = dependency('wayland-protocols', version: '>=1.39')
+@@ -27,7 +29,7 @@ nlohmann_json_dep = dependency('nlohmann_json')
+ if get_option('picker')
+   # Recent GLib headers use __COUNTER__, a C2y extension clang warns about under lib/'s -Wpedantic. lib/ adds
+   # GLib with -I after project arguments, so mark its include directory as a system directory (-isystem wins).
+-  add_project_arguments('-isystem', dependency('glib-2.0').get_variable(pkgconfig: 'includedir') / 'glib-2.0', language: 'cpp')
++  add_project_arguments('-isystem', glib_dep.get_variable(pkgconfig: 'includedir') / 'glib-2.0', language: 'cpp')
+   subdir('lib')
+ endif
+ 
+@@ -95,6 +97,7 @@ daemon_sources = files(
+   'src/dbus/global_shortcuts.cpp',
+   'src/dbus/global_shortcuts_credentials.cpp',
+   'src/dbus/screenshot.cpp',
++  'src/dbus/settings.cpp',
+   'src/dbus/screencast.cpp',
+   'src/dbus/request.cpp',
+   'src/dbus/session.cpp',
+@@ -117,6 +120,8 @@ portal_daemon = executable(
+     cairo_dep,
+     tomlplusplus_dep,
+     nlohmann_json_dep,
++    glib_dep,
++    gio_dep,
+   ],
+   install: true,
+   install_dir: get_option('libexecdir'),
+diff --git a/src/dbus/dbus.cpp b/src/dbus/dbus.cpp
+index 1ff4438..7579019 100644
+--- a/src/dbus/dbus.cpp
++++ b/src/dbus/dbus.cpp
+@@ -5,6 +5,7 @@
+ #include "dbus/input_capture.h"
+ #include "dbus/screencast.h"
+ #include "dbus/screenshot.h"
++#include "dbus/settings.h"
+ #include "loop/loop.h"
+ #include "pipewire/pipewire.h"
+ #include "umbriel/ipc.h"
+@@ -56,6 +57,7 @@ namespace xdpu {
+     std::unique_ptr<sdbus::IConnection> connection;
+     std::unique_ptr<sdbus::IObject> desktopObject;
+     std::unique_ptr<ScreenshotPortal> screenshot;
++    std::unique_ptr<SettingsPortal> settings;
+     std::unique_ptr<ScreenCastPortal> screencast;
+     std::unique_ptr<InputCapturePortal> inputCapture;
+     std::unique_ptr<GlobalShortcutsPortal> globalShortcuts;
+@@ -72,6 +74,7 @@ namespace xdpu {
+       desktopObject = sdbus::createObject(*connection, sdbus::ObjectPath{kDesktopPath});
+ 
+       screenshot = std::make_unique<ScreenshotPortal>(loop, *connection, *desktopObject, this->config, wayland);
++      settings = std::make_unique<SettingsPortal>(loop, *connection, *desktopObject);
+       screencast =
+           std::make_unique<ScreenCastPortal>(loop, *connection, *desktopObject, this->config, wayland, pipewire);
+ 
+@@ -99,6 +102,7 @@ namespace xdpu {
+       inputCapture.reset();
+       screencast.reset();
+       screenshot.reset();
++      settings.reset();
+       desktopObject.reset();
+       connection.reset();
+     }
+diff --git a/src/dbus/settings.cpp b/src/dbus/settings.cpp
+new file mode 100644
+index 0000000..d7d4a2e
+--- /dev/null
++++ b/src/dbus/settings.cpp
+@@ -0,0 +1,510 @@
++#include "dbus/settings.h"
++
++#include "loop/loop.h"
++
++#include <array>
++#include <cerrno>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <gio/gio.h>
++#include <map>
++#include <optional>
++#include <print>
++#include <sdbus-c++/sdbus-c++.h>
++#include <string>
++#include <string_view>
++#include <sys/epoll.h>
++#include <sys/inotify.h>
++#include <toml++/toml.hpp>
++#include <unistd.h>
++#include <utility>
++#include <vector>
++
++namespace xdpu {
++
++  namespace {
++
++    constexpr char kInterface[] = "org.freedesktop.impl.portal.Settings";
++    constexpr char kAppearance[] = "org.freedesktop.appearance";
++    constexpr char kInterfaceNamespace[] = "org.gnome.desktop.interface";
++    constexpr char kA11yNamespace[] = "org.gnome.desktop.a11y.interface";
++
++    constexpr const char* kSchemas[] = {
++        "org.gnome.desktop.a11y",
++        "org.gnome.desktop.a11y.interface",
++        "org.gnome.desktop.calendar",
++        "org.gnome.desktop.input-sources",
++        "org.gnome.desktop.interface",
++        "org.gnome.desktop.peripherals.mouse",
++        "org.gnome.desktop.privacy",
++        "org.gnome.desktop.sound",
++        "org.gnome.desktop.wm.preferences",
++        "org.gnome.settings-daemon.plugins.xsettings",
++    };
++
++    // libadwaita's fixed accent palette, used only when Noctalia does not
++    // provide an accent in its Umbriel palette include.
++    constexpr std::array<std::array<double, 3>, 9> kGnomeAccents{{
++        {0x35 / 255.0, 0x84 / 255.0, 0xe4 / 255.0},
++        {0x21 / 255.0, 0x90 / 255.0, 0xa4 / 255.0},
++        {0x3a / 255.0, 0x94 / 255.0, 0x4a / 255.0},
++        {0xc8 / 255.0, 0x88 / 255.0, 0x00 / 255.0},
++        {0xed / 255.0, 0x5b / 255.0, 0x00 / 255.0},
++        {0xe6 / 255.0, 0x2d / 255.0, 0x42 / 255.0},
++        {0xd5 / 255.0, 0x61 / 255.0, 0x99 / 255.0},
++        {0x91 / 255.0, 0x41 / 255.0, 0xac / 255.0},
++        {0x6f / 255.0, 0x83 / 255.0, 0x96 / 255.0},
++    }};
++
++    struct Theme {
++      std::optional<uint32_t> colorScheme;
++      std::optional<std::array<double, 3>> accent;
++
++      bool operator==(const Theme&) const = default;
++    };
++
++    struct SchemaEntry {
++      std::string name;
++      GSettingsSchema* schema = nullptr;
++      GSettings* settings = nullptr;
++    };
++
++    std::filesystem::path configHome() {
++      if (const char* value = std::getenv("XDG_CONFIG_HOME"); value != nullptr && *value != '\0') {
++        return std::filesystem::path{value};
++      }
++      if (const char* value = std::getenv("HOME"); value != nullptr && *value != '\0') {
++        return std::filesystem::path{value} / ".config";
++      }
++      return std::filesystem::path{".config"};
++    }
++
++    std::filesystem::path themePath() { return configHome() / "umbriel" / "noctalia.toml"; }
++
++    std::optional<std::array<double, 3>> parseHex(std::string_view text) {
++      if (!text.empty() && text.front() == '#') {
++        text.remove_prefix(1);
++      }
++      if (text.size() < 6) {
++        return std::nullopt;
++      }
++      std::array<double, 3> rgb{};
++      for (size_t channel = 0; channel < rgb.size(); ++channel) {
++        unsigned value = 0;
++        for (size_t nibble = 0; nibble < 2; ++nibble) {
++          const char c = text[channel * 2 + nibble];
++          value *= 16;
++          if (c >= '0' && c <= '9') {
++            value += static_cast<unsigned>(c - '0');
++          } else if (c >= 'a' && c <= 'f') {
++            value += static_cast<unsigned>(c - 'a' + 10);
++          } else if (c >= 'A' && c <= 'F') {
++            value += static_cast<unsigned>(c - 'A' + 10);
++          } else {
++            return std::nullopt;
++          }
++        }
++        rgb[channel] = static_cast<double>(value) / 255.0;
++      }
++      return rgb;
++    }
++
++    uint32_t colorSchemeFromBackground(const std::array<double, 3>& rgb) {
++      const auto linear = [](double channel) {
++        return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
++      };
++      const double luminance =
++          0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
++      return luminance < 0.5 ? 1 : 2;
++    }
++
++    std::optional<Theme> loadTheme() {
++      const auto path = themePath();
++      std::error_code existsError;
++      if (!std::filesystem::exists(path, existsError)) {
++        return std::nullopt;
++      }
++      try {
++        const toml::table table = toml::parse_file(path.string());
++        const toml::table* colors = table["colors"].as_table();
++        if (colors == nullptr) {
++          return std::nullopt;
++        }
++        Theme theme;
++        if (const auto background = (*colors)["background"].value<std::string>()) {
++          if (const auto rgb = parseHex(*background)) {
++            theme.colorScheme = colorSchemeFromBackground(*rgb);
++          }
++        }
++        if (const auto accent = (*colors)["accent_primary"].value<std::string>()) {
++          theme.accent = parseHex(*accent);
++        }
++        return theme;
++      } catch (const std::exception& error) {
++        std::println(stderr, "settings: unable to parse {}: {}", path.c_str(), error.what());
++        return std::nullopt;
++      }
++    }
++
++    bool namespaceMatches(std::string_view name, const std::vector<std::string>& patterns) {
++      if (patterns.empty()) {
++        return true;
++      }
++      for (const auto& pattern : patterns) {
++        if (pattern.empty() || pattern == name) {
++          return true;
++        }
++        if (pattern.back() == '*' && name.starts_with(std::string_view(pattern).substr(0, pattern.size() - 1))) {
++          return true;
++        }
++      }
++      return false;
++    }
++
++    std::optional<sdbus::Variant> toVariant(GVariant* value) {
++      const std::string_view type = g_variant_get_type_string(value);
++      if (type == "b") {
++        return sdbus::Variant{static_cast<bool>(g_variant_get_boolean(value))};
++      }
++      if (type == "i") {
++        return sdbus::Variant{static_cast<int32_t>(g_variant_get_int32(value))};
++      }
++      if (type == "u") {
++        return sdbus::Variant{static_cast<uint32_t>(g_variant_get_uint32(value))};
++      }
++      if (type == "x") {
++        return sdbus::Variant{static_cast<int64_t>(g_variant_get_int64(value))};
++      }
++      if (type == "t") {
++        return sdbus::Variant{static_cast<uint64_t>(g_variant_get_uint64(value))};
++      }
++      if (type == "d") {
++        return sdbus::Variant{g_variant_get_double(value)};
++      }
++      if (type == "s" || type == "g") {
++        return sdbus::Variant{std::string{g_variant_get_string(value, nullptr)}};
++      }
++      if (type == "as") {
++        gsize count = 0;
++        gchar** strings = g_variant_dup_strv(value, &count);
++        std::vector<std::string> result;
++        result.reserve(count);
++        for (gsize index = 0; index < count; ++index) {
++          result.emplace_back(strings[index]);
++        }
++        g_strfreev(strings);
++        return sdbus::Variant{std::move(result)};
++      }
++      if (type == "a(ss)") {
++        GVariantIter iterator;
++        g_variant_iter_init(&iterator, value);
++        const gchar* first = nullptr;
++        const gchar* second = nullptr;
++        std::vector<sdbus::Struct<std::string, std::string>> result;
++        while (g_variant_iter_next(&iterator, "(&s&s)", &first, &second)) {
++          result.emplace_back(std::string{first}, std::string{second});
++        }
++        return sdbus::Variant{std::move(result)};
++      }
++      return std::nullopt;
++    }
++
++    sdbus::Variant accentVariant(const std::array<double, 3>& accent) {
++      return sdbus::Variant{sdbus::Struct<double, double, double>{accent[0], accent[1], accent[2]}};
++    }
++
++  } // namespace
++
++  struct SettingsPortal::Impl {
++    Loop& loop;
++    sdbus::IConnection& connection;
++    sdbus::IObject& object;
++    std::vector<SchemaEntry> schemas;
++    Theme theme;
++    int notifyFd = -1;
++    int notifyWatch = -1;
++    int notifyWatchId = 0;
++    int reloadTimer = 0;
++
++    Impl(Loop& loop, sdbus::IConnection& connection, sdbus::IObject& object)
++        : loop(loop), connection(connection), object(object) {
++      loadSchemas();
++      theme = loadTheme().value_or(Theme{});
++      registerInterface();
++      setupWatcher();
++    }
++
++    ~Impl() {
++      if (reloadTimer != 0) {
++        loop.removeTimer(reloadTimer);
++        reloadTimer = 0;
++      }
++      if (notifyWatchId != 0) {
++        loop.removeFd(notifyWatchId);
++        notifyWatchId = 0;
++      }
++      if (notifyFd >= 0) {
++        if (notifyWatch >= 0) {
++          ::inotify_rm_watch(notifyFd, notifyWatch);
++        }
++        ::close(notifyFd);
++        notifyFd = -1;
++      }
++      for (auto& entry : schemas) {
++        if (entry.settings != nullptr) {
++          g_object_unref(entry.settings);
++        }
++        if (entry.schema != nullptr) {
++          g_settings_schema_unref(entry.schema);
++        }
++      }
++      schemas.clear();
++    }
++
++    void loadSchemas() {
++      GSettingsSchemaSource* source = g_settings_schema_source_get_default();
++      if (source == nullptr) {
++        return;
++      }
++      for (const char* name : kSchemas) {
++        GSettingsSchema* schema = g_settings_schema_source_lookup(source, name, TRUE);
++        if (schema == nullptr) {
++          continue;
++        }
++        SchemaEntry entry{.name = name, .schema = schema, .settings = g_settings_new_full(schema, nullptr, nullptr)};
++        schemas.push_back(std::move(entry));
++      }
++    }
++
++    const SchemaEntry* findSchema(std::string_view name) const {
++      for (const auto& entry : schemas) {
++        if (entry.name == name) {
++          return &entry;
++        }
++      }
++      return nullptr;
++    }
++
++    uint32_t colorScheme() const {
++      if (theme.colorScheme) {
++        return *theme.colorScheme;
++      }
++      const SchemaEntry* entry = findSchema(kInterfaceNamespace);
++      if (entry != nullptr && g_settings_schema_has_key(entry->schema, "color-scheme")) {
++        return static_cast<uint32_t>(g_settings_get_enum(entry->settings, "color-scheme"));
++      }
++      return 0;
++    }
++
++    uint32_t contrast() const {
++      const SchemaEntry* entry = findSchema(kA11yNamespace);
++      if (entry != nullptr && g_settings_schema_has_key(entry->schema, "high-contrast")) {
++        return g_settings_get_boolean(entry->settings, "high-contrast") ? 1 : 0;
++      }
++      return 0;
++    }
++
++    std::optional<std::array<double, 3>> accentColor() const {
++      if (theme.accent) {
++        return theme.accent;
++      }
++      const SchemaEntry* entry = findSchema(kInterfaceNamespace);
++      if (entry == nullptr || !g_settings_schema_has_key(entry->schema, "accent-color")) {
++        return std::nullopt;
++      }
++      gchar* name = g_settings_get_string(entry->settings, "accent-color");
++      static constexpr std::array<const char*, 9> names = {
++          "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate",
++      };
++      std::optional<std::array<double, 3>> result;
++      for (size_t index = 0; index < names.size(); ++index) {
++        if (g_strcmp0(name, names[index]) == 0) {
++          result = kGnomeAccents[index];
++          break;
++        }
++      }
++      g_free(name);
++      return result;
++    }
++
++    std::map<std::string, sdbus::Variant> appearance() const {
++      std::map<std::string, sdbus::Variant> values;
++      values.emplace("color-scheme", sdbus::Variant{colorScheme()});
++      values.emplace("contrast", sdbus::Variant{contrast()});
++      if (const auto accent = accentColor()) {
++        values.emplace("accent-color", accentVariant(*accent));
++      }
++      return values;
++    }
++
++    std::map<std::string, sdbus::Variant> readSchema(const SchemaEntry& entry) const {
++      std::map<std::string, sdbus::Variant> values;
++      gchar** keys = g_settings_schema_list_keys(entry.schema);
++      for (gchar** key = keys; *key != nullptr; ++key) {
++        GVariant* value = g_settings_get_value(entry.settings, *key);
++        if (auto converted = toVariant(value)) {
++          values.emplace(*key, std::move(*converted));
++        }
++        g_variant_unref(value);
++      }
++      g_strfreev(keys);
++      return values;
++    }
++
++    std::map<std::string, std::map<std::string, sdbus::Variant>> readAll(
++        const std::vector<std::string>& namespaces
++    ) const {
++      std::map<std::string, std::map<std::string, sdbus::Variant>> result;
++      for (const auto& entry : schemas) {
++        if (!namespaceMatches(entry.name, namespaces)) {
++          continue;
++        }
++        auto values = readSchema(entry);
++        if (!values.empty()) {
++          result.emplace(entry.name, std::move(values));
++        }
++      }
++      if (namespaceMatches(kAppearance, namespaces)) {
++        result.emplace(kAppearance, appearance());
++      }
++      if (namespaceMatches("org.gnome.fontconfig", namespaces)) {
++        result.emplace("org.gnome.fontconfig", std::map<std::string, sdbus::Variant>{
++                                                  {"serial", sdbus::Variant{int32_t{0}}},
++                                              });
++      }
++      return result;
++    }
++
++    sdbus::Variant read(const std::string& name, const std::string& key) const {
++      if (name == kAppearance) {
++        if (key == "color-scheme") {
++          return sdbus::Variant{colorScheme()};
++        }
++        if (key == "contrast") {
++          return sdbus::Variant{contrast()};
++        }
++        if (key == "accent-color") {
++          if (const auto accent = accentColor()) {
++            return accentVariant(*accent);
++          }
++        }
++      } else if (name == "org.gnome.fontconfig" && key == "serial") {
++        return sdbus::Variant{int32_t{0}};
++      } else if (const SchemaEntry* entry = findSchema(name);
++                 entry != nullptr && g_settings_schema_has_key(entry->schema, key.c_str())) {
++        GVariant* value = g_settings_get_value(entry->settings, key.c_str());
++        auto converted = toVariant(value);
++        g_variant_unref(value);
++        if (converted) {
++          return std::move(*converted);
++        }
++      }
++      throw sdbus::Error{
++          sdbus::Error::Name{"org.freedesktop.portal.Error.NotFound"},
++          "setting " + name + "/" + key + " not found"
++      };
++    }
++
++    void registerInterface() {
++      object
++          .addVTable(
++              sdbus::registerMethod("Read")
++                  .implementedAs([this](const std::string& name, const std::string& key) { return read(name, key); })
++                  .withInputParamNames("namespace", "key")
++                  .withOutputParamNames("value"),
++              sdbus::registerMethod("ReadAll")
++                  .implementedAs([this](const std::vector<std::string>& namespaces) { return readAll(namespaces); })
++                  .withInputParamNames("namespaces")
++                  .withOutputParamNames("value"),
++              sdbus::registerSignal("SettingChanged").withParameters<std::string, std::string, sdbus::Variant>(),
++              sdbus::registerProperty("version").withGetter([] { return uint32_t{1}; })
++          )
++          .forInterface(kInterface);
++    }
++
++    void setupWatcher() {
++      const auto directory = themePath().parent_path();
++      notifyFd = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
++      if (notifyFd < 0) {
++        std::println(stderr, "settings: inotify unavailable; theme changes disabled: {}", std::strerror(errno));
++        return;
++      }
++      notifyWatch = ::inotify_add_watch(
++          notifyFd, directory.c_str(),
++          IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_ATTRIB | IN_DELETE | IN_MOVED_FROM | IN_IGNORED
++      );
++      if (notifyWatch < 0) {
++        std::println(stderr, "settings: unable to watch {}: {}", directory.c_str(), std::strerror(errno));
++        ::close(notifyFd);
++        notifyFd = -1;
++        return;
++      }
++      notifyWatchId = loop.addFd(notifyFd, EPOLLIN, [this](uint32_t) { handleInotify(); });
++      if (notifyWatchId == 0) {
++        std::println(stderr, "settings: unable to register inotify fd with loop");
++        ::close(notifyFd);
++        notifyFd = -1;
++        notifyWatch = -1;
++      }
++    }
++
++    void handleInotify() {
++      alignas(inotify_event) std::array<char, 4096> buffer{};
++      bool relevant = false;
++      while (true) {
++        const ssize_t length = ::read(notifyFd, buffer.data(), buffer.size());
++        if (length <= 0) {
++          break;
++        }
++        for (ssize_t offset = 0; offset < length;) {
++          const auto* event = reinterpret_cast<const inotify_event*>(buffer.data() + offset);
++          if (event->len == 0 || std::string_view{event->name} == "noctalia.toml") {
++            relevant = true;
++          }
++          offset += static_cast<ssize_t>(sizeof(inotify_event) + event->len);
++        }
++      }
++      if (relevant) {
++        if (reloadTimer != 0) {
++          loop.removeTimer(reloadTimer);
++          reloadTimer = 0;
++        }
++        reloadTimer = loop.addTimer(50, [this] {
++          reloadTimer = 0;
++          reloadTheme();
++        });
++      }
++    }
++
++    void reloadTheme() {
++      auto next = loadTheme();
++      if (!next || *next == theme) {
++        return;
++      }
++      const Theme previous = theme;
++      theme = *next;
++      if (previous.colorScheme != theme.colorScheme) {
++        object.emitSignal("SettingChanged")
++            .onInterface(kInterface)
++            .withArguments(std::string{kAppearance}, std::string{"color-scheme"}, sdbus::Variant{colorScheme()});
++      }
++      if (previous.accent != theme.accent) {
++        if (const auto accent = accentColor()) {
++          object.emitSignal("SettingChanged")
++              .onInterface(kInterface)
++              .withArguments(std::string{kAppearance}, std::string{"accent-color"}, accentVariant(*accent));
++        }
++      }
++    }
++  };
++
++  SettingsPortal::SettingsPortal(Loop& loop, sdbus::IConnection& connection, sdbus::IObject& object)
++      : m_impl(std::make_unique<Impl>(loop, connection, object)) {}
++
++  SettingsPortal::~SettingsPortal() = default;
++
++} // namespace xdpu
+diff --git a/src/dbus/settings.h b/src/dbus/settings.h
+new file mode 100644
+index 0000000..2c6c909
+--- /dev/null
++++ b/src/dbus/settings.h
+@@ -0,0 +1,33 @@
++#pragma once
++
++#include <memory>
++
++namespace sdbus {
++  class IConnection;
++  class IObject;
++} // namespace sdbus
++
++namespace xdpu {
++
++  class Loop;
++
++  // org.freedesktop.impl.portal.Settings. Appearance colors come from the
++  // Noctalia -> Umbriel palette include; the GNOME GSettings namespaces are
++  // forwarded through the same backend so replacing the GTK Settings provider
++  // does not make them unavailable.
++  class SettingsPortal {
++  public:
++    SettingsPortal(Loop& loop, sdbus::IConnection& connection, sdbus::IObject& object);
++    ~SettingsPortal();
++
++    SettingsPortal(const SettingsPortal&) = delete;
++    SettingsPortal& operator=(const SettingsPortal&) = delete;
++    SettingsPortal(SettingsPortal&&) = delete;
++    SettingsPortal& operator=(SettingsPortal&&) = delete;
++
++  private:
++    struct Impl;
++    std::unique_ptr<Impl> m_impl;
++  };
++
++} // namespace xdpu

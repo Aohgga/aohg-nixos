@@ -34,6 +34,13 @@ let
       ];
       doCheck = false;
     });
+    # Noctalia 的 accent-color 需要 Settings portal；版本随 nixpkgs pin 固定为 1.1.0，
+    # 补丁按该版本维护。
+    tb321fu-xdg-desktop-portal-umbriel = prev.xdg-desktop-portal-umbriel.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        ./tb321fu/xdg-desktop-portal-umbriel/0001-settings-portal.patch
+      ];
+    });
     tb321fu-noctalia-greeter = prev.callPackage ./tb321fu/noctalia-greeter {
       noctalia-greeter = prev.noctalia-greeter;
     };

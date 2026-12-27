@@ -15,6 +15,8 @@
   tb321fu.desktop.umbriel.enable = true;
 
   programs.umbriel.package = pkgs.tb321fu-umbriel;
+  programs.umbriel.portalPackage = pkgs.tb321fu-xdg-desktop-portal-umbriel;
+  xdg.portal.config.umbriel."org.freedesktop.impl.portal.Settings" = [ "umbriel" ];
   services.displayManager.noctalia-greeter.package = pkgs.tb321fu-noctalia-greeter;
 
   programs.ydotool.enable = true;
