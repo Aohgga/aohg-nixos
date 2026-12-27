@@ -3,6 +3,8 @@
   ...
 }:
 {
+  aohg.persistence.system.directories = [ "/var/lib/tb321fu" ];
+
   aohg.persistence.btrfs.wipe = [
     {
       device = config.fileSystems."/".device;

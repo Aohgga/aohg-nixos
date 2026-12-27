@@ -33,6 +33,77 @@ let
     echo "no active boot slot found" >&2
     exit 1
   '';
+
+  brightnessLoad = pkgs.writeShellScript "tb321fu-brightness-load" ''
+    set -eu
+    export PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+
+    device=/sys/class/backlight/ktz8866-backlight
+    state=/var/lib/tb321fu/brightness
+
+    tries=0
+    while [ "$tries" -lt 600 ] && [ ! -r "$device/brightness" ]; do
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+    [ -r "$device/brightness" ] || exit 1
+
+    max=$(cat "$device/max_brightness")
+    if [ -s "$state" ]; then
+      saved=$(cat "$state")
+      if [ -n "$saved" ]; then
+        case "$saved" in
+          *[!0-9]*) ;;
+          *)
+            if [ "$saved" -ge 1 ] && [ "$saved" -le "$max" ]; then
+              printf '%s\n' "$saved" > "$device/brightness"
+            fi
+            ;;
+        esac
+      fi
+    else
+      # First start: record the current brightness without changing it.
+      current=$(cat "$device/brightness")
+      if [ -n "$current" ]; then
+        case "$current" in
+          *[!0-9]*) ;;
+          *)
+            if [ "$current" -ge 1 ]; then
+              mkdir -p "$(dirname "$state")"
+              tmp="$state.tmp"
+              printf '%s\n' "$current" > "$tmp"
+              mv -f "$tmp" "$state"
+            fi
+            ;;
+        esac
+      fi
+    fi
+  '';
+
+  brightnessSave = pkgs.writeShellScript "tb321fu-brightness-save" ''
+    set -eu
+    export PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+
+    device=/sys/class/backlight/ktz8866-backlight
+    state=/var/lib/tb321fu/brightness
+
+    [ -r "$device/brightness" ] || exit 0
+    max=$(cat "$device/max_brightness")
+    current=$(cat "$device/brightness" 2>/dev/null || true)
+    if [ -n "$current" ]; then
+      case "$current" in
+        *[!0-9]*) ;;
+        *)
+          if [ "$current" -ge 1 ] && [ "$current" -le "$max" ]; then
+            mkdir -p "$(dirname "$state")"
+            tmp="$state.tmp"
+            printf '%s\n' "$current" > "$tmp"
+            mv -f "$tmp" "$state"
+          fi
+          ;;
+      esac
+    fi
+  '';
 in
 {
   environment.systemPackages = [
@@ -98,6 +169,16 @@ in
       "dbusd"
     ];
     restart = true;
+  };
+
+  dinit.services.tb321fu-brightness = {
+    type = "scripted";
+    command = brightnessLoad;
+    stop-command = brightnessSave;
+    depends-on = [ "local-fs" ];
+    restart = true;
+    "restart-delay" = 1;
+    "log-type" = "buffer";
   };
 
   dinit.services.tb321fu-haptics = {

@@ -23,4 +23,5 @@
   services.tuned.enable = true;
   services.tuned.ppdSupport = true;
   services.tuned.ppdSettings.main.default = "performance";
+  services.tuned.persistState = true;
 }

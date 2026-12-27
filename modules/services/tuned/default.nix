@@ -11,6 +11,7 @@ let
   profileFormat = pkgs.formats.ini { };
   recommendFormat = pkgs.formats.ini { };
   settingsFormat = pkgs.formats.iniWithGlobalSection { };
+  persistRoot = config.aohg.persistence.system.root;
 
   ppdSettingsSubmodule = {
     freeformType = ppdSettingsFormat.type;
@@ -118,6 +119,10 @@ in
 
     ppdSupport = lib.mkEnableOption "translation of power-profiles-daemon API calls to TuneD" // {
       default = true;
+    };
+
+    persistState = lib.mkEnableOption "persist TuneD active profile and PPD state files" // {
+      default = false;
     };
 
     profiles = lib.mkOption {
@@ -244,5 +249,19 @@ in
       "restart-delay" = 1;
       "log-type" = "buffer";
     };
+
+    dinit.tmpfiles.rules = lib.optionals cfg.persistState [
+      # /etc/tuned 由 NixOS 生成配置，不能整目录持久化；只把运行状态文件
+      # 链接到持久化目录，避免盖住 ppd.conf / tuned-main.conf。
+      "d ${persistRoot}/etc/tuned 0755 root root -"
+      "f ${persistRoot}/etc/tuned/active_profile 0644 root root -"
+      "f ${persistRoot}/etc/tuned/ppd_base_profile 0644 root root -"
+      "f ${persistRoot}/etc/tuned/profile_mode 0644 root root -"
+      "f ${persistRoot}/etc/tuned/post_loaded_profile 0644 root root -"
+      "L+ /etc/tuned/active_profile - - - - ${persistRoot}/etc/tuned/active_profile"
+      "L+ /etc/tuned/ppd_base_profile - - - - ${persistRoot}/etc/tuned/ppd_base_profile"
+      "L+ /etc/tuned/profile_mode - - - - ${persistRoot}/etc/tuned/profile_mode"
+      "L+ /etc/tuned/post_loaded_profile - - - - ${persistRoot}/etc/tuned/post_loaded_profile"
+    ];
   };
 }
