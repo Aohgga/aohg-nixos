@@ -59,4 +59,7 @@
   /* --key-shift-selected-background: #c3c6d4; */
   /* --key-shift-selected-text: #2c303b; */
   /* --key-enter-border-color: #c3c6d4; */
+
+  /* 深浅色可以分别放在 ~/.config/tb321fu/keypad/style-dark.css 和
+     style-light.css；它们会在 style.css 之后加载，可覆盖全局和单键颜色。 */
 }

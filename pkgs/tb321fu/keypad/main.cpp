@@ -750,13 +750,7 @@ namespace {
     return parsed;
   }
 
-  void loadCssStyle() {
-    const std::string path = stylePath();
-    const std::string content = readTextFile(path);
-    if (content.empty()) {
-      return;
-    }
-
+  void applyCssStyle(const std::string& content) {
     std::string text = content;
     while (true) {
       const auto start = text.find("/*");
@@ -924,6 +918,12 @@ namespace {
         }
       }
     }
+  }
+
+  void loadCssStyle() {
+    applyCssStyle(readTextFile(stylePath()));
+    const std::string theme = luminance(gPalette.surface) < 0.5 ? "dark" : "light";
+    applyCssStyle(readTextFile(configHome() + "/tb321fu-keypad/style-" + theme + ".css"));
   }
 
   void clearTextCache() {

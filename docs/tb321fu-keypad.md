@@ -147,6 +147,42 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 
 同一个 `--key-<id>-*` 覆盖会作用于所有同名按键；例如左右两个 `Ctrl` 共用 `ctrl`。未设置的项继续使用全局颜色。`--key-<id>-border-color` 只有在 `--key-border-width` 大于 0 时才会绘制；`selected-*` 只在 Shift/Caps/Ctrl/Alt/Super/Reserve 等选中状态生效。
 
+### 深色和浅色两套配色
+
+键盘支持基础的 `style.css` 加上按当前深浅主题选择的覆盖文件：
+
+```text
+~/.config/tb321fu/keypad/style.css          # 共享基础配置
+~/.config/tb321fu/keypad/style-dark.css     # 当前 Noctalia 配色为深色时追加
+~/.config/tb321fu/keypad/style-light.css    # 当前 Noctalia 配色为浅色时追加
+```
+
+`style-dark.css` / `style-light.css` 会在 `style.css` 之后解析，因此可以覆盖任意全局颜色和 `--key-<id>-*` 单键颜色。主题由 Noctalia 配色文件的 `Colors:View` 背景亮度决定，和键盘自动派生配色使用同一判断；主题切换后会自动重新加载。
+
+例如：
+
+```css
+/* style-dark.css */
+:root {
+  --keyboard-background: #1e1f24;
+  --key-function-background: #344957;
+  --key-q-background: #8a2b2b;
+  --key-q-text: #ffffff;
+}
+```
+
+```css
+/* style-light.css */
+:root {
+  --keyboard-background: #f4f4f6;
+  --key-function-background: #d6e2ea;
+  --key-q-background: #2b8a2b;
+  --key-q-text: #ffffff;
+}
+```
+
+只写需要覆盖的属性即可，未设置的部分继续使用 `style.css` 和 Noctalia 动态配色。两个主题文件都是可选的；文件变化会触发重新加载。
+
 ## 点阵字体和加粗
 
 点阵字体需要按原生点阵像素渲染，不能做非整数倍缩放。键盘的 `--font-rendering: bitmap` 模式模拟 GTK/Qt 的处理方式：
