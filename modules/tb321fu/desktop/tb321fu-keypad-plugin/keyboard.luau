@@ -83,14 +83,6 @@ local function navGlyph(glyph, code)
   return { label = "", glyph = glyph, code = code, nav = true }
 end
 
-local function navImage(path, code)
-  return { label = "", image = path, code = code, nav = true }
-end
-
-local function imageGlyph(path)
-  return ui.image({ path = path, width = 18, height = 14 })
-end
-
 local function action(label, act, extra)
   local k = { label = label, action = act }
   for name, value in pairs(extra or {}) do
@@ -104,7 +96,7 @@ local functionRow = {
   special("F1", 59), special("F2", 60), special("F3", 61), special("F4", 62),
   special("F5", 63), special("F6", 64), special("F7", 65), special("F8", 66),
   special("F9", 67), special("F10", 68), special("F11", 87), special("F12", 88),
-  navImage("icons/camera.png", 99), navKey("Del", 111), { control = "controls" },
+  navKey("截屏", 99), navKey("Del", 111), { control = "controls" },
 }
 
 local letterRows = {
@@ -139,11 +131,11 @@ local letterRows = {
   },
   {
     action("Ctrl", "ctrl"),
-    action("", "super", { image = "icons/command.png" }),
+    action("Super", "super"),
     action("Alt", "alt"),
     special("空格", 57, 7),
     action("Alt", "alt"),
-    action("", "hide", { image = "icons/chevron-down.png" }),
+    action("隐藏", "hide"),
     action("Ctrl", "ctrl"),
     navKey("←", 105), navKey("↓", 108), navKey("→", 106),
   },
@@ -290,7 +282,7 @@ local function keyButton(k, width)
   elseif k.action == "page" then
     selected = page == k.page
   end
-  local iconGlyph = k.glyph or (k.image and imageGlyph(k.image))
+  local iconGlyph = k.glyph
   return ui.button({
     text = iconGlyph == nil and label or "\226\128\139",
     glyph = iconGlyph,
@@ -308,25 +300,20 @@ local function keyButton(k, width)
   })
 end
 
-local function iconButton(imagePath, tooltip, selected, onClick, width)
-  return ui.button({
-    glyph = imageGlyph(imagePath),
-    text = "\226\128\139",
-    width = width,
-    height = KEY_HEIGHT,
-    fontSize = 1,
-    controlSize = "sm",
-    contentAlign = "center",
-    variant = (currentCtx == nil or currentCtx.buttonBorders ~= false) and "outline" or "ghost",
-    selected = selected,
-    tooltip = tooltip,
-    onClick = onClick,
-  })
-end
-
 local function controlsSlot(width)
   return ui.row({ width = width, height = KEY_HEIGHT, align = "center" }, {
-    iconButton("icons/layout-bottombar.png", "预留空间", currentCtx.reserve, function() currentCtx.onToggleReserve() end, width),
+    ui.button({
+      text = "预留",
+      width = width,
+      height = KEY_HEIGHT,
+      fontSize = (currentCtx and currentCtx.fontSize) or 14,
+      controlSize = "sm",
+      contentAlign = "center",
+      variant = (currentCtx == nil or currentCtx.buttonBorders ~= false) and "outline" or "ghost",
+      selected = currentCtx.reserve,
+      tooltip = "预留空间",
+      onClick = function() currentCtx.onToggleReserve() end,
+    }),
   })
 end
 

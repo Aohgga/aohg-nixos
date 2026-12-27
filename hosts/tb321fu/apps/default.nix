@@ -30,7 +30,9 @@
   programs.droidloom.gapps = true;
   tb321fu.apps.steam.enable = true;
   environment.sessionVariables.DENIAL_NO_HARDWARE_CURSOR = "1";
+  # 平板未导入 dsh-skills.nix；DSH 的登录 key、会话和工作区索引都在 ~/.dsh。
   aohg.persistence.home.directories = [
+    { directory = ".dsh"; mode = "0700"; }
     ".local/share/Steam"
     ".steam"
   ];

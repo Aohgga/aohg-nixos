@@ -41,13 +41,6 @@ let
       // {
         providedSessions = [ "umbriel" ];
       };
-    tb321fu-noctalia-greeter = pinStorePackage prev {
-      pname = "noctalia-greeter";
-      version = "1.7.3";
-      paths = {
-        out = builtins.storePath "/nix/store/vi0vs3l2m2zd68ar00ffbxa4iv7x41l7-noctalia-greeter-1.7.3";
-      };
-    };
     tb321fu-libcamera = pinStorePackage prev {
       pname = "libcamera";
       version = "0.8.0";
