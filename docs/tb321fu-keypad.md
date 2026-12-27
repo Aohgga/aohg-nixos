@@ -91,6 +91,8 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 | `--key-function-background` | 功能键背景 |
 | `--key-function-text` | 功能键文字颜色 |
 | `--key-function-pressed-background` | 功能键按下时的背景 |
+| `--key-pressed-text` | 普通键按下时的文字颜色 |
+| `--key-function-pressed-text` | 功能键按下时的文字颜色 |
 | `--key-selected-background` | 选中状态（Shift/Caps 等）背景 |
 | `--key-selected-text` | 选中状态文字颜色 |
 | `--font-family` | 键盘文字字体 |
@@ -111,6 +113,35 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 
 未声明的属性继续使用从 Noctalia 动态派生的 Gboard 配色。这个文件不经过 Nix 求值，保存后运行中的键盘会自动重新加载。
 
+### 整体按键配色
+
+`style.css` 中的全局属性就是整套键盘的配色入口；下面的属性会作用于所有按键，单键覆盖在其后生效：
+
+```css
+:root {
+  --keyboard-background: #1b1d21;
+  --keyboard-border-color: #3a3d44;
+
+  --key-background: #2a2c31;
+  --key-text: #e3e5ea;
+  --key-pressed-background: #454a55;
+  --key-pressed-text: #f5f6fa;
+
+  --key-function-background: #343945;
+  --key-function-text: #dfe3ec;
+  --key-function-pressed-background: #4c5565;
+  --key-function-pressed-text: #f5f6fa;
+
+  --key-selected-background: #aebbd8;
+  --key-selected-text: #1b2231;
+
+  --key-border-width: 1px;
+  --key-border-color: #3a3d44;
+}
+```
+
+默认的插件风格让普通键和功能键共用同一个 `surface` 背景；如果想让 Tab 等功能键再次和字母键区分，只需设置 `--key-function-background`（以及对应的文字、按下颜色）。按键边框默认关闭，可按上面示例用全局属性或单键属性打开。颜色继续支持 `#rgb`/`#rrggbb`/`rgba()` 和 `background`、`primary` 等内置角色名。
+
 ### 每个按键单独配色
 
 除了全局的 `--key-*` 属性，还可以按按键 ID 覆盖单个按键的颜色：
@@ -119,9 +150,11 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 --key-<id>-background
 --key-<id>-text
 --key-<id>-pressed-background
+--key-<id>-pressed-text
 --key-<id>-selected-background
 --key-<id>-selected-text
 --key-<id>-border-color
+--key-<id>-border-width
 ```
 
 常见的 ID：
@@ -145,7 +178,7 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 }
 ```
 
-同一个 `--key-<id>-*` 覆盖会作用于所有同名按键；例如左右两个 `Ctrl` 共用 `ctrl`。未设置的项继续使用全局颜色。`--key-<id>-border-color` 只有在 `--key-border-width` 大于 0 时才会绘制；`selected-*` 只在 Shift/Caps/Ctrl/Alt/Super/Reserve 等选中状态生效。
+同一个 `--key-<id>-*` 覆盖会作用于所有同名按键；例如左右两个 `Ctrl` 共用 `ctrl`。未设置的项继续使用全局颜色。`--key-<id>-border-width` 可直接开启单个按键的边框，`--key-<id>-border-color` 设置其颜色；按键边框默认关闭。`selected-*` 只在 Shift/Caps/Ctrl/Alt/Super/Reserve 等选中状态生效。
 
 ### 深色和浅色两套配色
 
@@ -206,6 +239,8 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 ```
 
 当前按键使用英文文字标签：`Super`、`Space`、`Reserve`、`Capture`、`Hide`、`Backspace`、`Symbols`、`IME`；方向键保留 `← ↑ ↓ →`。当前不再使用点阵字体的几何符号作为图标。`--icon-rendering` 和 Noctalia 图标支持仍然保留，用于以后需要图标时启用。
+
+默认配色使用 Noctalia 插件时期的按钮风格：面板为 `surface` 加面板透明度，按键使用 `surface` 与 `onSurface` 的 14% 混色（深色主题比面板浅，浅色主题比面板深），按下和选中状态为 `primary` / `onPrimary`。按键边框默认不恢复，需要时用 `--key-border-width`/`--key-border-color` 或单键属性开启和自定义；需要区分 Tab 等功能键时，可以用单键覆盖或全局 `--key-function-*` 属性。
 
 ## 配色和字体来源
 

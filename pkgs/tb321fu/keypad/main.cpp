@@ -156,6 +156,8 @@ namespace {
     Rgba functionFill;
     Rgba functionText;
     Rgba functionPressedFill;
+    Rgba normalPressedText;
+    Rgba functionPressedText;
     Rgba selectedFill;
     Rgba selectedText;
     Rgba panelBorder;
@@ -177,9 +179,11 @@ namespace {
     std::optional<Rgba> background;
     std::optional<Rgba> text;
     std::optional<Rgba> pressedBackground;
+    std::optional<Rgba> pressedText;
     std::optional<Rgba> selectedBackground;
     std::optional<Rgba> selectedText;
     std::optional<Rgba> borderColor;
+    std::optional<double> borderWidth;
   };
 
   struct State {
@@ -569,39 +573,41 @@ namespace {
 
   void deriveKeyStyle() {
     gKeyOverrides.clear();
-    // Gboard's Material You mapping:
-    //   keyboard background = surfaceContainer
-    //   letter keys         = surfaceContainerLowest (light) / surfaceBright (dark)
-    //   function keys       = secondaryContainer
-    //   function key text   = onSecondaryContainer
-    //   labels              = onSurface
-    //   selected shift/caps = primary / onPrimary
-    // Noctalia's generated palette exposes the base surface, onSurface and
-    // primary roles; the Gboard container tones are derived from those.
+    // Match the old Noctalia keyboard plugin's button style:
+    //   panel   = surface, panel transparency mode, outline_variant border
+    //   keys    = surface + outline_variant outline (outline button variant)
+    //   pressed/selected = primary / onPrimary
+    // Keys intentionally share one fill; the outline separates them from the
+    // panel and from each other, instead of the old two-fill Gboard scheme.
     const bool dark = luminance(gPalette.surface) < 0.5;
-    if (dark) {
-      gKeyStyle.background = mixColor(gPalette.surface, gPalette.onSurface, 0.04);
-      gKeyStyle.normalFill = mixColor(gPalette.surface, gPalette.onSurface, 0.16);
-      gKeyStyle.functionFill = mixColor(gPalette.surface, gPalette.primary, 0.45);
-    } else {
-      gKeyStyle.background = mixColor(gPalette.surface, gPalette.onSurface, 0.03);
-      gKeyStyle.normalFill = mixColor(gPalette.surface, Rgba{1.0, 1.0, 1.0, 1.0}, 0.80);
-      gKeyStyle.functionFill = mixColor(gPalette.surface, gPalette.primary, 0.32);
-    }
+    const Rgba outlineVariant = mixColor(gPalette.surface, gPalette.onSurface, dark ? 0.28 : 0.28);
+    const double panelAlpha = gSettings.transparencyMode == "glass" ? 0.55
+        : (gSettings.transparencyMode == "soft" ? 0.80 : 1.0);
 
+    // In dark themes this raises key brightness above the panel; in light
+    // themes the same mix with onSurface lowers it, keeping contrast.
+    const Rgba keySurface = mixColor(gPalette.surface, gPalette.onSurface, 0.14);
+    gKeyStyle.background = gPalette.surface;
+    gKeyStyle.background.a = panelAlpha;
+    gKeyStyle.normalFill = keySurface;
+    gKeyStyle.functionFill = keySurface;
     gKeyStyle.normalText = gPalette.onSurface;
-    gKeyStyle.functionText = mixColor(gPalette.onSurface, gPalette.primary, 0.35);
-    gKeyStyle.normalPressedFill = mixColor(gKeyStyle.normalFill, gKeyStyle.normalText, 0.10);
-    gKeyStyle.functionPressedFill = mixColor(gKeyStyle.functionFill, gKeyStyle.functionText, 0.10);
+    gKeyStyle.functionText = gPalette.onSurface;
+    gKeyStyle.normalPressedFill = gPalette.primary;
+    gKeyStyle.functionPressedFill = gPalette.primary;
 
     gKeyStyle.selectedFill = gPalette.primary;
     gKeyStyle.selectedText = gPalette.onPrimary;
+    gKeyStyle.normalPressedText = gKeyStyle.selectedText;
+    gKeyStyle.functionPressedText = gKeyStyle.selectedText;
 
     gKeyStyle.panelBorderWidth = gSettings.panelBorders ? gSettings.panelBorderWidth : 0.0;
-    gKeyStyle.panelBorder = mixColor(gPalette.surface, gPalette.primary, 0.65);
-    gKeyStyle.panelBorder.a = 0.72;
+    gKeyStyle.panelBorder = outlineVariant;
+    gKeyStyle.panelBorder.a = panelAlpha;
+    // Border width stays a user choice; the plugin palette only supplies the
+    // outline color when the user enables --key-border-width.
     gKeyStyle.keyBorderWidth = 0.0;
-    gKeyStyle.keyBorder = Rgba{0.0, 0.0, 0.0, 0.0};
+    gKeyStyle.keyBorder = outlineVariant;
     gKeyStyle.keyboardOpacity = 1.0;
     gKeyStyle.keyOpacity = 1.0;
     gKeyStyle.panelRadius = clampValue(kPanelRadius * gSettings.cornerRadiusScale, 0.0, 64.0);
@@ -831,6 +837,10 @@ namespace {
         if (parseCssColor(value, color)) gKeyStyle.functionText = color;
       } else if (name == "key-function-pressed-background") {
         if (parseCssColor(value, color)) gKeyStyle.functionPressedFill = color;
+      } else if (name == "key-pressed-text") {
+        if (parseCssColor(value, color)) gKeyStyle.normalPressedText = color;
+      } else if (name == "key-function-pressed-text") {
+        if (parseCssColor(value, color)) gKeyStyle.functionPressedText = color;
       } else if (name == "key-selected-background") {
         if (parseCssColor(value, color)) gKeyStyle.selectedFill = color;
       } else if (name == "key-selected-text") {
@@ -868,7 +878,7 @@ namespace {
         // -selected-background / -selected-text / -border-color.
         std::string rest = name.substr(4);
         std::string id;
-        enum class Field { None, Background, Text, PressedBackground, SelectedBackground, SelectedText, BorderColor };
+        enum class Field { None, Background, Text, PressedBackground, PressedText, SelectedBackground, SelectedText, BorderColor, BorderWidth };
         Field field = Field::None;
         auto matchSuffix = [&](const char* suffix, Field candidate) {
           const std::string_view view(suffix);
@@ -880,40 +890,50 @@ namespace {
           return false;
         };
         if (!matchSuffix("-pressed-background", Field::PressedBackground)
+            && !matchSuffix("-pressed-text", Field::PressedText)
             && !matchSuffix("-selected-background", Field::SelectedBackground)
             && !matchSuffix("-selected-text", Field::SelectedText)
             && !matchSuffix("-background", Field::Background)
             && !matchSuffix("-text", Field::Text)
-            && !matchSuffix("-border-color", Field::BorderColor)) {
+            && !matchSuffix("-border-color", Field::BorderColor)
+            && !matchSuffix("-border-width", Field::BorderWidth)) {
           field = Field::None;
         }
         Rgba color;
-        if (field != Field::None && !id.empty() && parseCssColor(value, color)) {
+        if (field != Field::None && !id.empty()) {
           std::string keyId = id;
           std::transform(keyId.begin(), keyId.end(), keyId.begin(),
                          [](unsigned char c) { return std::tolower(c); });
           KeyColorOverride& override = gKeyOverrides[keyId];
-          switch (field) {
-          case Field::Background:
-            override.background = color;
-            break;
-          case Field::Text:
-            override.text = color;
-            break;
-          case Field::PressedBackground:
-            override.pressedBackground = color;
-            break;
-          case Field::SelectedBackground:
-            override.selectedBackground = color;
-            break;
-          case Field::SelectedText:
-            override.selectedText = color;
-            break;
-          case Field::BorderColor:
-            override.borderColor = color;
-            break;
-          case Field::None:
-            break;
+          if (field == Field::BorderWidth) {
+            override.borderWidth = std::max(0.0, parseCssNumber(value, 0.0));
+          } else if (parseCssColor(value, color)) {
+            switch (field) {
+            case Field::Background:
+              override.background = color;
+              break;
+            case Field::Text:
+              override.text = color;
+              break;
+            case Field::PressedBackground:
+              override.pressedBackground = color;
+              break;
+            case Field::PressedText:
+              override.pressedText = color;
+              break;
+            case Field::SelectedBackground:
+              override.selectedBackground = color;
+              break;
+            case Field::SelectedText:
+              override.selectedText = color;
+              break;
+            case Field::BorderColor:
+              override.borderColor = color;
+              break;
+            case Field::BorderWidth:
+            case Field::None:
+              break;
+            }
           }
         }
       }
@@ -2034,22 +2054,29 @@ namespace {
             } else {
               fill = key.function ? gKeyStyle.functionPressedFill : gKeyStyle.normalPressedFill;
             }
+            // The plugin's outline button uses primary/onPrimary while pressed.
+            textColor = colorOverride != nullptr && colorOverride->pressedText.has_value()
+                ? *colorOverride->pressedText
+                : (key.function ? gKeyStyle.functionPressedText : gKeyStyle.normalPressedText);
           }
         }
         const Rgba keyBorder = colorOverride != nullptr && colorOverride->borderColor.has_value()
             ? *colorOverride->borderColor
-            : gKeyStyle.keyBorder;
+            : ((selected || pressed) ? gKeyStyle.selectedFill : gKeyStyle.keyBorder);
+        const double keyBorderWidth = colorOverride != nullptr && colorOverride->borderWidth.has_value()
+            ? *colorOverride->borderWidth
+            : gKeyStyle.keyBorderWidth;
 
         roundedRect(cr, rect.x, rect.y, rect.w, rect.h, gKeyStyle.keyRadius);
         cairo_set_source_rgba(cr, fill.r, fill.g, fill.b, fill.a * gKeyStyle.keyOpacity);
         cairo_fill(cr);
-        if (gKeyStyle.keyBorderWidth > 0.0) {
-          const double half = gKeyStyle.keyBorderWidth / 2.0;
-          roundedRect(cr, rect.x + half, rect.y + half, rect.w - gKeyStyle.keyBorderWidth,
-                      rect.h - gKeyStyle.keyBorderWidth,
+        if (keyBorderWidth > 0.0) {
+          const double half = keyBorderWidth / 2.0;
+          roundedRect(cr, rect.x + half, rect.y + half, rect.w - keyBorderWidth,
+                      rect.h - keyBorderWidth,
                       std::max(0.0, gKeyStyle.keyRadius - half));
           cairo_set_source_rgba(cr, keyBorder.r, keyBorder.g, keyBorder.b, keyBorder.a);
-          cairo_set_line_width(cr, gKeyStyle.keyBorderWidth);
+          cairo_set_line_width(cr, keyBorderWidth);
           cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
           cairo_stroke(cr);
         }

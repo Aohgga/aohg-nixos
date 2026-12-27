@@ -51,6 +51,12 @@
   /* --font-weight: normal; */ /* normal / bold / 100–900；bitmap 下 bold 用 1 像素加粗 */
   /* --icon-rendering: tabler; */ /* tabler（default）或 bitmap：用点阵字体里的几何符号 */
 
+  /* 整体配色示例（全部全局属性）：
+     --keyboard-background、--keyboard-border-color、--key-background、--key-text、
+     --key-pressed-background、--key-pressed-text、--key-function-background、
+     --key-function-text、--key-function-pressed-background、--key-function-pressed-text、
+     --key-selected-background、--key-selected-text、--key-border-width、--key-border-color */
+
   /* 单个按键颜色覆盖：<id> 例如 q、tab、space、shift、backspace、left */
   /* --key-q-background: #c83c3c; */
   /* --key-q-text: #ffffff; */
