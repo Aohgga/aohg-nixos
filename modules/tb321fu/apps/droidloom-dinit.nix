@@ -139,6 +139,27 @@ let
     ${envFileSnippet "$XDG_RUNTIME_DIR/droidloom/session.env"}
     export DROIDLOOM_MODE=desktop
     ${pkgs.coreutils}/bin/mkdir -p -m 0700 "$XDG_RUNTIME_DIR/droidloom"
+    # 开机早期 dinit 的 WAYLAND_DISPLAY 可能已被 start-umbriel 清空，
+    # 直接使用当前会话的 Wayland socket，避免 droidloom-wayland 首次启动失败。
+    if [ -z "''${WAYLAND_DISPLAY:-}" ] || [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+      WAYLAND_DISPLAY=
+      i=0
+      while [ "$i" -lt 100 ]; do
+        for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+          if [ -S "$socket" ]; then
+            WAYLAND_DISPLAY="''${socket##*/}"
+            break 2
+          fi
+        done
+        ${pkgs.coreutils}/bin/sleep 0.1
+        i=$((i + 1))
+      done
+      if [ -z "''${WAYLAND_DISPLAY:-}" ]; then
+        echo "droidloom-wayland-start: no Wayland socket in $XDG_RUNTIME_DIR" >&2
+        exit 1
+      fi
+    fi
+    export WAYLAND_DISPLAY
     ${package}/bin/droidloom-wayland "$@" &
     wayland_pid=$!
     # 等 compositor 就绪；systemd 的 ExecStartPost 在 Type=notify 后运行。
