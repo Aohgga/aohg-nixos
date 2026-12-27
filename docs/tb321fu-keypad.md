@@ -94,7 +94,10 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 | `--key-selected-background` | 选中状态（Shift/Caps 等）背景 |
 | `--key-selected-text` | 选中状态文字颜色 |
 | `--font-family` | 键盘文字字体 |
-| `--font-size` | 键盘文字字号 |
+| `--font-size` | 键盘文字字号（逻辑像素） |
+| `--font-rendering` | `outline`（默认）或 `bitmap` 点阵渲染模式 |
+| `--font-weight` | `normal`、`bold` 或 100–900；点阵模式下 bold 使用原生点阵像素加粗 |
+| `--icon-rendering` | `tabler`（默认，使用 Noctalia 图标字体）或 `bitmap`（使用点阵字体符号） |
 
 例如背景透明度 `0.6`、按键透明度 `0.6`、外边框 `2px`：
 
@@ -107,6 +110,66 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 ```
 
 未声明的属性继续使用从 Noctalia 动态派生的 Gboard 配色。这个文件不经过 Nix 求值，保存后运行中的键盘会自动重新加载。
+
+### 每个按键单独配色
+
+除了全局的 `--key-*` 属性，还可以按按键 ID 覆盖单个按键的颜色：
+
+```css
+--key-<id>-background
+--key-<id>-text
+--key-<id>-pressed-background
+--key-<id>-selected-background
+--key-<id>-selected-text
+--key-<id>-border-color
+```
+
+常见的 ID：
+
+- 字母和数字：`q`、`w`、`1`、`0` 等
+- 命名键：`tab`、`esc`、`caps`、`shift`、`ctrl`、`alt`、`super`、`space`、`enter`、`backspace`、`del`、`capture`、`reserve`、`hide`、`pgup`、`pgdn`、`home`、`end`、`f1`–`f12`、`symbols`、`abc`、`123`、`ime`
+- 方向键：`left`、`up`、`down`、`right`
+- 符号键用英文名称：`grave`、`tilde`、`minus`、`equal`、`bracket-left`、`bracket-right`、`backslash`、`semicolon`、`apostrophe`、`comma`、`period`、`slash`、`exclam`、`at`、`hash`、`dollar`、`percent`、`caret`、`ampersand`、`asterisk`、`paren-left`、`paren-right`、`underscore`、`plus`、`brace-left`、`brace-right`、`pipe`、`colon`、`quotedbl`、`less`、`greater`、`question`
+
+例如：
+
+```css
+:root {
+  --key-q-background: #c83c3c;
+  --key-q-text: #ffffff;
+  --key-tab-background: #3c8a5a;
+  --key-space-background: #3c5a9a;
+  --key-shift-selected-background: #c3c6d4;
+  --key-shift-selected-text: #2c303b;
+  --key-enter-border-color: #c3c6d4;
+}
+```
+
+同一个 `--key-<id>-*` 覆盖会作用于所有同名按键；例如左右两个 `Ctrl` 共用 `ctrl`。未设置的项继续使用全局颜色。`--key-<id>-border-color` 只有在 `--key-border-width` 大于 0 时才会绘制；`selected-*` 只在 Shift/Caps/Ctrl/Alt/Super/Reserve 等选中状态生效。
+
+## 点阵字体和加粗
+
+点阵字体需要按原生点阵像素渲染，不能做非整数倍缩放。键盘的 `--font-rendering: bitmap` 模式模拟 GTK/Qt 的处理方式：
+
+- 从字体安装的 bitmap strikes 中选择与 `--font-size`（逻辑像素）最接近的原生尺寸；
+- 使用 `CAIRO_FILTER_NEAREST` 按输出 `scale`（当前主机为 2x，1x 也适用）整数倍放大；
+- 在 CPU 侧生成原生字形的 A8 mask 后按整数倍复制，不进行插值，因此 1x 和 2x 都能保持点阵像素；
+- 没有 bitmap strike 的字体自动回退到普通 outline 文字。
+
+例如 WenQuanYi 的点阵 family 原生档位是 `13/15/16px`。设置 `--font-size: 16px` 时，1x 输出为 16px 点阵，2x 输出为 32px 点阵（每个点变成 2×2 个物理像素）。设置为 `20px` 会吸附到最近的 `16px` 原生档位。
+
+如果字体本身提供 bold 点阵档位，`--font-weight: bold` 会优先使用真实 bold 点阵；没有 bold 点阵时，会对原生点阵做 1 个原生像素的水平加粗，再按输出 scale 放大。普通 outline 字体仍由 Pango 选择 bold 字重或合成粗体。图标字体不受影响。
+
+```css
+:root {
+  --font-family: "WenQuanYi WenQuanYi Bitmap Song";
+  --font-size: 16px;
+  --font-rendering: bitmap;
+  --font-weight: bold;
+}
+```
+
+当前按键使用英文文字标签：`Super`、`Space`、`Reserve`、`Capture`、`Hide`、`Backspace`、`Symbols`、`IME`；方向键保留 `← ↑ ↓ →`。当前不再使用点阵字体的几何符号作为图标。`--icon-rendering` 和 Noctalia 图标支持仍然保留，用于以后需要图标时启用。
 
 ## 配色和字体来源
 
@@ -137,6 +200,8 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 
 OSD、通知、Fcitx、tooltip 等临时 surface 不会触发模式切换。检测到这些面板时键盘进入 `overlay` 且不预留；面板关闭后回到 `top` 并按用户的预留选择决定 exclusive zone。
 
+如果当前有可见的真实全屏窗口（UMBRIEL 窗口状态中的 `fullscreen = true`），键盘也会强制进入 `overlay` 并取消预留，避免 top 层被全屏窗口覆盖；退出全屏后恢复原来的 top/预留行为。`windowed_fullscreen` 不视为真实全屏。每次显示键盘都会重新创建 layer surface，确保在全屏或其他 layer surface 存在时仍能可靠拿到 configure 并映射。
+
 ### 模糊和动画
 
 独立键盘的 layer namespace 是 `tb321fu-keypad`。对应的 UMBRIEL layer rule 在 `hosts/tb321fu/desktop/umbriel/layer-rules.nix` 中，使用：
@@ -148,27 +213,11 @@ OSD、通知、Fcitx、tooltip 等临时 surface 不会触发模式切换。检�
 
 动画使用 UMBRIEL 的全局 `animation.layers` fade，持续 200ms。键盘客户端不进行逐帧重绘；UMBRIEL 只支持全局 layer 动画，因此这个设置也会作用于 TB321FU 上的其他 layer surface。键盘不依赖 UMBRIEL 的源码补丁。
 
-## 图标
+## 按键标签
 
-图标使用 Noctalia 的 `noctalia-tabler.ttf` 字体，字体文件随键盘包安装到 `share/tb321fu-keypad/noctalia-tabler.ttf`，运行时相对于可执行文件加载。
+当前所有按键使用英文文字标签，方向键保留 `← ↑ ↓ →`。`Super`、`Space`、`Reserve`、`Capture`、`Hide`、`Backspace`、`Symbols`、`IME` 等标签均在 `pkgs/tb321fu/keypad/main.cpp` 的 `buildRows()` 中维护。
 
-当前图标映射：
-
-| 按键 | 图标名 | 字符 |
-| --- | --- | --- |
-| `Super` | `brand-windows` | U+ECD8 |
-| `预留` | `layout-bottombar` | U+EAD3 |
-| `截屏` | `screenshot` | U+F201 |
-| `隐藏` | `keyboard-hide` | U+EC7E |
-
-图标字号当前为 22。图标颜色跟随按键文字颜色。图标字体加载失败时会回退为原来的文字标签。
-
-要更换图标，需要在 `pkgs/tb321fu/keypad/main.cpp` 中同时修改：
-
-- `KeyDef` 的 `icon` 名称；
-- `iconCodepoint()` 中的名称到 Unicode 码点映射。
-
-码点可以参考 Noctalia 包中的 `share/noctalia/assets/fonts/tabler.json`。
+Noctalia 图标字体和 `--icon-rendering` 选项仍保留在键盘代码中；当前没有按键设置 `icon`，因此不会加载或显示图标。以后需要图标时，可以在 `KeyDef` 上设置 `icon` 名称，并选择 `--icon-rendering: tabler` 或 `bitmap`。
 
 ## 键盘输入
 

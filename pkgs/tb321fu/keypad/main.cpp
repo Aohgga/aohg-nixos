@@ -8,6 +8,9 @@
 #include <cairo.h>
 #include <pango/pangocairo.h>
 #include <pango/pango-fontmap.h>
+#include <fontconfig/fontconfig.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
 
 #include <linux/input-event-codes.h>
 #include <linux/uinput.h>
@@ -22,6 +25,7 @@
 #include <cctype>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -164,6 +168,18 @@ namespace {
     double keyRadius = 8.0;
     double fontSize = 14.0;
     std::string fontFamily = "Sans";
+    bool bitmapFont = false;
+    bool bitmapIcons = false;
+    int fontWeight = 400;
+  };
+
+  struct KeyColorOverride {
+    std::optional<Rgba> background;
+    std::optional<Rgba> text;
+    std::optional<Rgba> pressedBackground;
+    std::optional<Rgba> selectedBackground;
+    std::optional<Rgba> selectedText;
+    std::optional<Rgba> borderColor;
   };
 
   struct State {
@@ -214,6 +230,8 @@ namespace {
 
     bool hasOverlay = false;
     bool overlayKnown = false;
+    bool hasFullscreen = false;
+    bool fullscreenKnown = false;
     double animProgress = 1.0;
 
     GSubprocess* layerSubprocess = nullptr;
@@ -225,6 +243,7 @@ namespace {
   Settings gSettings;
   Palette gPalette;
   KeyStyle gKeyStyle;
+  std::unordered_map<std::string, KeyColorOverride> gKeyOverrides;
   std::map<std::string, std::string> gToml;
   Rows gRows;
 
@@ -233,10 +252,22 @@ namespace {
     int width = 0;
     int height = 0;
   };
+
+  struct CachedBitmap {
+    cairo_surface_t* mask = nullptr;
+    int width = 0;
+    int height = 0;
+  };
   PangoContext* gPangoContext = nullptr;
+  PangoContext* gBitmapContext = nullptr;
   std::unordered_map<std::string, CachedText> gTextCache;
   std::unordered_map<std::string, CachedText> gIconCache;
+  std::unordered_map<std::string, CachedBitmap> gBitmapCache;
+  std::vector<int> gBitmapStrikes;
+  std::string gBitmapStrikeFamily;
+  bool gBitmapBoldAvailable = false;
   bool gIconFontLoaded = false;
+  bool gIconFontLoadAttempted = false;
   std::vector<KeyRect> gCachedRects;
   double gCachedRectsWidth = -1.0;
   Page gCachedRectsPage = Page::Letters;
@@ -537,6 +568,7 @@ namespace {
 
 
   void deriveKeyStyle() {
+    gKeyOverrides.clear();
     // Gboard's Material You mapping:
     //   keyboard background = surfaceContainer
     //   letter keys         = surfaceContainerLowest (light) / surfaceBright (dark)
@@ -548,13 +580,13 @@ namespace {
     // primary roles; the Gboard container tones are derived from those.
     const bool dark = luminance(gPalette.surface) < 0.5;
     if (dark) {
-      gKeyStyle.background = mixColor(gPalette.surface, gPalette.onSurface, 0.05);
-      gKeyStyle.normalFill = mixColor(gPalette.surface, gPalette.onSurface, 0.18);
-      gKeyStyle.functionFill = mixColor(gPalette.surface, gPalette.primary, 0.26);
+      gKeyStyle.background = mixColor(gPalette.surface, gPalette.onSurface, 0.04);
+      gKeyStyle.normalFill = mixColor(gPalette.surface, gPalette.onSurface, 0.16);
+      gKeyStyle.functionFill = mixColor(gPalette.surface, gPalette.primary, 0.45);
     } else {
       gKeyStyle.background = mixColor(gPalette.surface, gPalette.onSurface, 0.03);
       gKeyStyle.normalFill = mixColor(gPalette.surface, Rgba{1.0, 1.0, 1.0, 1.0}, 0.80);
-      gKeyStyle.functionFill = mixColor(gPalette.surface, gPalette.primary, 0.18);
+      gKeyStyle.functionFill = mixColor(gPalette.surface, gPalette.primary, 0.32);
     }
 
     gKeyStyle.normalText = gPalette.onSurface;
@@ -566,8 +598,8 @@ namespace {
     gKeyStyle.selectedText = gPalette.onPrimary;
 
     gKeyStyle.panelBorderWidth = gSettings.panelBorders ? gSettings.panelBorderWidth : 0.0;
-    gKeyStyle.panelBorder = mixColor(gPalette.surface, gPalette.onSurface, 0.28);
-    gKeyStyle.panelBorder.a = 0.55;
+    gKeyStyle.panelBorder = mixColor(gPalette.surface, gPalette.primary, 0.65);
+    gKeyStyle.panelBorder.a = 0.72;
     gKeyStyle.keyBorderWidth = 0.0;
     gKeyStyle.keyBorder = Rgba{0.0, 0.0, 0.0, 0.0};
     gKeyStyle.keyboardOpacity = 1.0;
@@ -576,6 +608,9 @@ namespace {
     gKeyStyle.keyRadius = kKeyRadius;
     gKeyStyle.fontSize = kFontSize;
     gKeyStyle.fontFamily = gSettings.fontFamily;
+    gKeyStyle.bitmapFont = false;
+    gKeyStyle.bitmapIcons = false;
+    gKeyStyle.fontWeight = 400;
   }
 
   bool parseCssColor(const std::string& raw, Rgba& out) {
@@ -815,6 +850,78 @@ namespace {
         if (!family.empty()) gKeyStyle.fontFamily = family;
       } else if (name == "font-size") {
         gKeyStyle.fontSize = clampValue(parseCssNumber(value, gKeyStyle.fontSize), 6.0, 48.0);
+      } else if (name == "font-rendering") {
+        std::string lower = value;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+        gKeyStyle.bitmapFont = lower == "bitmap" || lower == "pixel" || lower == "pixelated";
+      } else if (name == "icon-rendering") {
+        std::string lower = value;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+        gKeyStyle.bitmapIcons = lower == "bitmap" || lower == "font" || lower == "pixel";
+      } else if (name == "font-weight") {
+        std::string lower = value;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+        if (lower == "bold") {
+          gKeyStyle.fontWeight = PANGO_WEIGHT_BOLD;
+        } else if (lower == "normal") {
+          gKeyStyle.fontWeight = PANGO_WEIGHT_NORMAL;
+        } else {
+          gKeyStyle.fontWeight = static_cast<int>(
+              clampValue(std::lround(parseCssNumber(value, gKeyStyle.fontWeight)), 100.0, 900.0));
+        }
+      } else if (name.rfind("key-", 0) == 0) {
+        // Per-key overrides: --key-<id>-background / -text / -pressed-background /
+        // -selected-background / -selected-text / -border-color.
+        std::string rest = name.substr(4);
+        std::string id;
+        enum class Field { None, Background, Text, PressedBackground, SelectedBackground, SelectedText, BorderColor };
+        Field field = Field::None;
+        auto matchSuffix = [&](const char* suffix, Field candidate) {
+          const std::string_view view(suffix);
+          if (rest.size() > view.size() && rest.ends_with(view)) {
+            id = rest.substr(0, rest.size() - view.size());
+            field = candidate;
+            return true;
+          }
+          return false;
+        };
+        if (!matchSuffix("-pressed-background", Field::PressedBackground)
+            && !matchSuffix("-selected-background", Field::SelectedBackground)
+            && !matchSuffix("-selected-text", Field::SelectedText)
+            && !matchSuffix("-background", Field::Background)
+            && !matchSuffix("-text", Field::Text)
+            && !matchSuffix("-border-color", Field::BorderColor)) {
+          field = Field::None;
+        }
+        Rgba color;
+        if (field != Field::None && !id.empty() && parseCssColor(value, color)) {
+          std::string keyId = id;
+          std::transform(keyId.begin(), keyId.end(), keyId.begin(),
+                         [](unsigned char c) { return std::tolower(c); });
+          KeyColorOverride& override = gKeyOverrides[keyId];
+          switch (field) {
+          case Field::Background:
+            override.background = color;
+            break;
+          case Field::Text:
+            override.text = color;
+            break;
+          case Field::PressedBackground:
+            override.pressedBackground = color;
+            break;
+          case Field::SelectedBackground:
+            override.selectedBackground = color;
+            break;
+          case Field::SelectedText:
+            override.selectedText = color;
+            break;
+          case Field::BorderColor:
+            override.borderColor = color;
+            break;
+          case Field::None:
+            break;
+          }
+        }
       }
     }
   }
@@ -832,9 +939,22 @@ namespace {
       }
     }
     gIconCache.clear();
+    for (auto& [text, cached] : gBitmapCache) {
+      if (cached.mask != nullptr) {
+        cairo_surface_destroy(cached.mask);
+      }
+    }
+    gBitmapCache.clear();
+    gBitmapStrikes.clear();
+    gBitmapStrikeFamily.clear();
+    gBitmapBoldAvailable = false;
     if (gPangoContext != nullptr) {
       g_object_unref(gPangoContext);
       gPangoContext = nullptr;
+    }
+    if (gBitmapContext != nullptr) {
+      g_object_unref(gBitmapContext);
+      gBitmapContext = nullptr;
     }
   }
 
@@ -883,7 +1003,7 @@ namespace {
     key.code = code;
     key.grow = grow;
     // Gboard draws the space bar like a letter key, not like a function key.
-    key.function = label != "空格";
+    key.function = code != 57;
     return key;
   }
 
@@ -906,15 +1026,9 @@ namespace {
     return key;
   }
 
-  KeyDef withIcon(KeyDef key, const char* icon) {
-    key.icon = icon;
-    return key;
-  }
-
   KeyDef reserveKey() {
     KeyDef key;
-    key.label = "预留";
-    key.icon = "layout-bottombar";
+    key.label = "Reserve";
     key.action = Action::Reserve;
     key.control = true;
     key.function = true;
@@ -938,7 +1052,7 @@ namespace {
         specialKey("F10", 68),
         specialKey("F11", 87),
         specialKey("F12", 88),
-        withIcon(navKey("截屏", 99), "screenshot"),
+        navKey("Capture", 99),
         navKey("Del", 111),
         reserveKey(),
     };
@@ -958,7 +1072,7 @@ namespace {
             digitKey("0", ")", 11),
             digitKey("-", "_", 12),
             digitKey("=", "+", 13),
-            specialKey("⌫", 14, 2.0),
+            specialKey("Backspace", 14, 2.0),
             navKey("PgUp", 104),
         },
         {
@@ -1012,11 +1126,11 @@ namespace {
         },
         {
             actionKey("Ctrl", Action::Ctrl),
-            withIcon(actionKey("Super", Action::Super), "brand-windows"),
+            actionKey("Super", Action::Super),
             actionKey("Alt", Action::Alt),
-            specialKey("空格", 57, 7.0),
+            specialKey("Space", 57, 7.0),
             actionKey("Alt", Action::Alt),
-            withIcon(actionKey("隐藏", Action::Hide), "keyboard-hide"),
+            actionKey("Hide", Action::Hide),
             actionKey("Ctrl", Action::Ctrl),
             navKey("←", 105),
             navKey("↓", 108),
@@ -1029,7 +1143,7 @@ namespace {
             fixedKey("7", 8),
             fixedKey("8", 9),
             fixedKey("9", 10),
-            specialKey("⌫", 14),
+            specialKey("Backspace", 14),
         },
         {
             fixedKey("4", 5),
@@ -1051,9 +1165,9 @@ namespace {
         },
         {
             actionKey("ABC", Action::Page, 1.0, Page::Letters),
-            actionKey("符号", Action::Page, 1.0, Page::Symbols),
-            specialKey("空格", 57, 5.0),
-            actionKey("中/英", Action::Ime),
+            actionKey("Symbols", Action::Page, 1.0, Page::Symbols),
+            specialKey("Space", 57, 5.0),
+            actionKey("IME", Action::Ime),
             specialKey("←", 105),
             specialKey("↑", 103),
             specialKey("↓", 108),
@@ -1073,7 +1187,7 @@ namespace {
             fixedKey("*", 9, true),
             fixedKey("(", 10, true),
             fixedKey(")", 11, true),
-            specialKey("⌫", 14),
+            specialKey("Backspace", 14),
         },
         {
             fixedKey("_", 12, true),
@@ -1104,13 +1218,13 @@ namespace {
         {
             specialKey("Esc", 1),
             specialKey("Tab", 15, 1.5),
-            specialKey("空格", 57, 5.0),
+            specialKey("Space", 57, 5.0),
             specialKey("Enter", 28, 2.25),
         },
         {
             actionKey("ABC", Action::Page, 1.0, Page::Letters),
             actionKey("123", Action::Page, 1.0, Page::Digits),
-            actionKey("中/英", Action::Ime),
+            actionKey("IME", Action::Ime),
             specialKey("←", 105),
             specialKey("↑", 103),
             specialKey("↓", 108),
@@ -1134,7 +1248,7 @@ namespace {
 
 
   bool effectiveReserve() {
-    return !gState.hasOverlay && gState.reserve;
+    return !gState.hasOverlay && !gState.hasFullscreen && gState.reserve;
   }
 
   std::vector<KeyRect> computeLayout(double width) {
@@ -1240,6 +1354,40 @@ namespace {
 
   bool isCodeKey(const KeyDef& key) {
     return key.code >= 0 && key.action == Action::None;
+  }
+
+  std::string keyIdentifier(const KeyDef& key) {
+    static const std::unordered_map<std::string, std::string> aliases = {
+        {"`", "grave"}, {"~", "tilde"}, {"!", "exclam"}, {"@", "at"}, {"#", "hash"},
+        {"$", "dollar"}, {"%", "percent"}, {"^", "caret"}, {"&", "ampersand"},
+        {"*", "asterisk"}, {"(", "paren-left"}, {")", "paren-right"}, {"_", "underscore"},
+        {"+", "plus"}, {"{", "brace-left"}, {"}", "brace-right"}, {"|", "pipe"},
+        {":", "colon"}, {"\"", "quotedbl"}, {"<", "less"}, {">", "greater"},
+        {"?", "question"}, {"[", "bracket-left"}, {"]", "bracket-right"},
+        {"\\", "backslash"}, {";", "semicolon"}, {"'", "apostrophe"},
+        {",", "comma"}, {".", "period"}, {"/", "slash"}, {"-", "minus"}, {"=", "equal"},
+        {"←", "left"}, {"↑", "up"}, {"↓", "down"}, {"→", "right"},
+    };
+    const auto alias = aliases.find(key.label);
+    if (alias != aliases.end()) {
+      return alias->second;
+    }
+    std::string id;
+    for (const unsigned char c : key.label) {
+      if (c < 128 && std::isalnum(c)) {
+        id.push_back(static_cast<char>(std::tolower(c)));
+      }
+    }
+    return id;
+  }
+
+  const KeyColorOverride* keyColorOverride(const KeyDef& key) {
+    const std::string id = keyIdentifier(key);
+    if (id.empty()) {
+      return nullptr;
+    }
+    const auto it = gKeyOverrides.find(id);
+    return it == gKeyOverrides.end() ? nullptr : &it->second;
   }
 
   // ---------------------------------------------------------------------------
@@ -1388,7 +1536,7 @@ namespace {
     if (gState.layerSurface == nullptr) {
       return;
     }
-    const bool overlay = gState.hasOverlay;
+    const bool overlay = gState.hasOverlay || gState.hasFullscreen;
     const bool reserve = effectiveReserve();
     zwlr_layer_surface_v1_set_layer(
         gState.layerSurface,
@@ -1476,7 +1624,7 @@ namespace {
     PangoFontDescription* description = pango_font_description_new();
     pango_font_description_set_family(description, gKeyStyle.fontFamily.c_str());
     pango_font_description_set_absolute_size(description, gKeyStyle.fontSize * PANGO_SCALE);
-    pango_font_description_set_weight(description, PANGO_WEIGHT_NORMAL);
+    pango_font_description_set_weight(description, static_cast<PangoWeight>(gKeyStyle.fontWeight));
     pango_layout_set_font_description(layout, description);
     pango_font_description_free(description);
     pango_layout_set_text(layout, label.c_str(), -1);
@@ -1508,6 +1656,10 @@ namespace {
     if (gIconFontLoaded) {
       return true;
     }
+    if (gIconFontLoadAttempted) {
+      return false;
+    }
+    gIconFontLoadAttempted = true;
     const std::string path = iconFontPath();
     if (path.empty()) {
       return false;
@@ -1525,7 +1677,6 @@ namespace {
   }
 
   std::optional<gunichar> iconCodepoint(std::string_view name) {
-    if (name == "brand-windows") return static_cast<gunichar>(0xECD8);
     if (name == "layout-bottombar") return static_cast<gunichar>(0xEAD3);
     if (name == "screenshot") return static_cast<gunichar>(0xF201);
     if (name == "keyboard-hide") return static_cast<gunichar>(0xEC7E);
@@ -1560,6 +1711,216 @@ namespace {
     return inserted.first->second;
   }
 
+  bool familyMatches(FcPattern* pattern, const std::string& family) {
+    for (int i = 0;; ++i) {
+      FcChar8* name = nullptr;
+      if (FcPatternGetString(pattern, FC_FAMILY, i, &name) != FcResultMatch || name == nullptr) {
+        break;
+      }
+      if (g_ascii_strcasecmp(reinterpret_cast<const char*>(name), family.c_str()) == 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  std::vector<int> queryBitmapStrikes(const std::string& family, bool& hasBold) {
+    std::vector<int> strikes;
+    FcPattern* pattern = FcPatternCreate();
+    if (pattern == nullptr) {
+      return strikes;
+    }
+    FcPatternAddString(pattern, FC_FAMILY, reinterpret_cast<const FcChar8*>(family.c_str()));
+    FcConfigSubstitute(nullptr, pattern, FcMatchPattern);
+    FcDefaultSubstitute(pattern);
+    FcResult result;
+    FcFontSet* set = FcFontSort(nullptr, pattern, FcTrue, nullptr, &result);
+    if (set != nullptr) {
+      FT_Library library = nullptr;
+      if (FT_Init_FreeType(&library) == 0) {
+        for (int i = 0; i < set->nfont; ++i) {
+          FcPattern* font = set->fonts[i];
+          if (font == nullptr || !familyMatches(font, family)) {
+            continue;
+          }
+          FcChar8* file = nullptr;
+          if (FcPatternGetString(font, FC_FILE, 0, &file) != FcResultMatch || file == nullptr) {
+            continue;
+          }
+          int index = 0;
+          FcPatternGetInteger(font, FC_INDEX, 0, &index);
+          FT_Face face = nullptr;
+          if (FT_New_Face(library, reinterpret_cast<const char*>(file), index, &face) == 0) {
+            int weight = 0;
+            if (face->num_fixed_sizes > 0
+                && FcPatternGetInteger(font, FC_WEIGHT, 0, &weight) == FcResultMatch
+                && weight >= FC_WEIGHT_SEMIBOLD) {
+              hasBold = true;
+            }
+            for (int j = 0; j < face->num_fixed_sizes; ++j) {
+              const int pixelSize = face->available_sizes[j].y_ppem > 0
+                  ? static_cast<int>(face->available_sizes[j].y_ppem >> 6)
+                  : static_cast<int>(face->available_sizes[j].height);
+              if (pixelSize > 0) {
+                strikes.push_back(pixelSize);
+              }
+            }
+            FT_Done_Face(face);
+          }
+        }
+        FT_Done_FreeType(library);
+      }
+      FcFontSetDestroy(set);
+    }
+    FcPatternDestroy(pattern);
+    std::sort(strikes.begin(), strikes.end());
+    strikes.erase(std::unique(strikes.begin(), strikes.end()), strikes.end());
+    return strikes;
+  }
+
+  void ensureBitmapStrikes() {
+    if (gBitmapStrikeFamily == gKeyStyle.fontFamily) {
+      return;
+    }
+    gBitmapStrikeFamily = gKeyStyle.fontFamily;
+    gBitmapBoldAvailable = false;
+    gBitmapStrikes = queryBitmapStrikes(gKeyStyle.fontFamily, gBitmapBoldAvailable);
+    if (gBitmapStrikes.empty()) {
+      g_debug("tb321fu-keypad: no bitmap strikes for font '%s'", gKeyStyle.fontFamily.c_str());
+    }
+  }
+
+  bool chooseBitmapStrike(int desiredLogical, int& strike, int& factor) {
+    if (gBitmapStrikes.empty()) {
+      return false;
+    }
+    int bestError = std::numeric_limits<int>::max();
+    for (const int candidate : gBitmapStrikes) {
+      if (candidate <= 0) {
+        continue;
+      }
+      const int error = std::abs(candidate - desiredLogical);
+      if (error < bestError || (error == bestError && candidate > strike)) {
+        bestError = error;
+        strike = candidate;
+      }
+    }
+    factor = std::max(1, gState.outputScale);
+    return strike > 0;
+  }
+
+  std::optional<gunichar> bitmapIconGlyph(std::string_view name) {
+    // Geometric symbols available in WenQuanYi/WQY bitmap fonts and most
+    // traditional bitmap faces. They keep the icon pixel-aligned with labels.
+    if (name == "layout-bottombar") return static_cast<gunichar>(0x2584);   // lower half block
+    if (name == "screenshot") return static_cast<gunichar>(0x25A3);         // white square containing black small square
+    if (name == "keyboard-hide") return static_cast<gunichar>(0x25BD);      // white down-pointing triangle
+    return std::nullopt;
+  }
+
+  std::string utf8ForCodepoint(gunichar codepoint) {
+    gchar buffer[8] = {};
+    const int length = g_unichar_to_utf8(codepoint, buffer);
+    return std::string(buffer, static_cast<std::size_t>(std::max(0, length)));
+  }
+
+  void drawBitmapMask(cairo_t* cr, cairo_surface_t* mask, int width, int height,
+                      const Rgba& color, const KeyRect& rect) {
+    cairo_save(cr);
+    cairo_identity_matrix(cr);
+    const double deviceScale = gState.outputScale;
+    const double x = std::floor(rect.x * deviceScale + (rect.w * deviceScale - width) / 2.0);
+    const double y = std::floor(rect.y * deviceScale + (rect.h * deviceScale - height) / 2.0);
+    cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
+    cairo_mask_surface(cr, mask, x, y);
+    cairo_restore(cr);
+  }
+
+  CachedBitmap& bitmapTextLayout(const std::string& label) {
+    const auto existing = gBitmapCache.find(label);
+    if (existing != gBitmapCache.end()) {
+      return existing->second;
+    }
+    ensureBitmapStrikes();
+    int strike = 0;
+    int factor = 0;
+    const int desired = std::max(1, static_cast<int>(std::lround(gKeyStyle.fontSize)));
+    if (gBitmapStrikes.empty() || !chooseBitmapStrike(desired, strike, factor)) {
+      return gBitmapCache[label];
+    }
+    cairo_font_options_t* options = cairo_font_options_create();
+    cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_NONE);
+    cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_FULL);
+    cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_ON);
+    if (gBitmapContext == nullptr) {
+      gBitmapContext = pango_font_map_create_context(pango_cairo_font_map_get_default());
+    }
+    pango_cairo_context_set_font_options(gBitmapContext, options);
+    PangoLayout* layout = pango_layout_new(gBitmapContext);
+    PangoFontDescription* description = pango_font_description_new();
+    pango_font_description_set_family(description, gKeyStyle.fontFamily.c_str());
+    pango_font_description_set_absolute_size(description, strike * PANGO_SCALE);
+    const bool wantBold = gKeyStyle.fontWeight >= 600;
+    const bool useRealBold = wantBold && gBitmapBoldAvailable;
+    pango_font_description_set_weight(description, useRealBold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+    pango_layout_set_font_description(layout, description);
+    pango_font_description_free(description);
+    pango_layout_set_text(layout, label.c_str(), -1);
+    int nativeWidth = 0;
+    int nativeHeight = 0;
+    pango_layout_get_pixel_size(layout, &nativeWidth, &nativeHeight);
+    if (nativeWidth <= 0 || nativeHeight <= 0) {
+      cairo_font_options_destroy(options);
+      g_object_unref(layout);
+      return gBitmapCache[label];
+    }
+
+    cairo_surface_t* native = cairo_image_surface_create(CAIRO_FORMAT_A8, nativeWidth, nativeHeight);
+    if (cairo_surface_status(native) == CAIRO_STATUS_SUCCESS) {
+      cairo_t* nativeCr = cairo_create(native);
+      cairo_set_font_options(nativeCr, options);
+      cairo_set_antialias(nativeCr, CAIRO_ANTIALIAS_NONE);
+      cairo_set_source_rgba(nativeCr, 1.0, 1.0, 1.0, 1.0);
+      cairo_move_to(nativeCr, 0.0, 0.0);
+      pango_cairo_show_layout(nativeCr, layout);
+      cairo_destroy(nativeCr);
+      cairo_surface_flush(native);
+
+      const int bold = wantBold && !useRealBold ? 1 : 0;
+      const int finalWidth = (nativeWidth + bold) * factor;
+      const int finalHeight = nativeHeight * factor;
+      cairo_surface_t* mask = cairo_image_surface_create(CAIRO_FORMAT_A8, finalWidth, finalHeight);
+      if (cairo_surface_status(mask) == CAIRO_STATUS_SUCCESS) {
+        cairo_t* maskCr = cairo_create(mask);
+        cairo_scale(maskCr, factor, factor);
+        cairo_set_source_surface(maskCr, native, 0, 0);
+        cairo_pattern_set_filter(cairo_get_source(maskCr), CAIRO_FILTER_NEAREST);
+        cairo_paint(maskCr);
+        if (bold != 0) {
+          cairo_set_source_surface(maskCr, native, 1, 0);
+          cairo_pattern_set_filter(cairo_get_source(maskCr), CAIRO_FILTER_NEAREST);
+          cairo_paint(maskCr);
+        }
+        cairo_destroy(maskCr);
+        cairo_surface_flush(mask);
+        CachedBitmap cached;
+        cached.mask = mask;
+        cached.width = finalWidth;
+        cached.height = finalHeight;
+        const auto inserted = gBitmapCache.emplace(label, cached);
+        cairo_font_options_destroy(options);
+        cairo_surface_destroy(native);
+        g_object_unref(layout);
+        return inserted.first->second;
+      }
+      cairo_surface_destroy(mask);
+    }
+    cairo_font_options_destroy(options);
+    cairo_surface_destroy(native);
+    g_object_unref(layout);
+    return gBitmapCache[label];
+  }
+
   void warmupTextCache() {
     const bool oldShift = gState.shift;
     const bool oldCaps = gState.caps;
@@ -1567,7 +1928,11 @@ namespace {
       for (const auto& key : keys) {
         const std::string label = displayedLabel(key);
         if (!label.empty()) {
-          textLayout(label);
+          if (gKeyStyle.bitmapFont) {
+            bitmapTextLayout(label);
+          } else {
+            textLayout(label);
+          }
         }
       }
     };
@@ -1642,18 +2007,38 @@ namespace {
         const KeyDef& key = *rect.key;
         const bool selected = keySelected(key);
         const bool pressed = gState.pressedKey == &key;
+        const KeyColorOverride* colorOverride = keyColorOverride(key);
         Rgba fill;
         Rgba textColor;
         if (selected) {
-          fill = gKeyStyle.selectedFill;
-          textColor = gKeyStyle.selectedText;
-        } else if (key.function) {
-          fill = pressed ? gKeyStyle.functionPressedFill : gKeyStyle.functionFill;
-          textColor = gKeyStyle.functionText;
+          fill = colorOverride != nullptr && colorOverride->selectedBackground.has_value()
+              ? *colorOverride->selectedBackground
+              : gKeyStyle.selectedFill;
+          textColor = colorOverride != nullptr && colorOverride->selectedText.has_value()
+              ? *colorOverride->selectedText
+              : gKeyStyle.selectedText;
         } else {
-          fill = pressed ? gKeyStyle.normalPressedFill : gKeyStyle.normalFill;
-          textColor = gKeyStyle.normalText;
+          textColor = colorOverride != nullptr && colorOverride->text.has_value()
+              ? *colorOverride->text
+              : (key.function ? gKeyStyle.functionText : gKeyStyle.normalText);
+          if (colorOverride != nullptr && colorOverride->background.has_value()) {
+            fill = *colorOverride->background;
+          } else {
+            fill = key.function ? gKeyStyle.functionFill : gKeyStyle.normalFill;
+          }
+          if (pressed) {
+            if (colorOverride != nullptr && colorOverride->pressedBackground.has_value()) {
+              fill = *colorOverride->pressedBackground;
+            } else if (colorOverride != nullptr && colorOverride->background.has_value()) {
+              fill = mixColor(fill, textColor, 0.10);
+            } else {
+              fill = key.function ? gKeyStyle.functionPressedFill : gKeyStyle.normalPressedFill;
+            }
+          }
         }
+        const Rgba keyBorder = colorOverride != nullptr && colorOverride->borderColor.has_value()
+            ? *colorOverride->borderColor
+            : gKeyStyle.keyBorder;
 
         roundedRect(cr, rect.x, rect.y, rect.w, rect.h, gKeyStyle.keyRadius);
         cairo_set_source_rgba(cr, fill.r, fill.g, fill.b, fill.a * gKeyStyle.keyOpacity);
@@ -1663,29 +2048,52 @@ namespace {
           roundedRect(cr, rect.x + half, rect.y + half, rect.w - gKeyStyle.keyBorderWidth,
                       rect.h - gKeyStyle.keyBorderWidth,
                       std::max(0.0, gKeyStyle.keyRadius - half));
-          cairo_set_source_rgba(cr, gKeyStyle.keyBorder.r, gKeyStyle.keyBorder.g, gKeyStyle.keyBorder.b,
-                                gKeyStyle.keyBorder.a);
+          cairo_set_source_rgba(cr, keyBorder.r, keyBorder.g, keyBorder.b, keyBorder.a);
           cairo_set_line_width(cr, gKeyStyle.keyBorderWidth);
           cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
           cairo_stroke(cr);
         }
 
-        if (!key.icon.empty() && loadIconFont()) {
+        bool drewIcon = false;
+        if (!key.icon.empty() && gKeyStyle.bitmapIcons) {
+          const auto glyph = bitmapIconGlyph(key.icon);
+          if (glyph) {
+            const std::string glyphText = utf8ForCodepoint(*glyph);
+            CachedBitmap& cached = bitmapTextLayout(glyphText);
+            if (cached.mask != nullptr) {
+              drawBitmapMask(cr, cached.mask, cached.width, cached.height, textColor, rect);
+              drewIcon = true;
+            }
+          }
+        }
+        if (!drewIcon && !key.icon.empty() && loadIconFont()) {
           CachedText& cached = iconLayout(key.icon);
           if (cached.layout != nullptr) {
             cairo_set_source_rgba(cr, textColor.r, textColor.g, textColor.b, textColor.a);
             cairo_move_to(cr, rect.x + (rect.w - cached.width) / 2.0,
                           rect.y + (rect.h - cached.height) / 2.0);
             pango_cairo_show_layout(cr, cached.layout);
+            drewIcon = true;
           }
-        } else {
+        }
+        if (!drewIcon) {
           const std::string label = displayedLabel(key);
           if (!label.empty()) {
-            CachedText& cached = textLayout(label);
-            cairo_set_source_rgba(cr, textColor.r, textColor.g, textColor.b, textColor.a);
-            cairo_move_to(cr, rect.x + (rect.w - cached.width) / 2.0,
-                          rect.y + (rect.h - cached.height) / 2.0);
-            pango_cairo_show_layout(cr, cached.layout);
+            bool drewBitmap = false;
+            if (gKeyStyle.bitmapFont) {
+              CachedBitmap& cached = bitmapTextLayout(label);
+              if (cached.mask != nullptr) {
+                drawBitmapMask(cr, cached.mask, cached.width, cached.height, textColor, rect);
+                drewBitmap = true;
+              }
+            }
+            if (!drewBitmap) {
+              CachedText& cached = textLayout(label);
+              cairo_set_source_rgba(cr, textColor.r, textColor.g, textColor.b, textColor.a);
+              cairo_move_to(cr, rect.x + (rect.w - cached.width) / 2.0,
+                            rect.y + (rect.h - cached.height) / 2.0);
+              pango_cairo_show_layout(cr, cached.layout);
+            }
           }
         }
       }
@@ -1862,6 +2270,101 @@ namespace {
     return name == "noctalia-panel" || name == "noctalia-attached-panel" || name == "vicinae";
   }
 
+  bool parseWindowsSnapshot(const std::string& line) {
+    JsonParser* parser = json_parser_new();
+    GError* error = nullptr;
+    if (!json_parser_load_from_data(parser, line.c_str(), -1, &error)) {
+      if (error != nullptr) {
+        g_debug("tb321fu-keypad: invalid UMBRIEL window event: %s", error->message);
+        g_error_free(error);
+      }
+      g_object_unref(parser);
+      return false;
+    }
+
+    JsonNode* root = json_parser_get_root(parser);
+    JsonNode* arrayNode = nullptr;
+    if (root != nullptr && JSON_NODE_HOLDS_ARRAY(root)) {
+      arrayNode = root;
+    } else if (root != nullptr && JSON_NODE_HOLDS_OBJECT(root)) {
+      JsonObject* object = json_node_get_object(root);
+      const char* event = json_object_has_member(object, "event") ? json_object_get_string_member(object, "event") : nullptr;
+      if (event != nullptr && std::string_view(event) != "windows") {
+        g_object_unref(parser);
+        return false;
+      }
+      for (const char* member : {"data", "ok"}) {
+        if (json_object_has_member(object, member)) {
+          JsonNode* candidate = json_object_get_member(object, member);
+          if (candidate != nullptr && JSON_NODE_HOLDS_ARRAY(candidate)) {
+            arrayNode = candidate;
+            break;
+          }
+        }
+      }
+    }
+
+    if (arrayNode == nullptr) {
+      g_object_unref(parser);
+      return false;
+    }
+
+    bool fullscreen = false;
+    JsonArray* array = json_node_get_array(arrayNode);
+    const guint length = json_array_get_length(array);
+    for (guint i = 0; i < length; ++i) {
+      JsonNode* entryNode = json_array_get_element(array, i);
+      if (entryNode == nullptr || !JSON_NODE_HOLDS_OBJECT(entryNode)) {
+        continue;
+      }
+      JsonObject* entry = json_node_get_object(entryNode);
+      const bool visible = json_object_has_member(entry, "visible")
+          && json_object_get_boolean_member(entry, "visible");
+      const bool isFullscreen = json_object_has_member(entry, "fullscreen")
+          && json_object_get_boolean_member(entry, "fullscreen");
+      if (visible && isFullscreen) {
+        fullscreen = true;
+        break;
+      }
+    }
+
+    g_object_unref(parser);
+    gState.fullscreenKnown = true;
+    if (gState.hasFullscreen != fullscreen) {
+      gState.hasFullscreen = fullscreen;
+      applyLayerGeometry();
+    }
+    return true;
+  }
+
+  void refreshFullscreenStateSync() {
+    const std::string program = umbrielProgram();
+    if (program.empty()) {
+      return;
+    }
+    gchar* argv[] = {
+        const_cast<gchar*>(program.c_str()),
+        const_cast<gchar*>("windows"),
+        const_cast<gchar*>("--json"),
+        nullptr,
+    };
+    gchar* output = nullptr;
+    GError* error = nullptr;
+    gint status = 0;
+    if (!g_spawn_sync(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, &output, nullptr, &status, &error)) {
+      if (error != nullptr) {
+        g_debug("tb321fu-keypad: cannot query UMBRIEL windows: %s", error->message);
+        g_error_free(error);
+      }
+      g_free(output);
+      return;
+    }
+    if (status == 0 && output != nullptr) {
+      parseWindowsSnapshot(output);
+    }
+    g_free(output);
+  }
+
   bool parseLayersSnapshot(const std::string& line) {
     JsonParser* parser = json_parser_new();
     GError* error = nullptr;
@@ -1881,6 +2384,10 @@ namespace {
     } else if (root != nullptr && JSON_NODE_HOLDS_OBJECT(root)) {
       JsonObject* object = json_node_get_object(root);
       const char* event = json_object_has_member(object, "event") ? json_object_get_string_member(object, "event") : nullptr;
+      if (event != nullptr && std::string_view(event) == "windows") {
+        g_object_unref(parser);
+        return parseWindowsSnapshot(line);
+      }
       if (event != nullptr && std::string_view(event) != "layers") {
         g_object_unref(parser);
         return false;
@@ -2019,7 +2526,7 @@ namespace {
     gchar* argv[] = {
         const_cast<gchar*>(program.c_str()),
         const_cast<gchar*>("subscribe"),
-        const_cast<gchar*>("layers"),
+        const_cast<gchar*>("layers,windows"),
         nullptr,
     };
     GError* error = nullptr;
@@ -2241,7 +2748,10 @@ namespace {
     if (factor <= 0) {
       return;
     }
-    gState.outputScale = factor;
+    if (gState.outputScale != factor) {
+      gState.outputScale = factor;
+      clearTextCache();
+    }
     if (gState.surface != nullptr) {
       wl_surface_set_buffer_scale(gState.surface, factor);
       gState.pendingRedraw = true;
@@ -2400,13 +2910,20 @@ namespace {
       .global_remove = registryGlobalRemove,
   };
 
+  void quitForWaylandLoss() {
+    g_warning("tb321fu-keypad: Wayland connection lost; exiting");
+    if (gState.app != nullptr) {
+      g_application_quit(G_APPLICATION(gState.app));
+    }
+  }
+
   gboolean onWaylandIo(GIOChannel*, GIOCondition condition, gpointer) {
     if ((condition & (G_IO_HUP | G_IO_ERR)) != 0) {
-      g_warning("tb321fu-keypad: Wayland connection closed");
+      quitForWaylandLoss();
       return G_SOURCE_REMOVE;
     }
     if (wl_display_dispatch(gState.display) < 0) {
-      g_warning("tb321fu-keypad: Wayland dispatch failed");
+      quitForWaylandLoss();
       return G_SOURCE_REMOVE;
     }
     return G_SOURCE_CONTINUE;
@@ -2448,7 +2965,8 @@ namespace {
     wl_surface_set_buffer_scale(gState.surface, gState.outputScale);
     gState.layerSurface = zwlr_layer_shell_v1_get_layer_surface(
         gState.layerShell, gState.surface, nullptr,
-        gState.hasOverlay ? ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY : ZWLR_LAYER_SHELL_V1_LAYER_TOP,
+        (gState.hasOverlay || gState.hasFullscreen) ? ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY
+                                                    : ZWLR_LAYER_SHELL_V1_LAYER_TOP,
         "tb321fu-keypad");
     if (gState.layerSurface == nullptr) {
       wl_surface_destroy(gState.surface);
@@ -2476,23 +2994,34 @@ namespace {
     if (!gState.overlayKnown) {
       refreshOverlayStateSync();
     }
+    if (!gState.fullscreenKnown) {
+      refreshFullscreenStateSync();
+    }
     ensureUinput();
-    gState.animProgress = 1.0;
-    resetKeyboardState();
-    gState.visible = true;
-    gState.pendingRedraw = true;
-    if (gState.layerSurface == nullptr) {
-      warmupTextCache();
-      if (!createLayerSurface()) {
-        gState.visible = false;
-        return;
-      }
+    if (gState.visible) {
       return;
     }
-    // Remapping an unmapped layer surface needs a fresh configure/ack before
-    // the next buffer may be committed; the configure handler draws it.
-    applyLayerGeometry();
+    gState.animProgress = 1.0;
+    resetKeyboardState();
+    // A hidden layer surface does not reliably get a fresh configure while a
+    // fullscreen window covers the top layer. Recreate the surface so every
+    // open follows the initial-commit/configure path and always maps.
+    if (gState.layerSurface != nullptr) {
+      zwlr_layer_surface_v1_destroy(gState.layerSurface);
+      gState.layerSurface = nullptr;
+    }
+    if (gState.surface != nullptr) {
+      wl_surface_destroy(gState.surface);
+      gState.surface = nullptr;
+    }
+    gState.surfaceWidth = 0;
+    gState.surfaceHeight = 0;
+    gState.visible = true;
+    gState.pendingRedraw = true;
     warmupTextCache();
+    if (!createLayerSurface()) {
+      gState.visible = false;
+    }
   }
 
   void onActivate(GApplication*, gpointer) {
@@ -2557,6 +3086,7 @@ namespace {
     gState.animProgress = 1.0;
     startLayerSubscription();
     refreshOverlayStateSync();
+    refreshFullscreenStateSync();
     if (!initWayland()) {
       return;
     }

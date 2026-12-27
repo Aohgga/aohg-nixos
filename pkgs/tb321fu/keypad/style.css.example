@@ -44,4 +44,19 @@
   /* 字体 */
   /* --font-family: "PingFang SC"; */
   /* --font-size: 14px; */
+
+  /* 点阵字体：按最近的原生点阵和输出缩放（1x/2x）整数倍绘制，不做非整数缩放。
+     使用 WenQuanYi/WQY 点阵字体时，--font-size 会吸附到 13/15/16px 原生档位。 */
+  /* --font-rendering: outline; */ /* outline（默认）或 bitmap */
+  /* --font-weight: normal; */ /* normal / bold / 100–900；bitmap 下 bold 用 1 像素加粗 */
+  /* --icon-rendering: tabler; */ /* tabler（default）或 bitmap：用点阵字体里的几何符号 */
+
+  /* 单个按键颜色覆盖：<id> 例如 q、tab、space、shift、backspace、left */
+  /* --key-q-background: #c83c3c; */
+  /* --key-q-text: #ffffff; */
+  /* --key-q-pressed-background: #d84c4c; */
+  /* --key-tab-background: #3c8a5a; */
+  /* --key-shift-selected-background: #c3c6d4; */
+  /* --key-shift-selected-text: #2c303b; */
+  /* --key-enter-border-color: #c3c6d4; */
 }
