@@ -18,6 +18,7 @@
     ../../../config/apps/Terminal/fish.nix
     ../../../config/apps/System/luciole.nix
     ../../../config/apps/Terminal/yazi.nix
+    ../../../config/apps/Office/elyoffice.nix
     ../../../modules/tb321fu/apps/denial.nix
     ../../../modules/tb321fu/apps/droidloom.nix
     ../../../modules/tb321fu/apps/tb321fu-steam.nix

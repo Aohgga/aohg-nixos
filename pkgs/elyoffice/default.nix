@@ -1,4 +1,4 @@
-# ElyOffice 0.1.21 官方 Arch Linux 包（pkg.tar.zst）的 Nix 封装。
+# ElyOffice 0.1.23 官方 Arch Linux 包（x86_64 / aarch64）的 Nix 封装。
 #
 # 上游 Linux 预编译产物只有 AppImage / deb / rpm / Arch 包；这里用 Arch
 # 包（内含 /opt/ely-office 的完整运行时），放进 buildFHSEnv 里运行，避免
@@ -54,15 +54,29 @@
 
 let
   pname = "elyoffice";
-  version = "0.1.22";
+  version = "0.1.23";
+
+  sources = {
+    aarch64-linux = {
+      archive = "aarch64";
+      hash = "sha256-vzVXDh/vRf35aXeHFaiMzotnihZF1oTTMuH0w+pZDEE=";
+    };
+    x86_64-linux = {
+      archive = "x86_64";
+      hash = "sha256-Wp9iTYh5RTb45okolxlCL5yA6hFt2Zo0I9hJzU7leBI=";
+    };
+  };
+  source =
+    sources.${stdenv.hostPlatform.system}
+      or (throw "elyoffice: unsupported system ${stdenv.hostPlatform.system}");
 
   arch = stdenv.mkDerivation {
     pname = "${pname}-bin";
     inherit version;
 
     src = fetchurl {
-      url = "https://github.com/ELY-Open-Source/ElyOffice/releases/download/v${version}/ely-office-${version}-1-x86_64.pkg.tar.zst";
-      hash = "sha256-hPY8E7KUX+GDOjUyt/Q7DBqz7twiKgxejOrvrwWB53Y=";
+      url = "https://github.com/ELY-Open-Source/ElyOffice/releases/download/v${version}/ely-office-${version}-1-${source.archive}.pkg.tar.zst";
+      inherit (source) hash;
     };
 
     nativeBuildInputs = [ zstd ];
@@ -89,7 +103,7 @@ let
       homepage = "https://github.com/ELY-Open-Source/ElyOffice";
       license = lib.licenses.mit;
       sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
-      platforms = [ "x86_64-linux" ];
+      platforms = builtins.attrNames sources;
     };
   };
 
@@ -182,7 +196,7 @@ symlinkJoin {
     homepage = "https://github.com/ELY-Open-Source/ElyOffice";
     license = lib.licenses.mit;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
-    platforms = [ "x86_64-linux" ];
+    platforms = builtins.attrNames sources;
     mainProgram = pname;
   };
 
