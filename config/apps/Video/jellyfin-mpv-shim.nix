@@ -10,6 +10,8 @@
       hwdec=vulkan
       gpu-api=vulkan
       gpu-context=waylandvk
+      # 与 mpv.conf 相同：避开 umbriel 的 wp_color_manager_v1 重复 surface 问题。
+      target-colorspace-hint=no
       profile=gpu-hq
       sub-auto=fuzzy
       osd-bar=no

@@ -8,5 +8,6 @@ elyterminal
 glide
 go-musicfox
 helium
+material-osc
 zen-browser
 reims-vgpu

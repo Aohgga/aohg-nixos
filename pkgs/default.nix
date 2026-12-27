@@ -112,7 +112,11 @@ in
   go-musicfox = final.callPackage ./musicfox { };
   helium = final.callPackage ./helium { };
   kitty-wrapper = final.callPackage ./kitty-wrapper { pkgs = final; };
+  material-osc = final.mpvScripts.material-osc;
   miku-cursors = final.callPackage ./miku-cursors { };
+  mpvScripts = prev.mpvScripts.overrideScope (scriptSelf: _scriptSuper: {
+    material-osc = scriptSelf.callPackage ./material-osc { };
+  });
   mouselook = final.callPackage ./mouselook { };
   opencode-i18n-v2 = final.callPackage ./opencode-i18n-v2 { };
   reims-vgpu = final.callPackage ./reims-vgpu { };

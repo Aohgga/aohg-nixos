@@ -21,6 +21,7 @@ in
   glide = pkgs.callPackage ../pkgs/glide { };
   go-musicfox = pkgs.go-musicfox;
   helium = pkgs.helium;
+  material-osc = pkgs.material-osc;
   reims-vgpu = pkgs.reims-vgpu;
   zen-browser = (pkgs.callPackage ../pkgs/zen { }).unwrapped;
 }

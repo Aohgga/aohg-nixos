@@ -256,7 +256,6 @@ echo "== 8. noctalia 渲染产物"
 for f in \
   "$HOME/.config/kitty/themes/noctalia.conf" \
   "$HOME/.config/yazi/flavors/noctalia.yazi" \
-  "$HOME/.config/mpv/script-opts/modernz.conf" \
   "$HOME/.config/gtk-3.0/colors.css" \
   "$HOME/.config/gtk-4.0/umbriel.css" \
   "$HOME/.local/share/color-schemes/noctalia.colors"; do
