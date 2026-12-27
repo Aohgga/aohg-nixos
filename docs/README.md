@@ -9,6 +9,7 @@ Legion、Mech、TB321FU 的 NixOS 配置，使用 dinit 作为 PID 1，不使用
 - [atomic-updates.md](./atomic-updates.md)：`nrs switch` 与 `nrs boot` 的更新边界。
 - [upgrades.md](./upgrades.md)：依赖、本地包和框架升级流程。
 - [migration-systemd-to-dinit.md](./migration-systemd-to-dinit.md)：从 systemd 迁移到 dinit 的历史和当前差异。
+- [tb321fu-keypad.md](./tb321fu-keypad.md)：TB321FU 独立屏幕键盘的触发、CSS、预留、模糊、图标和验证方式。
 - [chimera-comparison.md](./chimera-comparison.md)：与 dinit-chimera 的实现对照。
 - [DINIT.md](../system/framework/DINIT.md)：framework 的 dinit 实现与系统服务。
 - [VERIFY.md](../system/framework/VERIFY.md)：框架和真机验证流程。

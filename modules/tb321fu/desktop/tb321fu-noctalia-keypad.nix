@@ -1,3 +1,6 @@
+# 全局键盘已由 tb321fu-keypad 独立程序接管；这个插件暂时只保留给
+# Noctalia 锁屏里的键盘部件使用（UMBRIEL 的 ext-session-lock 会盖住
+# 普通 layer-shell surface，独立键盘无法显示在锁屏之上）。
 {
   config,
   lib,

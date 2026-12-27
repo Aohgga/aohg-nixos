@@ -37,6 +37,7 @@ let
     tb321fu-noctalia-greeter = prev.callPackage ./tb321fu/noctalia-greeter {
       noctalia-greeter = prev.noctalia-greeter;
     };
+    tb321fu-keypad = final.callPackage ./tb321fu/keypad { };
     tb321fu-default-cursor = final.callPackage ./tb321fu/default-cursor { };
     tb321fu-udev-hide-vendor-partitions = final.callPackage ./tb321fu/udev-hide-vendor-partitions { };
     denial = final.callPackage ./tb321fu/denial { pkgs = final; };

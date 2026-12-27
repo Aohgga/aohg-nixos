@@ -19,7 +19,7 @@ in
           repeat = false;
         };
         "Mod+Shift+Escape" = {
-          action = "spawn noctalia msg plugin tb321fu/keypad:control all toggle";
+          action = "spawn tb321fu-keypad";
           repeat = false;
         };
         "Mod+Shift+Return" = {

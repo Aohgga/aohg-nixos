@@ -12,10 +12,16 @@
     };
     hot_corners = {
       bottom_right = {
-        action = lib.mkForce "spawn noctalia msg plugin tb321fu/keypad:control all toggle";
+        action = lib.mkForce "spawn tb321fu-keypad";
         delay_ms = lib.mkForce 400;
         enabled = lib.mkForce true;
       };
+    };
+    # 键盘开合由 UMBRIEL 在合成器侧做 layer fade，客户端不再逐帧重绘。
+    # UMBRIEL 只提供全局 layer 动画，因此这会同时作用于 tb321fu 的其他 layer surface。
+    animation.layers = {
+      enabled = true;
+      duration_ms = 200;
     };
   };
 }

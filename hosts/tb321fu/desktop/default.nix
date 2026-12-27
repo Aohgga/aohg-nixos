@@ -21,5 +21,7 @@
   hardware.uinput.enable = true;
   aohg.user.extraGroups = [ "ydotool" ];
 
-  environment.systemPackages = [ pkgs.tb321fu-default-cursor ];
+  environment.systemPackages = [ pkgs.tb321fu-default-cursor pkgs.tb321fu-keypad ];
+
+  aohg.persistence.home.directories = [ ".config/tb321fu-keypad" ];
 }
