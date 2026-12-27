@@ -169,7 +169,15 @@ let
     # session cgroups and must not be moved again.
     root_managers=
     for m in $managers; do
-      [ "$(cut -d: -f3 "/proc/$m/cgroup" 2>/dev/null)" = "/" ] && root_managers="$root_managers $m"
+      # dinit --user only: PID 1 is dinit --system and must stay put.
+      cmdline=$(tr '\0' ' ' < "/proc/$m/cmdline" 2>/dev/null)
+      case "$cmdline" in
+        *"dinit --user"*) ;;
+        *) continue ;;
+      esac
+      # /proc/<pid>/cgroup is hybrid here: Droidloom mounts cgroup v1 blkio,
+      # so only the unified v2 line (0::) says which cgroup the process is in.
+      [ "$(sed -n 's/^0:://p' "/proc/$m/cgroup" 2>/dev/null)" = "/" ] && root_managers="$root_managers $m"
     done
     managers=$root_managers
     [ -n "$managers" ] || exit 0
@@ -191,7 +199,7 @@ let
       for d in /proc/[0-9]*; do
         p=''${d#/proc/}
         # only processes still in the root cgroup need moving
-        [ "$(cut -d: -f3 "$d/cgroup" 2>/dev/null)" = "/" ] || continue
+        [ "$(sed -n 's/^0:://p' "$d/cgroup" 2>/dev/null)" = "/" ] || continue
         [ "$(stat -c %u "$d" 2>/dev/null)" = "$uid" ] || continue
         direct=0
         ppid=$(sed 's/^[0-9]* (.*) //' "$d/stat" 2>/dev/null | cut -d' ' -f2)
