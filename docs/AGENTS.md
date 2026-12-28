@@ -116,6 +116,6 @@ nrs verify
 - 文件移动后相对 import 会失效；`modules/tb321fu/` 与 `hosts/tb321fu/` 的文件深度不同，迁移时不能只移动文件。
 - `modules/` 里的模块必须在聚合入口 import；`hosts/` 的声明文件也必须由主机入口 import，否则静默不生效。
 - 配置层新增模块定义、模块层写死主机值、`pkgs/` 的包定义写进配置层，都会破坏分层。
-- `nrs switch` 不是原子更新；内核、initrd、dinit、glibc 和核心服务变更需要 `nrs boot` + 重启。
+- `nrs switch` 会重载活跃用户的 dinit 服务并重启 Noctalia；它不是原子更新，内核、initrd、dinit、glibc 和核心服务变更需要 `nrs boot` + 重启。
 - `markdown` 文档保持 `docs/*.md` 单层结构；不要重新引入 `docs/dinit/`。
 - 提交前先看 `git diff`，一次提交只做一件事；只有用户明确要求时才提交或推送。

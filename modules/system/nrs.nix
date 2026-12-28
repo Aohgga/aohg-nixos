@@ -1,9 +1,61 @@
 # nrs：dinit 系统的统一系统维护命令。
 #
-# 没有 live switch。`switch` = 构建 + 运行 activate + 重启有变化的服务 +
-# 健康检查通过后提交 loader 默认项；内核/initrd 仍然要重启才能生效。
+# 没有 live switch。`switch` = 构建 + 运行 activate + 重载用户 dinit 服务 +
+# 重启有变化的系统服务 + 健康检查通过后提交 loader 默认项；内核/initrd
+# 仍然要重启才能生效。
 { lib, pkgs, ... }:
 let
+  # dinit 没有全局 reload；逐服务 reload 当前活跃用户实例已加载的定义，
+  # 并显式重启 Noctalia。task 名以 home-activate- 开头，nrs switch 的
+  # activate_home_tasks 会在 /run/current-system 切换和 home 文件部署后
+  # 执行它；boot 时该 task 也会启动，但没有用户会话时直接跳过。
+  # restart_changed 会跳过 home-activate-*，因此首次安装时不会重复执行。
+  reloadUserServices = pkgs.writeShellScript "reload-dinit-user-services" ''
+    set -eu
+    dinitctl=${pkgs.dinit}/bin/dinitctl
+    setpriv=${lib.getExe' pkgs.util-linux "setpriv"}
+    env_cmd=${pkgs.coreutils}/bin/env
+
+    for runtime in /run/user/[0-9]*; do
+      [ -S "$runtime/dinitctl" ] || continue
+      uid=''${runtime##*/}
+      user=
+      gid=
+      home=
+      while IFS=: read -r name _ uid_field gid_field _ home_field _; do
+        if [ "$uid_field" = "$uid" ]; then
+          user=$name
+          gid=$gid_field
+          home=$home_field
+          break
+        fi
+      done < /etc/passwd
+      [ -n "$user" ] || continue
+
+      run_as_user() {
+        "$setpriv" --reuid="$uid" --regid="$gid" --init-groups -- \
+          "$env_cmd" -i \
+          HOME="$home" USER="$user" LOGNAME="$user" XDG_RUNTIME_DIR="$runtime" \
+          "$@"
+      }
+
+      services=$(run_as_user "$dinitctl" --user list 2>/dev/null || true)
+      [ -n "$services" ] || continue
+      while IFS= read -r line; do
+        service=''${line##*] }
+        service=''${service%% *}
+        [ -n "$service" ] || continue
+        run_as_user "$dinitctl" --user reload "$service" >/dev/null 2>&1 || true
+      done <<< "$services"
+
+      # dinit reload 只更新定义，不重启进程；Noctalia 需要显式重启。
+      if run_as_user "$dinitctl" --user is-started noctalia >/dev/null 2>&1; then
+        run_as_user "$dinitctl" --user restart noctalia >/dev/null 2>&1 || true
+      fi
+    done
+    exit 0
+  '';
+
   nrs = pkgs.writeShellScriptBin "nrs" (
     lib.replaceStrings
       [
@@ -41,7 +93,7 @@ let
     }
     {
       name = "switch";
-      desc = "构建 + 激活 + 健康检查通过后提交启动项（默认）";
+      desc = "构建 + 激活 + 重载用户 dinit 服务/Noctalia + 健康检查后提交启动项（默认）";
     }
     {
       name = "plan";
@@ -155,4 +207,10 @@ in
 
   # 否则 writeTextDir 里的 share/bash-completion 不会被链接进 system profile。
   environment.pathsToLink = [ "/share/bash-completion" ];
+
+  dinit.tasks.home-activate-switch-user-services = {
+    command = "${reloadUserServices}";
+    depends-on = [ "local-fs" ];
+    "log-type" = "buffer";
+  };
 }

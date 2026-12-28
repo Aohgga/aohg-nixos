@@ -985,7 +985,7 @@ do_switch() {
   write_boot_pending "$tl" "$prev_default"
   echo "nrs: 已切换到 $tl"
   echo "nrs: loader 默认项已提交为 generation $installed_gen"
-  echo "nrs: 内核/initrd 重启后生效；会话服务需要重新登录"
+  echo "nrs: 内核/initrd 重启后生效；用户 dinit 服务已重载，Noctalia 会自动重启；已打开应用仍需重启或重新登录"
 }
 
 # ---- plan ------------------------------------------------------------

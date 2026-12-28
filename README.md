@@ -41,7 +41,7 @@ nrs update
 nrs bump <pkg>
 ```
 
-`nrs switch` 是非原子热切换；完整原子更新使用 `nrs boot` + 重启。nrs 的源码在 `scripts/nrs.sh.in`。
+`nrs switch` 会重载活跃用户的 dinit 服务并重启 Noctalia；它仍是非原子热切换，完整原子更新使用 `nrs boot` + 重启。nrs 的源码在 `scripts/nrs.sh.in`。
 
 新安装的启动项 generation 使用 NixOS system profile 的世代号；旧的 nrs 独立编号条目会按安装顺序保留并逐步退出。
 

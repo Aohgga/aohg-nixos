@@ -69,7 +69,7 @@ TB321FU 是 aarch64 主机。在 x86_64 上可以求值；构建它的 `bootFile
 
 | 命令 | 作用 |
 | --- | --- |
-| `nrs` / `nrs switch` | 构建并立即 activate，重启变化的服务；非原子热切换 |
+| `nrs` / `nrs switch` | 构建并立即 activate，重载活跃用户 dinit 服务并重启 Noctalia，重启变化的系统服务；非原子热切换 |
 | `nrs plan` | 构建并预览将启停或重启的服务 |
 | `nrs build` | 只构建 boot files |
 | `nrs boot` | 安装为新的启动项；重启后原子生效 |
@@ -85,7 +85,7 @@ TB321FU 是 aarch64 主机。在 x86_64 上可以求值；构建它的 `bootFile
 | `nrs doctor` | 检查 `/boot`、挂载、secrets、代理和 PID 1 |
 | `nrs version` | 显示版本、主机和 profile |
 
-`nrs switch` 会在 activation 后重新执行 `home-activate-*` 任务，再处理服务变更；它仍不是原子更新：它不会替换 PID 1、内核或 initrd，也不会热重启 dbus、elogind、polkit、greetd、NetworkManager 等核心服务。需要完整系统切换时使用 `nrs boot`，然后重启。健康检查、loader 默认项提交和回退边界见 [atomic-updates.md](./atomic-updates.md)。
+`nrs switch` 会在 activation 后重新执行 `home-activate-*` 任务（其中会重载活跃用户的 dinit 服务并重启 Noctalia），再处理系统服务变更；它仍不是原子更新：它不会替换 PID 1、内核或 initrd，也不会热重启 dbus、elogind、polkit、greetd、NetworkManager 等核心服务。需要完整系统切换时使用 `nrs boot`，然后重启。健康检查、loader 默认项提交和回退边界见 [atomic-updates.md](./atomic-updates.md)。
 
 常用环境变量：
 
