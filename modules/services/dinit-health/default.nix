@@ -42,7 +42,9 @@ let
     }
     services="${serviceList}"
     i=0
-    while [ "$i" -lt 40 ]; do
+    # mihomo can briefly exit and be restarted while the network interface is
+    # coming up during boot; allow one restart before declaring the service down.
+    while [ "$i" -lt 120 ]; do
       missing=0
       for s in $services; do
         ${pkgs.dinit}/bin/dinitctl is-started "$s" >/dev/null 2>&1 || missing=1
