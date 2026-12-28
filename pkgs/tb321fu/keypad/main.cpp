@@ -43,9 +43,14 @@ namespace {
   constexpr double kPanelHeight = 336.0;
   constexpr double kLayerMargin = 8.0;
   constexpr double kReserveZone = 336.0;
-  constexpr double kPanelRadius = 15.0;
+  constexpr double kPanelRadius = 13.0;
   constexpr double kKeyRadius = 8.0;
+  constexpr double kKeyboardBackgroundOpacity = 1.0;
+  constexpr double kKeyOpacity = 1.0;
+  constexpr double kPanelBorderWidth = 1.0;
+  constexpr double kKeyBorderWidth = 1.0;
   constexpr double kFontSize = 14.0;
+  constexpr double kIconSize = 22.0;
 
   struct Rgba {
     double r = 0.0;
@@ -169,6 +174,7 @@ namespace {
     double panelRadius = 12.0;
     double keyRadius = 8.0;
     double fontSize = 14.0;
+    double iconSize = 22.0;
     std::string fontFamily = "Sans";
     bool bitmapFont = false;
     bool bitmapIcons = false;
@@ -588,7 +594,7 @@ namespace {
     // themes the same mix with onSurface lowers it, keeping contrast.
     const Rgba keySurface = mixColor(gPalette.surface, gPalette.onSurface, 0.14);
     gKeyStyle.background = gPalette.surface;
-    gKeyStyle.background.a = panelAlpha;
+    gKeyStyle.background.a = kKeyboardBackgroundOpacity;
     gKeyStyle.normalFill = keySurface;
     gKeyStyle.functionFill = keySurface;
     gKeyStyle.normalText = gPalette.onSurface;
@@ -601,18 +607,17 @@ namespace {
     gKeyStyle.normalPressedText = gKeyStyle.selectedText;
     gKeyStyle.functionPressedText = gKeyStyle.selectedText;
 
-    gKeyStyle.panelBorderWidth = gSettings.panelBorders ? gSettings.panelBorderWidth : 0.0;
+    gKeyStyle.panelBorderWidth = kPanelBorderWidth;
     gKeyStyle.panelBorder = outlineVariant;
     gKeyStyle.panelBorder.a = panelAlpha;
-    // Border width stays a user choice; the plugin palette only supplies the
-    // outline color when the user enables --key-border-width.
-    gKeyStyle.keyBorderWidth = 0.0;
+    gKeyStyle.keyBorderWidth = kKeyBorderWidth;
     gKeyStyle.keyBorder = outlineVariant;
     gKeyStyle.keyboardOpacity = 1.0;
-    gKeyStyle.keyOpacity = 1.0;
-    gKeyStyle.panelRadius = clampValue(kPanelRadius * gSettings.cornerRadiusScale, 0.0, 64.0);
+    gKeyStyle.keyOpacity = kKeyOpacity;
+    gKeyStyle.panelRadius = clampValue(kPanelRadius, 0.0, 64.0);
     gKeyStyle.keyRadius = kKeyRadius;
     gKeyStyle.fontSize = kFontSize;
+    gKeyStyle.iconSize = kIconSize;
     gKeyStyle.fontFamily = gSettings.fontFamily;
     gKeyStyle.bitmapFont = false;
     gKeyStyle.bitmapIcons = false;
@@ -858,6 +863,8 @@ namespace {
         std::string lower = value;
         std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
         gKeyStyle.bitmapFont = lower == "bitmap" || lower == "pixel" || lower == "pixelated";
+      } else if (name == "icon-size") {
+        gKeyStyle.iconSize = clampValue(parseCssNumber(value, gKeyStyle.iconSize), 6.0, 48.0);
       } else if (name == "icon-rendering") {
         std::string lower = value;
         std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
@@ -1046,9 +1053,15 @@ namespace {
     return key;
   }
 
+  KeyDef withIcon(KeyDef key, const char* icon) {
+    key.icon = icon;
+    return key;
+  }
+
   KeyDef reserveKey() {
     KeyDef key;
     key.label = "Reserve";
+    key.icon = "layout-bottombar";
     key.action = Action::Reserve;
     key.control = true;
     key.function = true;
@@ -1072,7 +1085,7 @@ namespace {
         specialKey("F10", 68),
         specialKey("F11", 87),
         specialKey("F12", 88),
-        navKey("Capture", 99),
+        withIcon(navKey("Capture", 99), "screenshot"),
         navKey("Del", 111),
         reserveKey(),
     };
@@ -1092,7 +1105,7 @@ namespace {
             digitKey("0", ")", 11),
             digitKey("-", "_", 12),
             digitKey("=", "+", 13),
-            specialKey("Backspace", 14, 2.0),
+            withIcon(specialKey("Backspace", 14, 2.0), "backspace"),
             navKey("PgUp", 104),
         },
         {
@@ -1125,11 +1138,11 @@ namespace {
             alphaKey("l", 38),
             digitKey(";", ":", 39),
             digitKey("'", "\"", 40),
-            specialKey("Enter", 28, 2.25),
+            withIcon(specialKey("Enter", 28, 2.25), "corner-down-left"),
             navKey("Home", 102),
         },
         {
-            actionKey("Shift", Action::Shift, 2.25),
+            withIcon(actionKey("Shift", Action::Shift, 2.25), "arrow-big-up"),
             alphaKey("z", 44),
             alphaKey("x", 45),
             alphaKey("c", 46),
@@ -1140,17 +1153,17 @@ namespace {
             digitKey(",", "<", 51),
             digitKey(".", ">", 52),
             digitKey("/", "?", 53),
-            actionKey("Shift", Action::Shift, 1.75),
+            withIcon(actionKey("Shift", Action::Shift, 1.75), "arrow-big-up"),
             navKey("↑", 103),
             navKey("End", 107),
         },
         {
             actionKey("Ctrl", Action::Ctrl),
-            actionKey("Super", Action::Super),
+            withIcon(actionKey("Super", Action::Super), "brand-windows"),
             actionKey("Alt", Action::Alt),
             specialKey("Space", 57, 7.0),
             actionKey("Alt", Action::Alt),
-            actionKey("Hide", Action::Hide),
+            withIcon(actionKey("Hide", Action::Hide), "keyboard-hide"),
             actionKey("Ctrl", Action::Ctrl),
             navKey("←", 105),
             navKey("↓", 108),
@@ -1163,7 +1176,7 @@ namespace {
             fixedKey("7", 8),
             fixedKey("8", 9),
             fixedKey("9", 10),
-            specialKey("Backspace", 14),
+            withIcon(specialKey("Backspace", 14), "backspace"),
         },
         {
             fixedKey("4", 5),
@@ -1175,7 +1188,7 @@ namespace {
             fixedKey("1", 2),
             fixedKey("2", 3),
             fixedKey("3", 4),
-            specialKey("Enter", 28, 2.25),
+            withIcon(specialKey("Enter", 28, 2.25), "corner-down-left"),
         },
         {
             fixedKey("0", 11),
@@ -1187,7 +1200,7 @@ namespace {
             actionKey("ABC", Action::Page, 1.0, Page::Letters),
             actionKey("Symbols", Action::Page, 1.0, Page::Symbols),
             specialKey("Space", 57, 5.0),
-            actionKey("IME", Action::Ime),
+            withIcon(actionKey("IME", Action::Ime), "language"),
             specialKey("←", 105),
             specialKey("↑", 103),
             specialKey("↓", 108),
@@ -1207,7 +1220,7 @@ namespace {
             fixedKey("*", 9, true),
             fixedKey("(", 10, true),
             fixedKey(")", 11, true),
-            specialKey("Backspace", 14),
+            withIcon(specialKey("Backspace", 14), "backspace"),
         },
         {
             fixedKey("_", 12, true),
@@ -1239,12 +1252,12 @@ namespace {
             specialKey("Esc", 1),
             specialKey("Tab", 15, 1.5),
             specialKey("Space", 57, 5.0),
-            specialKey("Enter", 28, 2.25),
+            withIcon(specialKey("Enter", 28, 2.25), "corner-down-left"),
         },
         {
             actionKey("ABC", Action::Page, 1.0, Page::Letters),
             actionKey("123", Action::Page, 1.0, Page::Digits),
-            actionKey("IME", Action::Ime),
+            withIcon(actionKey("IME", Action::Ime), "language"),
             specialKey("←", 105),
             specialKey("↑", 103),
             specialKey("↓", 108),
@@ -1697,9 +1710,14 @@ namespace {
   }
 
   std::optional<gunichar> iconCodepoint(std::string_view name) {
+    if (name == "brand-windows") return static_cast<gunichar>(0xECD8);
     if (name == "layout-bottombar") return static_cast<gunichar>(0xEAD3);
     if (name == "screenshot") return static_cast<gunichar>(0xF201);
     if (name == "keyboard-hide") return static_cast<gunichar>(0xEC7E);
+    if (name == "backspace") return static_cast<gunichar>(0xEA2D);
+    if (name == "corner-down-left") return static_cast<gunichar>(0xEA7C);
+    if (name == "arrow-big-up") return static_cast<gunichar>(0xEDDD);
+    if (name == "language") return static_cast<gunichar>(0xEBBE);
     return std::nullopt;
   }
 
@@ -1718,7 +1736,7 @@ namespace {
     PangoLayout* layout = pango_layout_new(gPangoContext);
     PangoFontDescription* description = pango_font_description_new();
     pango_font_description_set_family(description, "noctalia-tabler-icons");
-    pango_font_description_set_absolute_size(description, 22.0 * PANGO_SCALE);
+    pango_font_description_set_absolute_size(description, gKeyStyle.iconSize * PANGO_SCALE);
     pango_layout_set_font_description(layout, description);
     pango_font_description_free(description);
     gchar utf8[8];

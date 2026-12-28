@@ -83,7 +83,7 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 | `--keyboard-border-width` | 最外侧边框宽度；设为 `0px` 可关闭 |
 | `--keyboard-border-color` | 最外侧边框颜色 |
 | `--key-radius` | 按键圆角 |
-| `--key-border-width` | 按键边框宽度；默认 `0px` |
+| `--key-border-width` | 按键边框宽度；默认 `1px` |
 | `--key-border-color` | 按键边框颜色 |
 | `--key-background` | 普通按键背景 |
 | `--key-text` | 普通按键文字颜色 |
@@ -100,6 +100,7 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 | `--font-rendering` | `outline`（默认）或 `bitmap` 点阵渲染模式 |
 | `--font-weight` | `normal`、`bold` 或 100–900；点阵模式下 bold 使用原生点阵像素加粗 |
 | `--icon-rendering` | `tabler`（默认，使用 Noctalia 图标字体）或 `bitmap`（使用点阵字体符号） |
+| `--icon-size` | 图标字号（逻辑像素），默认 `22` |
 
 例如背景透明度 `0.6`、按键透明度 `0.6`、外边框 `2px`：
 
@@ -140,7 +141,7 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 }
 ```
 
-默认的插件风格让普通键和功能键共用同一个 `surface` 背景；如果想让 Tab 等功能键再次和字母键区分，只需设置 `--key-function-background`（以及对应的文字、按下颜色）。按键边框默认关闭，可按上面示例用全局属性或单键属性打开。颜色继续支持 `#rgb`/`#rrggbb`/`rgba()` 和 `background`、`primary` 等内置角色名。
+内置默认外观：面板背景透明度 `1`、按键透明度 `1`、面板圆角 `13`、按键圆角 `8`、面板边框 `1px`、按键边框 `1px`、Tabler 图标、图标字号 `22`。普通键和功能键共用同一个 `surface` 背景；如果想让 Tab 等功能键再次和字母键区分，只需设置 `--key-function-background`（以及对应的文字、按下颜色）。按键边框默认开启，可用 `--key-border-width: 0px` 关闭。颜色继续支持 `#rgb`/`#rrggbb`/`rgba()` 和 `background`、`primary` 等内置角色名。
 
 ### 每个按键单独配色
 
@@ -178,7 +179,7 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 }
 ```
 
-同一个 `--key-<id>-*` 覆盖会作用于所有同名按键；例如左右两个 `Ctrl` 共用 `ctrl`。未设置的项继续使用全局颜色。`--key-<id>-border-width` 可直接开启单个按键的边框，`--key-<id>-border-color` 设置其颜色；按键边框默认关闭。`selected-*` 只在 Shift/Caps/Ctrl/Alt/Super/Reserve 等选中状态生效。
+同一个 `--key-<id>-*` 覆盖会作用于所有同名按键；例如左右两个 `Ctrl` 共用 `ctrl`。未设置的项继续使用全局颜色。`--key-<id>-border-width` 可直接覆盖单个按键的边框宽度，`--key-<id>-border-color` 设置其颜色；按键边框默认 `1px`。`selected-*` 只在 Shift/Caps/Ctrl/Alt/Super/Reserve 等选中状态生效。
 
 ### 深色和浅色两套配色
 
@@ -238,9 +239,9 @@ cp /run/current-system/sw/share/tb321fu-keypad/style.css.example \
 }
 ```
 
-当前按键使用英文文字标签：`Super`、`Space`、`Reserve`、`Capture`、`Hide`、`Backspace`、`Symbols`、`IME`；方向键保留 `← ↑ ↓ →`。当前不再使用点阵字体的几何符号作为图标。`--icon-rendering` 和 Noctalia 图标支持仍然保留，用于以后需要图标时启用。
+普通字母、数字和符号键继续使用文字标签；`Reserve`、`Capture`、`Super`、`Hide`、`Backspace`、`Enter`、`Shift`、`IME` 使用 Noctalia Tabler 图标，找不到图标时回退到文字标签。方向键仍保留 `← ↑ ↓ →`。
 
-默认配色使用 Noctalia 插件时期的按钮风格：面板为 `surface` 加面板透明度，按键使用 `surface` 与 `onSurface` 的 14% 混色（深色主题比面板浅，浅色主题比面板深），按下和选中状态为 `primary` / `onPrimary`。按键边框默认不恢复，需要时用 `--key-border-width`/`--key-border-color` 或单键属性开启和自定义；需要区分 Tab 等功能键时，可以用单键覆盖或全局 `--key-function-*` 属性。
+默认配色使用 Noctalia 插件时期的按钮风格：面板为 `surface` 加面板透明度，按键使用 `surface` 与 `onSurface` 的 14% 混色（深色主题比面板浅，浅色主题比面板深），按下和选中状态为 `primary` / `onPrimary`。按键边框默认 `1px`，可用 `--key-border-width: 0px` 关闭，也可用 `--key-border-color` 或单键属性自定义；需要区分 Tab 等功能键时，可以用单键覆盖或全局 `--key-function-*` 属性。
 
 ## 配色和字体来源
 
@@ -284,11 +285,9 @@ OSD、通知、Fcitx、tooltip 等临时 surface 不会触发模式切换。检�
 
 动画使用 UMBRIEL 的全局 `animation.layers` fade，持续 200ms。键盘客户端不进行逐帧重绘；UMBRIEL 只支持全局 layer 动画，因此这个设置也会作用于 TB321FU 上的其他 layer surface。键盘不依赖 UMBRIEL 的源码补丁。
 
-## 按键标签
+普通字母、数字、符号、功能键和方向键继续使用文字标签，方向键保留 `← ↑ ↓ →`。`Reserve`、`Capture`、`Super`、`Hide`、`Backspace`、`Enter`、`Shift`、`IME` 使用 Noctalia Tabler 图标；图标通过 `KeyDef::icon` 指定，集中在 `pkgs/tb321fu/keypad/main.cpp` 的 `buildRows()` 与 `iconCodepoint()` 中维护。
 
-当前所有按键使用英文文字标签，方向键保留 `← ↑ ↓ →`。`Super`、`Space`、`Reserve`、`Capture`、`Hide`、`Backspace`、`Symbols`、`IME` 等标签均在 `pkgs/tb321fu/keypad/main.cpp` 的 `buildRows()` 中维护。
-
-Noctalia 图标字体和 `--icon-rendering` 选项仍保留在键盘代码中；当前没有按键设置 `icon`，因此不会加载或显示图标。以后需要图标时，可以在 `KeyDef` 上设置 `icon` 名称，并选择 `--icon-rendering: tabler` 或 `bitmap`。
+图标大小由 `--icon-size` 控制，默认 `22`。在 `bitmap` 图标渲染模式下，未提供点阵符号的图标会回退到文字标签。
 
 ## 键盘输入
 
