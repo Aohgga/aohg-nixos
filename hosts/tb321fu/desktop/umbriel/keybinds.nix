@@ -34,9 +34,10 @@ in
           action = "window-move-to-workspace-previous";
           cooldown_ms = 150;
         };
+        # 挂起后会话保持锁定；唤醒那次电源键只恢复显示，不再打开会话菜单。
         XF86PowerOff = {
           action = "spawn noctalia msg panel-toggle session";
-          allow_when_locked = true;
+          allow_when_locked = false;
           repeat = false;
         };
       }
