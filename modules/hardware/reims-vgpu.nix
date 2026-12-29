@@ -42,6 +42,36 @@ in
       "L ${dataDir}/vms - - - - ${vmDir}"
     ];
 
+    # reims-ctl 自己写的 .desktop 指向 libexec 里的原始二进制，会绕过 wrapper 的
+    # LD_LIBRARY_PATH；用 aohg.home 在每次 switch 时重写为 wrapper 入口。
+    aohg.home.xdg.data.files = {
+      "applications/reims-ctl-gui.desktop".text = ''
+        [Desktop Entry]
+        Type=Application
+        Name=reims-ctl
+        Comment=Create and start macOS VMs
+        Exec=/run/current-system/sw/bin/reims-ctl-gui
+        TryExec=/run/current-system/sw/bin/reims-ctl-gui
+        Icon=${home}/.local/share/reims-ctl/icon.png
+        Terminal=false
+        Categories=System;
+        StartupWMClass=reims-ctl-gui
+      '';
+      "applications/reims-vgpu.desktop".text = ''
+        [Desktop Entry]
+        Type=Application
+        Name=reims-ctl
+        Comment=Create and start macOS VMs
+        Exec=/run/current-system/sw/bin/reims-ctl
+        TryExec=/run/current-system/sw/bin/reims-ctl
+        Icon=${home}/.local/share/reims-ctl/icon.png
+        Terminal=true
+        NoDisplay=true
+        Categories=System;
+        StartupWMClass=reims-vgpu
+      '';
+    };
+
     # USB devices other than hubs go to kvm and to the active seat user, so a
     # VM started over SSH or in a desktop session can open them.
     services.udev.packages = [
