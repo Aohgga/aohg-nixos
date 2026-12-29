@@ -1,5 +1,5 @@
-# 上游 reims-vgpu 的 Linux 预编译归档：reims-ctl、reims-restore、reims-util
-# 及其内嵌的 QEMU、guest kext 和固件。
+# 上游 reims-vgpu 的 Linux 预编译归档：reims-ctl、reims-ctl-gui、reims-util
+# 及其内嵌的 QEMU、guest kext 和固件。2026-12-28 起上游不再提供 reims-restore。
 {
   lib,
   stdenv,
@@ -49,7 +49,7 @@
 }:
 
 let
-  version = "2026-12-22.6f5b0c8";
+  version = "2026-12-28.5b25cbd";
 
   runtimeLibs = [
     wayland
@@ -76,7 +76,7 @@ stdenv.mkDerivation {
 
   src = fetchurl {
     url = "https://github.com/steelbrain/reims-vgpu/releases/download/${version}/reims-vgpu-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-Om3I+NWgRmsJXmpXbQJbY4raSzQfzKNkL4X+D+eDUbs=";
+    hash = "sha256-yRe/As6NtD19IYEMsQzOBbhSzAjtBklI889BykmfDiI=";
   };
 
   sourceRoot = "reims-vgpu-${version}-linux-x86_64";
@@ -145,8 +145,9 @@ stdenv.mkDerivation {
 
     makeWrapper $out/libexec/reims-vgpu/bin/reims-ctl $out/bin/reims-ctl \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:/run/opengl-driver/lib"
+    makeWrapper $out/libexec/reims-vgpu/bin/reims-ctl-gui $out/bin/reims-ctl-gui \
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:/run/opengl-driver/lib"
 
-    ln -s $out/libexec/reims-vgpu/bin/reims-restore $out/bin/reims-restore
     ln -s $out/libexec/reims-vgpu/bin/reims-util $out/bin/reims-util
 
     runHook postInstall
