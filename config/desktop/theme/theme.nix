@@ -28,7 +28,7 @@ in
         # GTK_USE_PORTAL=1 时 GTK 通过 settings portal 从 dconf 取值，
         # 不会读取 /etc/xdg/gtk-*/settings.ini；这里保持两边一致。
         "org/gnome/desktop/interface" = {
-          icon-theme = "Papirus";
+          icon-theme = "Yaru-dark";
           cursor-theme = "Bibata-Modern-Ice";
           cursor-size = lib.gvariant.mkInt32 20;
           font-name = "苹方-简 10";
@@ -46,7 +46,7 @@ in
     "xdg/gtk-3.0/settings.ini".text = ''
       [Settings]
       gtk-theme-name=adw-gtk3
-      gtk-icon-theme-name=Papirus
+      gtk-icon-theme-name=Yaru-dark
       gtk-cursor-theme-name=Bibata-Modern-Ice
       gtk-cursor-theme-size=20
       gtk-font-name=苹方-简 10
@@ -55,7 +55,7 @@ in
     "xdg/gtk-4.0/settings.ini".text = ''
       [Settings]
       gtk-theme-name=adw-gtk3
-      gtk-icon-theme-name=Papirus
+      gtk-icon-theme-name=Yaru-dark
       gtk-cursor-theme-name=Bibata-Modern-Ice
       gtk-cursor-theme-size=20
       gtk-font-name=苹方-简 10
@@ -168,7 +168,8 @@ in
     kdePackages.kconfig
     kdePackages.kwidgetsaddons
     gsettings-desktop-schemas
-    papirus-icon-theme
+    yaru-theme
+    imagemagick
     bibata-cursors
     xrdb
     maple-mono.NL-NF-CN-unhinted
@@ -192,13 +193,13 @@ in
         builtin_ids = ["btop", "gtk3", "gtk4", "kcolorscheme", "kitty", "luciole"]
         enable_builtin_templates = true
 
-        # Papirus 文件夹配色
-        [theme.templates.user.papirus_nixos]
-        input_path  = "~/.config/noctalia/templates/papirus-nixos/colors"
-        output_path = "~/.config/noctalia/templates/papirus-nixos/colors-final"
-        # papirus 的 apply.sh 用 dirname "$0" 找同目录的 colors-final；
+        # Yaru 文件夹配色
+        [theme.templates.user.yaru_nixos]
+        input_path  = "~/.config/noctalia/templates/yaru-nixos/colors"
+        output_path = "~/.config/noctalia/templates/yaru-nixos/colors-final"
+        # yaru 的 apply.sh 用 dirname "$0" 找同目录的 colors-final；
         # 单独复制到 store 会找不到它，所以继续走 ~/.config 下的链接。
-        post_hook   = "bash \"$HOME/.config/noctalia/templates/papirus-nixos/apply.sh\""
+        post_hook   = "bash \"$HOME/.config/noctalia/templates/yaru-nixos/apply.sh\""
 
         # 自定义 umbriel 调色板模板。Noctalia 先渲染内置模板、再渲染用户模板，
         # 所以这份输出会覆盖内置 umbriel 模板写出的 noctalia.toml。
@@ -246,10 +247,10 @@ in
         "noctalia/umbriel-gtk/keep-maximized-button-radius".text =
           if config.networking.hostName == "tb321fu" then "1" else "0";
 
-        # papirus 和 umbriel-gtk 的模板输入用本模块目录下的文件。这些文件含大量
+        # yaru 和 umbriel-gtk 的模板输入用本模块目录下的文件。这些文件含大量
         # ${...} 和会被 Nix 多行字符串缩进破坏的内容，统一用 .source 部署。
-        "noctalia/templates/papirus-nixos/colors".source = ../../../resources/themes/papirus-nixos/colors;
-        "noctalia/templates/papirus-nixos/apply.sh".source = ../../../resources/themes/papirus-nixos/apply.sh;
+        "noctalia/templates/yaru-nixos/colors".source = ../../../resources/themes/yaru-nixos/colors;
+        "noctalia/templates/yaru-nixos/apply.sh".source = ../../../resources/themes/yaru-nixos/apply.sh;
         "noctalia/templates/umbriel-gtk/gtk3-input.sh".source = ../../../resources/themes/umbriel-gtk/gtk3-input.sh;
         "noctalia/templates/umbriel-gtk/gtk3-apply.sh".source = ../../../resources/themes/umbriel-gtk/gtk3-apply.sh;
         "noctalia/templates/umbriel-gtk/gtk3-buttons.css".source = ../../../resources/themes/umbriel-gtk/gtk3-buttons.css;

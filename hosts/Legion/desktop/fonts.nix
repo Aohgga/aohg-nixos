@@ -199,7 +199,7 @@
     "xdg/gtk-3.0/settings.ini".text = lib.mkForce ''
       [Settings]
       gtk-theme-name=adw-gtk3
-      gtk-icon-theme-name=Papirus
+      gtk-icon-theme-name=Yaru-dark
       gtk-cursor-theme-name=Bibata-Modern-Ice
       gtk-cursor-theme-size=24
       gtk-font-name=WenQuanYi WenQuanYi Bitmap Song 12
@@ -208,7 +208,7 @@
     "xdg/gtk-4.0/settings.ini".text = lib.mkForce ''
       [Settings]
       gtk-theme-name=adw-gtk3
-      gtk-icon-theme-name=Papirus
+      gtk-icon-theme-name=Yaru-dark
       gtk-cursor-theme-name=Bibata-Modern-Ice
       gtk-cursor-theme-size=24
       gtk-font-name=WenQuanYi WenQuanYi Bitmap Song 12
