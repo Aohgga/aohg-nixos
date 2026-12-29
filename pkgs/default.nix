@@ -45,6 +45,8 @@ let
       noctalia-greeter = prev.noctalia-greeter;
     };
     tb321fu-keypad = final.callPackage ./tb321fu/keypad { };
+    # LocalSend 的 aarch64 Flutter engine 不带 Fontconfig，注入包内 CJK 字体。
+    localsend = final.callPackage ./tb321fu/localsend { inherit (prev) localsend; };
     tb321fu-default-cursor = final.callPackage ./tb321fu/default-cursor { };
     tb321fu-udev-hide-vendor-partitions = final.callPackage ./tb321fu/udev-hide-vendor-partitions { };
     denial = final.callPackage ./tb321fu/denial { pkgs = final; };
