@@ -10,13 +10,13 @@
 
 buildGoModule (finalAttrs: {
   pname = "go-musicfox";
-  version = "5.4.0";
+  version = "5.5.0";
 
   src = fetchFromGitHub {
     owner = "go-musicfox";
     repo = "go-musicfox";
     rev = "v${finalAttrs.version}";
-    hash = "sha256-LF2una3p/cxcB+hQ99uKY/km6HUyWP9pk1gFZR/8l3k=";
+    hash = "sha256-BUnGV31a+Tx/N1YYqG7/yLLiwgpfIoEIRE0RBOyEcKw=";
   };
 
   deleteVendor = true;
@@ -24,7 +24,7 @@ buildGoModule (finalAttrs: {
   # 构建沙箱不走代理，proxy.golang.org 直连 IPv6 会超时。
   env.GOPROXY = "https://goproxy.cn,direct";
 
-  vendorHash = "sha256-2rXjhMROXX3HqOvrCZqzSBj+tvBs5Wg+ZLijhoTmloc=";
+  vendorHash = "sha256-Wr4oX2SM452HcR82GQYVbt6R7huVmc8kC3C5e1VZvAI=";
 
   subPackages = [ "cmd/musicfox.go" ];
 

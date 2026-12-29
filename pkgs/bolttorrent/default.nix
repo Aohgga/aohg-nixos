@@ -6,17 +6,17 @@
 
 let
   inherit (pkgs) lib;
-  version = "2.8.2";
+  version = "2.9.2";
   sources = {
     aarch64-linux = {
       archive = "arm64";
       url = "https://github.com/Piwqust/BoltTorrent/releases/download/v${version}/bolttorrent-linux-arm64.tar.gz";
-      hash = "sha256-c93Rmd0yZ3ponVFhqWp4LCC5PihIlfGklqNCEnkecxY=";
+      hash = "sha256-VAK5kg6PV9wLBP9aQgFZ9oLs1in7MZsumB1C/FLpEJc=";
     };
     x86_64-linux = {
       archive = "x86_64";
       url = "https://github.com/Piwqust/BoltTorrent/releases/download/v${version}/bolttorrent-linux-x86_64.tar.gz";
-      hash = "sha256-CPMpbmqtqB3sGIbTMvWb5Yfwi0ao0WqATQfDueD1TGo=";
+      hash = "sha256-Nlj0BVPQe9l4AIuRBVTIZ3a37ekoup0aVSQjiJuXM44=";
     };
   };
   source =

@@ -31,7 +31,7 @@ let
 
   pname = "glide-browser-bin-unwrapped";
 
-  version = "0.1.67a";
+  version = "0.1.68a";
 in
 
 stdenv.mkDerivation {
@@ -39,7 +39,7 @@ stdenv.mkDerivation {
 
   src = fetchurl {
     url = "https://github.com/glide-browser/glide/releases/download/${version}/glide.linux-x86_64.tar.xz";
-    sha256 = "sha256-G/VXOBdsNWYObia6omRDfufkaz9zk/ygTkv2MLsgPZA=";
+    sha256 = "sha256-oqQ49sj+dLl9ay3UsYqdklArlM/pr+vB5wd54/z7gjw=";
   };
 
   nativeBuildInputs = [
