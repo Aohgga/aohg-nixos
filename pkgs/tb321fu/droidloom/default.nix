@@ -3,38 +3,45 @@
 {
   pkgs,
   gapps ? false,
+  microg ? false,
 }:
+
+assert !(gapps && microg);
 
 let
   inherit (pkgs) lib;
 
   baseArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-base-0.1.0-49-aarch64.pkg.tar.zst";
-    hash = "sha256-QHEqbrG8xFHIxL3SylspUfhF0EHEdGpLsqB7Mlm0lHM=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-base-0.1.0-75-aarch64.pkg.tar.zst";
+    hash = "sha256-1KXV3ydE2wzaopeFrJOfMlDfhwFT5VD7iFQhrDx7/bU=";
   };
   runtimeArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-74-aarch64.pkg.tar.zst";
-    hash = "sha256-lhTSBozN8MUachBORQLWLMo11fKoeI+adxPlKm6wDAY=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-runtime-0.1.0-75-aarch64.pkg.tar.zst";
+    hash = "sha256-PqR+Iy6qHGsyhWZHBsugGpxdlMHuohQhjCPPnMLK3Fg=";
   };
   imageArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-74-aarch64.pkg.tar.zst";
-    hash = "sha256-hv/mCokIjivHLZjLJirgsep4DtcDCJYDrA6jZuz6OY0=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-image-0.1.0-75-aarch64.pkg.tar.zst";
+    hash = "sha256-LItERCsM7QF6qxjhhYBmtBxPCtx5BOFZIzNSyHcwW54=";
   };
   guiArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gui-0.1.0-74-aarch64.pkg.tar.zst";
-    hash = "sha256-PCRAdM5rABaE0/Tb6EH6YWx5Sw3SXqhMS3v6+dHVQnU=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gui-0.1.0-75-aarch64.pkg.tar.zst";
+    hash = "sha256-FNyvGFeZ1VhBvy8nu6OkVU9UM8bQCdd4sK++HhFA4Sc=";
   };
 
-  # AArch64 Google apps package from the same upstream release (base/gapps
-  # stay at the 49 generation; runtime, image and gui are 74).
+  # AArch64 service add-ons from the same release; GApps and microG are
+  # mutually exclusive and selected by programs.droidloom.
   gappsArchive = pkgs.fetchurl {
-    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-49-aarch64.pkg.tar.zst";
-    hash = "sha256-bGltF2d2358Ocm2gh9J4aeUsZ0jUN9z8JkUqkerw1og=";
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-gapps-4.9.20260513-75-aarch64.pkg.tar.zst";
+    hash = "sha256-BoRHtZwAYCQe/WUrp881z4hGc0sTXjg5mVhJzR94JHI=";
+  };
+  microgArchive = pkgs.fetchurl {
+    url = "https://github.com/denialwm/droidloom/releases/download/packages/droidloom-microg-0.3.19.252432-75-aarch64.pkg.tar.zst";
+    hash = "sha256-Z9sM9nK4MoAecqet39N/hhswDkQNpGRmYwTKiuwzkjc=";
   };
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "droidloom";
-  version = "0.1.0-74";
+  version = "0.1.0-75";
   dontUnpack = true;
   dontStrip = true;
   dontPatchELF = true;
@@ -43,7 +50,7 @@ pkgs.stdenvNoCC.mkDerivation {
 
   # Upstream currently publishes the NixOS flake only for x86_64, while the
   # Arch Linux ARM packages are available for aarch64. Repackage that set for
-  # NixOS. The base package is 0.1.0-49 for aarch64; image/runtime/gui are -73.
+  # NixOS. base/runtime/image/gui and the add-ons are 75 for aarch64.
   nativeBuildInputs = with pkgs; [
     libarchive
     autoPatchelfHook
@@ -74,7 +81,7 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preInstall
 
     mkdir -p $out
-    for archive in ${baseArchive} ${runtimeArchive} ${imageArchive} ${guiArchive} ${lib.optionalString gapps "${gappsArchive}"}; do
+    for archive in ${baseArchive} ${runtimeArchive} ${imageArchive} ${guiArchive} ${lib.optionalString gapps "${gappsArchive}"} ${lib.optionalString microg "${microgArchive}"}; do
       ${pkgs.libarchive}/bin/bsdtar -xf "$archive" -C $out --strip-components=1 usr
     done
     chmod -R u+w $out
