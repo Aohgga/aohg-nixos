@@ -14,8 +14,10 @@ let
   userName = config.aohg.user.name;
   userHome = config.aohg.user.home;
   groupName = config.aohg.user.group;
-  package = pkgs.droidloom.override { inherit (cfg) gapps; };
+  package = pkgs.droidloom.override { inherit (cfg) gapps microg; };
   dinitctl = "${config.dinit.package}/bin/dinitctl";
+  addonDir =
+    if cfg.microg then "/usr/lib/droidloom/addons/microg" else "/usr/lib/droidloom/addons/gapps";
 
   # Droidloom 的自动 ADB 通过 `systemd-run --user` 启动用户 adb server。
   # dinit 没有 systemd-run；在 droidloomd 的 PATH 里放一个仅处理这次
@@ -115,11 +117,11 @@ let
     export PKEXEC_UID="$uid" SUDO_UID="$uid"
     "${package}/lib/droidloom/droidloom-package-helper" setup \
       --uid "$uid" --gpu auto
-    ${lib.optionalString cfg.gapps ''
+    ${lib.optionalString (cfg.gapps || cfg.microg) ''
       if [ -e "/var/lib/droidloom/users/$uid/data/data/.droidloom-gapps.json" ] \
         && ! ${pkgs.jq}/bin/jq -e '.gapps_dir | length > 0' \
           /etc/droidloom/cell.json >/dev/null 2>&1; then
-        if ${pkgs.jq}/bin/jq --arg dir "/usr/lib/droidloom/addons/gapps" \
+        if ${pkgs.jq}/bin/jq --arg dir ${lib.escapeShellArg addonDir} \
           '.gapps_dir = $dir' /etc/droidloom/cell.json \
           > /etc/droidloom/cell.json.tmp; then
           ${pkgs.coreutils}/bin/mv /etc/droidloom/cell.json.tmp \

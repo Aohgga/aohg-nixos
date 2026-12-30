@@ -28,7 +28,7 @@
   programs.antimicrox.enable = true;
   programs.denial.enable = true;
   programs.droidloom.enable = true;
-  programs.droidloom.gapps = true;
+  programs.droidloom.microg = true;
   tb321fu.apps.steam.enable = true;
   environment.sessionVariables.DENIAL_NO_HARDWARE_CURSOR = "1";
   # 平板未导入 dsh-skills.nix；DSH 的登录 key、会话和工作区索引都在 ~/.dsh。

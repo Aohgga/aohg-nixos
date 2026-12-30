@@ -15,11 +15,22 @@ in
   options.programs.droidloom = {
     enable = lib.mkEnableOption "Droidloom, Android applications in native Wayland windows";
     gapps = lib.mkEnableOption "Google apps, chosen before Android first starts";
+    microg = lib.mkEnableOption "microG services, chosen before Android first starts";
   };
 
-  config = lib.mkIf cfg.enable (
-    import ./droidloom-dinit.nix {
-      inherit config lib pkgs;
+  config = lib.mkMerge [
+    (lib.mkIf cfg.enable (
+      import ./droidloom-dinit.nix {
+        inherit config lib pkgs;
+      }
+    ))
+    {
+      assertions = [
+        {
+          assertion = !(cfg.gapps && cfg.microg);
+          message = "programs.droidloom.gapps and programs.droidloom.microg cannot both be enabled";
+        }
+      ];
     }
-  );
+  ];
 }
