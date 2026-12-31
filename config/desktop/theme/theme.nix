@@ -168,7 +168,7 @@ in
     kdePackages.kconfig
     kdePackages.kwidgetsaddons
     gsettings-desktop-schemas
-    yaru-theme
+    yaru-icons
     imagemagick
     bibata-cursors
     xrdb

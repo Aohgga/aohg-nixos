@@ -132,6 +132,56 @@ in
   reims-vgpu = final.callPackage ./reims-vgpu { };
   unifontexmono = final.callPackage ./unifontexmono { };
   wqy-bitmap-song = final.callPackage ./wqy-bitmap-song { };
+  yaru-icons = prev.yaru-theme.overrideAttrs (_: {
+    pname = "yaru-icons";
+    version = "27.04.0";
+
+    src = prev.fetchFromGitHub {
+      owner = "ubuntu";
+      repo = "yaru";
+      tag = "27.04.0";
+      hash = "sha256-BmTMdI+ejLbHM600ydnOzsty7dINs0Qhpsr+VgqG0No=";
+    };
+
+    # 不再继承 humanity。
+    propagatedBuildInputs = [ prev.hicolor-icon-theme ];
+
+    postPatch = ''
+      patchShebangs .
+      # 精简后没有 GNOME Shell 的 schema 目录。
+      substituteInPlace meson.build \
+        --replace-fail 'gnome.post_install(glib_compile_schemas: true)' \
+        'gnome.post_install(glib_compile_schemas: false)'
+    '';
+
+    mesonFlags = [
+      "-Dicons=true"
+      # 图标组件需要 GTK 组件生成强调色定义；GTK 主题本身在安装后删除。
+      "-Dgtk=true"
+      "-Dmetacity=false"
+      "-Dgnome-shell=false"
+      "-Dgtksourceview=false"
+      "-Dsounds=false"
+      "-Dsessions=false"
+      "-Dcinnamon-shell=false"
+      "-Dubuntu-unity=false"
+      "-Dxfwm4=false"
+      "-Dcinnamon=false"
+      "-Dcinnamon-dark=false"
+      "-Dmate=false"
+      "-Dmate-dark=false"
+      "-Ddefault=true"
+      "-Ddark=true"
+      # 动态配色由 Noctalia 处理，不需要固定的强调色变体。
+      "-Daccent-colors="
+    ];
+
+    postInstall = ''
+      # 只留下 share/icons；其余组件输出（GTK 主题等）全部移除。
+      find "$out/share" -mindepth 1 -maxdepth 1 ! -name icons -exec rm -rf {} +
+      rm -rf "$out/bin" "$out/lib" "$out/libexec" "$out/etc" "$out/var"
+    '';
+  });
   zen-browser = final.callPackage ./zen { };
 }
 // aarch64
