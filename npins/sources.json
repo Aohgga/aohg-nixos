@@ -62,9 +62,9 @@
       },
       "branch": "main",
       "submodules": false,
-      "revision": "432810e809bfd673dbc5c33cd3ff6f9bfb08a6b9",
-      "url": "https://github.com/Aohgga/tb321fu-nixos/archive/432810e809bfd673dbc5c33cd3ff6f9bfb08a6b9.tar.gz",
-      "hash": "sha256-F9AuXLM1JQ23iAuE7YlP56g4upVqaQ3M/aYvrYTjPtM="
+      "revision": "35d418e8a57c9a66725ff1ce0d2e4162c633b53a",
+      "url": "https://github.com/Aohgga/tb321fu-nixos/archive/35d418e8a57c9a66725ff1ce0d2e4162c633b53a.tar.gz",
+      "hash": "sha256-qNaIG6rCd4b52oS75/udLtkDoOnOImaKfl3oHG+L3rg="
     }
   },
   "version": 8
