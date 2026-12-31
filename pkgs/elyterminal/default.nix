@@ -26,7 +26,7 @@
 }:
 
 let
-  version = "0.2.11";
+  version = "0.2.12";
   runtimeLibs = [
     libxkbcommon
     libxcb
@@ -110,7 +110,7 @@ stdenv.mkDerivation {
 
   src = fetchurl {
     url = "https://github.com/ELY-Open-Source/ELYTerminal/releases/download/v${version}/ELYTerminal-${version}-linux-x86_64.tar.gz";
-    hash = "sha256-XLSTAnWefAuU+7k2bmeD1NS5+6p4QnM6tvlHEtwd+xI=";
+    hash = "sha256-0msZdvpZBRmpJfjI8kGFt5jREDJLlJNrAnCCZXMvVRY=";
   };
 
   sourceRoot = "ELYTerminal-${version}-linux-x86_64";
