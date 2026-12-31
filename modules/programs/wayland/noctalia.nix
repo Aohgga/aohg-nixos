@@ -51,10 +51,7 @@ in
           "working-dir" = "$HOME";
           depends-on =
             [ "dbus-setenv" ]
-            ++ lib.optional (cfg.dinit.target != null) cfg.dinit.target
-            ++ lib.optional
-              (config.programs ? umbriel && (config.programs.umbriel.enable or false))
-              "umbriel";
+            ++ lib.optional (cfg.dinit.target != null) cfg.dinit.target;
           restart = "on-failure";
           "restart-delay" = 1;
           "log-type" = "file";
