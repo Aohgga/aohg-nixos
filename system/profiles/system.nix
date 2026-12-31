@@ -61,5 +61,9 @@ in
   inherit (sys.config.system.build) toplevel bootFiles;
   # 关闭 UKI 的主机（如 tb321fu）没有 system.build.uki。
   uki = sys.config.system.build.uki or null;
+  # nrs 在构建前把这些本地 substituter 导入 store。旧 generation 的
+  # nix-daemon 仍使用旧 nix.conf，新 pin 的 tb321fu-nixos 缓存路径对它
+  # 不可见；不先导入，平板会尝试本地构建新内核的 modules。
+  fileSubstituters = lib.filter (s: lib.hasPrefix "file://" s) sys.config.nix.settings.substituters;
   inherit sys;
 }

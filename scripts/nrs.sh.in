@@ -574,7 +574,38 @@ prefetch_one() {
   return 0
 }
 
+# 把新配置中的 file:// substituter 在构建前导入 store。旧 generation 的
+# nix-daemon 仍按旧 nix.conf 加载 substituter；如果新 pin 换成了新的
+# tb321fu-nixos 源码路径，新内核的 modules 不会出现在旧缓存路径中。提前
+# 导入后，nrs switch 可以直接使用新缓存，不会触发平板本地内核构建。
+prefetch_local_substituters() {
+  local caches cache cache_dir narinfo path missing
+  caches=$( cd "$dir" && nix-instantiate --eval --json --strict \
+    profiles/system.nix -A fileSubstituters --arg profile "$profile" 2>/dev/null ) || return 0
+  while IFS= read -r cache; do
+    [ -n "$cache" ] || continue
+    cache_dir="${cache#file://}"
+    missing=0
+    for narinfo in "$cache_dir"/*.narinfo; do
+      [ -f "$narinfo" ] || continue
+      path=$(sed -n 's/^StorePath: //p' "$narinfo" | head -n 1)
+      [ -n "$path" ] || continue
+      if ! store_path_valid "$path"; then
+        missing=1
+        break
+      fi
+    done
+    [ "$missing" = 1 ] || continue
+    echo "nrs: 导入本地预构建缓存 $cache"
+    if ! nix copy --all --from "$cache" >/dev/null; then
+      echo "nrs: 无法导入 $cache；TB321FU 内核缓存需同时包含 out 与 modules" >&2
+      return 1
+    fi
+  done < <(printf '%s\n' "$caches" | @JQ@ -r '.[]')
+}
+
 do_prefetch() {
+  prefetch_local_substituters
   [ "${NRS_PREFETCH:-1}" = 0 ] && return 0
   local targets="" d build_drvs meta
   targets=$( cd "$dir" && nix-instantiate profiles/system.nix \

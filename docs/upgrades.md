@@ -69,6 +69,7 @@ done
 ## 架构相关
 
 - TB321FU 是 aarch64 主机；在 x86_64 上可以求值，但构建其 `bootFiles` 需要 aarch64 builder 或 qemu-user。
+- TB321FU 内核升级：先在 x86_64 构建机运行 `tb321fu-nixos/tools/update-prebuilt-kernel.sh` 刷新 `prebuilt/kernel`（内核 `out` 与 `modules`），提交后更新本仓库的 `tb321fu` pin。平板执行 `git pull` 后直接 `nrs switch`；`nrs` 会在构建前自动导入新 pin 的 `file://` substituter，无需手动导入 modules。
 - `nrs update` 后如果补丁因上游改动无法应用，需要更新 `pkgs/` 中的补丁或 override；这属于构建问题，不应通过跳过构建来绕过。
 
 ## 已知上游边界
